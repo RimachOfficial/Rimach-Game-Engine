@@ -18,12 +18,12 @@ public class Main {
     
     public static Scene activeScene = new Scene();
     public static ObjectPanel objpl = new ObjectPanel();
+    public static PropertiesWindowPanel pwp = new PropertiesWindowPanel();
     
     // UI Components we need globally for the setup process
     private static JFrame window;
     private static GamePanel gp;
     private static FileSystemPanel fspl;
-    private static PropertiesWindowPanel pwp;
     private static JPanel parentPanel;
     
     public static void main(String[] args) {

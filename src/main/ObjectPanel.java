@@ -92,11 +92,24 @@ public class ObjectPanel extends JPanel {
     }
 
     private void setupListeners() {
-        // 1. OPEN MENU WHEN RIGHT CLICKING
+    	// 1. MOUSE CLICK DETECTOR (Right click menu & Left click free space)
         objectTree.addMouseListener(new MouseAdapter() {
             public void mouseClicked(MouseEvent evt) {
+                
+                // A. If they right-click, show the context menu
                 if (SwingUtilities.isRightMouseButton(evt)) {
                     rightClickMenu.show(evt.getComponent(), evt.getX(), evt.getY());
+                } 
+                
+                // B. If they left-click, check if they hit free space
+                else if (SwingUtilities.isLeftMouseButton(evt)) {
+                    // Check if a tree row exists at the exact pixel X and Y of the mouse click
+                    javax.swing.tree.TreePath path = objectTree.getPathForLocation(evt.getX(), evt.getY());
+                    
+                    // If path is null, they clicked completely empty space!
+                    if (path == null) {
+                        clearSelectionAction(); // Wipe selection, reset inspector, clear highlights
+                    }
                 }
             }
         });
@@ -110,18 +123,19 @@ public class ObjectPanel extends JPanel {
                 if (node == null || node.isRoot()) {
                     if (Main.activeScene != null) {
                         Main.activeScene.setSelectedObject(null);
+                        Main.pwp.showObject(null); // 🔥 CLEAR INSPECTOR IF DESELECTED
                     }
                     return;
                 }
 
                 String clickedName = node.getUserObject().toString();
                 
-                // SWAPPED OUT THE FLAT LOOP FOR THE DEEP RECURSIVE FINDER:
                 if (Main.activeScene != null) {
                     GameObject foundObj = Main.activeScene.findGameObject(clickedName);
                     
                     if (foundObj != null) {
                         Main.activeScene.setSelectedObject(foundObj);
+                        Main.pwp.showObject(foundObj); // 🔥 SHOW OBJECT IN INSPECTOR ON CLICK!
                         System.out.println("Selected Object: " + foundObj.Name);
                     }
                 }
@@ -212,8 +226,7 @@ public class ObjectPanel extends JPanel {
         if (Main.activeScene != null) {
             Main.activeScene.setSelectedObject(null);
         }
-        // Visually un-highlight whatever node was selected in the JTree
         objectTree.clearSelection(); 
-        System.out.println("Selection Cleared. Target set back to Scene Root.");
+        Main.pwp.showObject(null); // 🔥 CLEAR INSPECTOR HERE TOO
     }
 }

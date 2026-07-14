@@ -6,7 +6,7 @@ import java.util.ArrayList;
 
 
 public class GameObject {
-	int x,y;
+	private int x,y;
 	public String Name;
 	
 	private transient GameObject parent = null; 
@@ -45,5 +45,23 @@ public class GameObject {
 	public void removeChild(GameObject child) {
 	    child.setParent(null);
 	    this.children.remove(child);
+	}
+	
+	public int getGameObject_XPos()
+	{
+		return x;		
+	}
+	public int getGameObject_YPos()
+	{
+		return y;
+	}
+	
+	public void setGameObject_XPos(int posX)
+	{
+		x = posX;		
+	}
+	public void setGameObject_YPos(int posY)
+	{
+		y = posY;
 	}
 }
