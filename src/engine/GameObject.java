@@ -2,9 +2,15 @@ package engine;
 
 import java.util.ArrayList;
 
+
+
+
 public class GameObject {
 	int x,y;
 	public String Name;
+	
+	private transient GameObject parent = null; 
+	private java.util.ArrayList<GameObject> children = new java.util.ArrayList<>();
 	
 	private ArrayList<ScriptObject> scripts = new ArrayList<>();
 	
@@ -25,5 +31,19 @@ public class GameObject {
 		for (ScriptObject s : scripts) {
             s.Update(); // This runs the script!
         }
+	}
+	
+	public GameObject getParent() { return parent; }
+	public void setParent(GameObject parent) { this.parent = parent; }
+	public java.util.ArrayList<GameObject> getChildren() { return children; }
+	
+	public void addChild(GameObject child) {
+	    child.setParent(this);
+	    this.children.add(child);
+	}
+
+	public void removeChild(GameObject child) {
+	    child.setParent(null);
+	    this.children.remove(child);
 	}
 }

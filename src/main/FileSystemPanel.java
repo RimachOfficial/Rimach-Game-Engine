@@ -21,45 +21,58 @@ import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 
 public class FileSystemPanel extends JPanel {
-    
 
     final int size = 14;
     final int panelWidth = 100 * size;
     final int panelHeight = 20 * size;
     
-
     private File currentDirectory;
     private DefaultListModel<String> listModel;
     private JList<String> fileList;
     private JLabel pathLabel;
+    
+    // Extracted buttons and menus to class-level so listeners can access them easily
+    private JButton upButton;
+    private JButton newFileButton;
+    private JPopupMenu rightClickMenu;
+    private JMenuItem newFileMenuItem;
 
     public FileSystemPanel() {
+        // Clean, readable constructor
+        initializeUI();
+        setupContextMenu();
+        setupListeners();
+        refreshList();
+    }
+
+    // ==========================================
+    // SETUP METHODS
+    // ==========================================
+
+    private void initializeUI() {
         this.setPreferredSize(new Dimension(panelWidth, panelHeight)); 
         this.setBackground(Color.DARK_GRAY); 
         this.setDoubleBuffered(true); 
         this.setLayout(new BorderLayout());
         
-        
         currentDirectory = new File(System.getProperty("user.dir"));
 
-        
         JPanel topToolbar = new JPanel(new BorderLayout());
         pathLabel = new JLabel(currentDirectory.getAbsolutePath(), SwingConstants.CENTER);
         topToolbar.add(pathLabel, BorderLayout.CENTER);
         topToolbar.setBackground(Color.WHITE);
         
         JPanel buttonPanel = new JPanel();
-        JButton upButton = new JButton("Up");
-        JButton newFileButton = new JButton("New File");
+        upButton = new JButton("Up");
+        newFileButton = new JButton("New File");
         buttonPanel.setBackground(Color.white);
         
-        buttonPanel.add(upButton,BorderLayout.CENTER);
-        buttonPanel.add(newFileButton,BorderLayout.CENTER);
+        buttonPanel.add(upButton, BorderLayout.CENTER);
+        buttonPanel.add(newFileButton, BorderLayout.CENTER);
         topToolbar.add(buttonPanel, BorderLayout.EAST);
         
         this.add(topToolbar, BorderLayout.NORTH);
 
-        
         listModel = new DefaultListModel<>();
         fileList = new JList<>(listModel);
         
@@ -67,22 +80,21 @@ public class FileSystemPanel extends JPanel {
         fileList.setForeground(Color.WHITE);
         
         JScrollPane scrollPanel = new JScrollPane(fileList);
-        
         scrollPanel.getViewport().setBackground(Color.DARK_GRAY);
         
         this.add(scrollPanel, BorderLayout.CENTER);
+    }
 
-        refreshList();
-
-        
-        JPopupMenu rightClickMenu = new JPopupMenu();
-        JMenuItem newFileMenuItem = new JMenuItem("New File");
-        
-        newFileMenuItem.addActionListener(e -> CreateNewFile());
+    private void setupContextMenu() {
+        rightClickMenu = new JPopupMenu();
+        newFileMenuItem = new JMenuItem("New File");
         rightClickMenu.add(newFileMenuItem);
+    }
 
+    private void setupListeners() {
+        newFileMenuItem.addActionListener(e -> CreateNewFile());
+        newFileButton.addActionListener(e -> CreateNewFile());
 
-        
         upButton.addActionListener(e -> {
             File parent = currentDirectory.getParentFile();
             if (parent != null) {
@@ -91,19 +103,11 @@ public class FileSystemPanel extends JPanel {
             }
         });
 
-       
-        newFileButton.addActionListener(e -> CreateNewFile());
-
-        
         fileList.addMouseListener(new MouseAdapter() {
             public void mouseClicked(MouseEvent evt) {
-                
-               
                 if (SwingUtilities.isRightMouseButton(evt)) {
-                    // Show the menu exactly where the mouse is
                     rightClickMenu.show(evt.getComponent(), evt.getX(), evt.getY());
                 } 
-               
                 else if (SwingUtilities.isLeftMouseButton(evt) && evt.getClickCount() == 2) { 
                     String selectedItem = fileList.getSelectedValue();
                     if (selectedItem != null) {
@@ -120,8 +124,9 @@ public class FileSystemPanel extends JPanel {
         });
     }
 
-    
-
+    // ==========================================
+    // ACTION METHODS
+    // ==========================================
     
     private void CreateNewFile() {
         String fileName = JOptionPane.showInputDialog(this, "Enter new file name (e.g., newScene.json):");
@@ -141,7 +146,6 @@ public class FileSystemPanel extends JPanel {
         }
     }
 
-   
     private void refreshList() {
         listModel.clear(); 
         pathLabel.setText(currentDirectory.getAbsolutePath()); 

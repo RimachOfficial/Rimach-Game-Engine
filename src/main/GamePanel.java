@@ -28,22 +28,29 @@ public class GamePanel extends JPanel{
 	
 	public GamePanel() 
 	{
+		UI_Setup();
+		GameLoop();
+	}
+	
+	private void UI_Setup() 
+	{
 		this.setPreferredSize(new Dimension(screenWidth,screenHeight));
 		this.setBackground(Color.BLACK);
 		this.setDoubleBuffered(true);
 		BorderLayout borderLayoutManager = new BorderLayout();
 		this.setLayout(borderLayoutManager);
-		
-
+	}
+	
+	private void GameLoop()
+	{
 		//THE GAME LOOP
 		Timer loop = new Timer(16, e -> {
 			updateEachObject();// Call our update method
-            repaint(); // Redraw the screen
-        });
-        loop.start();
-		
-	}
-	
+		    repaint(); // Redraw the screen
+		});
+		loop.start();
+				
+	}	
 	public void updateEachObject() {
 	    if (main.Main.activeScene != null && main.Main.activeScene.GetGameObjects() != null) {
 	        for (GameObject obj : main.Main.activeScene.GetGameObjects()) {
