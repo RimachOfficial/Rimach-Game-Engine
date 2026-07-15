@@ -136,7 +136,7 @@ public class ObjectPanel extends JPanel {
                     if (foundObj != null) {
                         Main.activeScene.setSelectedObject(foundObj);
                         Main.pwp.showObject(foundObj); // 🔥 SHOW OBJECT IN INSPECTOR ON CLICK!
-                        System.out.println("Selected Object: " + foundObj.Name);
+                        System.out.println("Selected Object: " + foundObj.Get_GameObjectName());
                     }
                 }
             }
@@ -197,7 +197,7 @@ public class ObjectPanel extends JPanel {
             
             if (Main.activeScene.GetGameObjects() != null) {
                 for (GameObject obj : Main.activeScene.GetGameObjects()) {
-                    DefaultMutableTreeNode childNode = new DefaultMutableTreeNode(obj.Name);
+                    DefaultMutableTreeNode childNode = new DefaultMutableTreeNode(obj.Get_GameObjectName());
                     rootNode.add(childNode);
                     
                     // Jump into the recursive loop to build out all children!
@@ -214,7 +214,7 @@ public class ObjectPanel extends JPanel {
     
     private void buildTreeRecursive(GameObject parentObj, DefaultMutableTreeNode parentNode) {
         for (GameObject child : parentObj.getChildren()) {
-            DefaultMutableTreeNode childNode = new DefaultMutableTreeNode(child.Name);
+            DefaultMutableTreeNode childNode = new DefaultMutableTreeNode(child.Get_GameObjectName());
             parentNode.add(childNode);
             
             // Call itself again in case this child ALSO has children
@@ -227,6 +227,6 @@ public class ObjectPanel extends JPanel {
             Main.activeScene.setSelectedObject(null);
         }
         objectTree.clearSelection(); 
-        Main.pwp.showObject(null); // 🔥 CLEAR INSPECTOR HERE TOO
+        Main.pwp.showObject(null);
     }
 }

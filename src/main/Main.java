@@ -13,6 +13,7 @@ import javax.swing.JPanel;
 
 import engine.GameObject;
 import engine.Scene;
+import engine.SceneListener;
 
 public class Main {
     
@@ -49,6 +50,13 @@ public class Main {
         gp = new GamePanel();
         fspl = new FileSystemPanel();
         pwp = new PropertiesWindowPanel();
+        
+        activeScene.addListener(new SceneListener() {
+            @Override
+            public void onHierarchyChanged() {
+                objpl.RefreshList();
+            }
+        });
         
         parentPanel = new JPanel();
         parentPanel.setLayout(new BorderLayout());

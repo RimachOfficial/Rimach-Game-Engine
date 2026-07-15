@@ -7,7 +7,10 @@ import java.io.FileWriter;
 import java.io.IOException;
 public class Scene {
 
+	private transient java.util.ArrayList<SceneListener> listeners = new java.util.ArrayList<>();
+	
 	private String name = "Untitled Scene";
+	
 	private GameObject selectedObject = null;
 	
 	private ArrayList<GameObject> gameObjects = new ArrayList<>();
@@ -17,7 +20,7 @@ public class Scene {
 	}
 	
 	public void Add_GameObjects(GameObject obj, GameObject parent) {
-	    String baseName = obj.Name;
+	    String baseName = obj.Get_GameObjectName();
 	    String newName = baseName;
 	    int index = 1;
 	    
@@ -25,7 +28,7 @@ public class Scene {
 	        newName = baseName + "[" + index + "]";
 	        index++;
 	    }
-	    obj.Name = newName;
+	    obj.Set_GameObjectName(newName);
 	    
 	    // If we have a parent, add it there. Otherwise, it's a root object!
 	    if (parent != null) {
@@ -34,12 +37,8 @@ public class Scene {
 	        gameObjects.add(obj);
 	    }
 	    
-	    if (main.Main.objpl != null) {
-	        main.Main.objpl.RefreshList();
-	    }
+	    notifyListeners();
 	}
-	
-	
 	
 	public String getName() {
 	    return this.name;
@@ -54,16 +53,12 @@ public class Scene {
 	        gameObjects.remove(removeObj);
 	    }
 	    
-	    if (main.Main.objpl != null) {
-	        main.Main.objpl.RefreshList();
-	    }
+	    notifyListeners();
 	}
 	
 	public void Clear() {
         gameObjects.clear();
-        if (main.Main.objpl != null) {
-            main.Main.objpl.RefreshList();
-        }
+        notifyListeners();
     }
 	
 	public  ArrayList<GameObject> GetGameObjects()
@@ -134,13 +129,13 @@ public class Scene {
 	    this.selectedObject = obj;
 	}
 	
-	private boolean isNameTaken(String nameToCheck) {
+	public boolean isNameTaken(String nameToCheck) {
 	    return checkNameRecursive(this.gameObjects, nameToCheck);
 	}
 	
 	private boolean checkNameRecursive(java.util.ArrayList<GameObject> list, String nameToCheck) {
 	    for (GameObject obj : list) {
-	        if (obj.Name.equals(nameToCheck)) return true;
+	        if (obj.Get_GameObjectName().equals(nameToCheck)) return true;
 	        
 	        // Dig into the children!
 	        if (checkNameRecursive(obj.getChildren(), nameToCheck)) return true; 
@@ -157,7 +152,7 @@ public class Scene {
 	private GameObject findGameObjectRecursive(java.util.ArrayList<GameObject> list, String nameToFind) {
 	    for (GameObject obj : list) {
 	        // If this object matches, return it immediately
-	        if (obj.Name.equals(nameToFind)) {
+	        if (obj.Get_GameObjectName().equals(nameToFind)) {
 	            return obj;
 	        }
 	        
@@ -189,5 +184,20 @@ public class Scene {
 	        }
 	    }
 	}
+	
+	public void addListener(SceneListener listener) {
+	    if (listeners == null) listeners = new java.util.ArrayList<>();
+	    listeners.add(listener);
+	}
+
+	private void notifyListeners() {
+	    if (listeners != null) {
+	        for (SceneListener l : listeners) {
+	            l.onHierarchyChanged();
+	        }
+	    }
+	}
+	
+	
 	
 }

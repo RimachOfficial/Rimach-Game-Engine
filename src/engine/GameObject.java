@@ -2,12 +2,9 @@ package engine;
 
 import java.util.ArrayList;
 
-
-
-
 public class GameObject {
 	private int x,y;
-	public String Name;
+	private String Name;
 	
 	private transient GameObject parent = null; 
 	private java.util.ArrayList<GameObject> children = new java.util.ArrayList<>();
@@ -28,11 +25,22 @@ public class GameObject {
 	
 	public void UpdateEachScriptTheGameObjectHas() 
 	{
-		for (ScriptObject s : scripts) {
-            s.Update(); // This runs the script!
-        }
+	    for (ScriptObject s : this.scripts) {
+	        s.Update(); 
+	    }
+	    
+	    for (GameObject child : this.children) {
+	        child.UpdateEachScriptTheGameObjectHas();
+	    }
 	}
 	
+	public String Get_GameObjectName() {return Name;}
+	
+	public void Set_GameObjectName(String newName) {
+	    this.Name = newName;
+	}
+	
+	public ArrayList<ScriptObject> getGameObjectScripts() {return this.scripts;}
 	public GameObject getParent() { return parent; }
 	public void setParent(GameObject parent) { this.parent = parent; }
 	public java.util.ArrayList<GameObject> getChildren() { return children; }
@@ -63,5 +71,21 @@ public class GameObject {
 	public void setGameObject_YPos(int posY)
 	{
 		y = posY;
+	}
+	
+	/**
+	 * Searches the GameObject for a specific script class and returns it.
+	 * Example usage: HealthScript hp = myObj.GetComponent(HealthScript.class);
+	 */
+	public <T extends ScriptObject> T GetComponent(Class<T> scriptClass) {
+	    for (ScriptObject script : this.scripts) {
+	        // isInstance checks if the script in our list matches the Class we are looking for
+	        if (scriptClass.isInstance(script)) {
+	            // Safely cast it to the correct type and return it
+	            return scriptClass.cast(script); 
+	        }
+	    }
+	    // If the object doesn't have this script attached, return null
+	    return null; 
 	}
 }

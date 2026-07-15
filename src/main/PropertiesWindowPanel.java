@@ -98,7 +98,7 @@ public class PropertiesWindowPanel extends JPanel {
             yField.setText("");         yField.setEnabled(false);
         } else {
             // Enable fields and populate with object data
-            nameField.setEnabled(true); nameField.setText(obj.Name);
+            nameField.setEnabled(true); nameField.setText(obj.Get_GameObjectName());
             
             xField.setEnabled(true);    xField.setText(String.valueOf(obj.getGameObject_XPos()));
             yField.setEnabled(true);    yField.setText(String.valueOf(obj.getGameObject_YPos()));
@@ -122,12 +122,12 @@ public class PropertiesWindowPanel extends JPanel {
             
             // If the user tries to leave the name blank, revert it to the original name
             if (newName.isEmpty()) {
-                nameField.setText(localTarget.Name);
+                nameField.setText(localTarget.Get_GameObjectName());
                 return;
             }
 
             // Update the name (Only if they actually typed a different name)
-            if (!newName.equals(localTarget.Name)) {
+            if (!newName.equals(localTarget.Get_GameObjectName())) {
                 if (Main.activeScene != null) {
                     String resolvedName = newName;
                     int index = 1;
@@ -148,7 +148,7 @@ public class PropertiesWindowPanel extends JPanel {
                         );
                     }
                     
-                    localTarget.Name = resolvedName;
+                    localTarget.Set_GameObjectName(resolvedName);
                     nameField.setText(resolvedName);
                 }
             }
@@ -157,7 +157,7 @@ public class PropertiesWindowPanel extends JPanel {
             localTarget.setGameObject_XPos(Integer.parseInt(xField.getText().trim()));
             localTarget.setGameObject_YPos(Integer.parseInt(yField.getText().trim())); 
 
-            System.out.println("Applied changes to " + localTarget.Name);
+            System.out.println("Applied changes to " + localTarget.Get_GameObjectName());
 
             // 3. Refresh the Hierarchy tree in case the name changed!
             if (Main.objpl != null) {
