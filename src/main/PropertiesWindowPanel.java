@@ -16,6 +16,9 @@ public class PropertiesWindowPanel extends JPanel {
     final int panelHeight = 300 * size;
 
     private GameObject targetObject = null;
+    
+    // UI Guard Flag to prevent double execution (Re-entrancy)
+    private boolean isApplying = false; 
 
     // UI Input fields
     private JTextField nameField;
@@ -60,20 +63,28 @@ public class PropertiesWindowPanel extends JPanel {
     }
 
     private void setupListeners() {
-        // When the user edits the Name field and hits ENTER
-        nameField.addActionListener(e -> applyChanges());
-
-        // When the user edits the X field and hits ENTER
-        xField.addActionListener(e -> applyChanges());
-
-        // When the user edits the Y field and hits ENTER
-        yField.addActionListener(e -> applyChanges());
+        registerSubmitBehavior(nameField);
+        registerSubmitBehavior(xField);
+        registerSubmitBehavior(yField);
     }
 
     // ==========================================
     // ACTION METHODS
     // ==========================================
 
+    private void registerSubmitBehavior(JTextField field) {
+        // 1. Submit hits Enter
+        field.addActionListener(e -> applyChanges());
+        
+        // 2. Submit clicks away (loses focus)
+        field.addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override
+            public void focusLost(java.awt.event.FocusEvent evt) {
+                applyChanges();
+            }
+        });
+    }
+    
     /**
      * Call this method to load a GameObject's data into the inspector fields.
      */
@@ -89,7 +100,6 @@ public class PropertiesWindowPanel extends JPanel {
             // Enable fields and populate with object data
             nameField.setEnabled(true); nameField.setText(obj.Name);
             
-
             xField.setEnabled(true);    xField.setText(String.valueOf(obj.getGameObject_XPos()));
             yField.setEnabled(true);    yField.setText(String.valueOf(obj.getGameObject_YPos()));
         }
@@ -99,20 +109,55 @@ public class PropertiesWindowPanel extends JPanel {
      * Reads the text boxes and saves the values back into the active GameObject.
      */
     private void applyChanges() {
-        if (targetObject == null) return;
+        if (isApplying) return; 
+
+        GameObject localTarget = this.targetObject;
+        if (localTarget == null) return;
+
+        isApplying = true;
 
         try {
-            // 1. Update the name
+            // 1. Read and clean the input text
             String newName = nameField.getText().trim();
-            if (!newName.isEmpty()) {
-                targetObject.Name = newName;
+            
+            // If the user tries to leave the name blank, revert it to the original name
+            if (newName.isEmpty()) {
+                nameField.setText(localTarget.Name);
+                return;
+            }
+
+            // Update the name (Only if they actually typed a different name)
+            if (!newName.equals(localTarget.Name)) {
+                if (Main.activeScene != null) {
+                    String resolvedName = newName;
+                    int index = 1;
+                    
+                    // Smart Resolver: If another object is using this name, auto-append [index]
+                    while (Main.activeScene.findGameObject(resolvedName) != null) {
+                        resolvedName = newName + "[" + index + "]";
+                        index++;
+                    }
+                    
+                    if (!resolvedName.equals(newName)) {
+                        javax.swing.JOptionPane.showMessageDialog(
+                            this,
+                            "The name '" + newName + "' is already in use by another GameObject.\n" +
+                            "To prevent scene conflicts, it has been automatically changed to: '" + resolvedName + "'",
+                            "Duplicate Name Resolved",
+                            javax.swing.JOptionPane.WARNING_MESSAGE
+                        );
+                    }
+                    
+                    localTarget.Name = resolvedName;
+                    nameField.setText(resolvedName);
+                }
             }
 
             // 2. Update positions (safely parses text into integers)
-            targetObject.setGameObject_XPos(Integer.parseInt(xField.getText().trim()));
-            targetObject.setGameObject_YPos(Integer.parseInt(yField.getText().trim())); 
+            localTarget.setGameObject_XPos(Integer.parseInt(xField.getText().trim()));
+            localTarget.setGameObject_YPos(Integer.parseInt(yField.getText().trim())); 
 
-            System.out.println("Applied changes to " + targetObject.Name);
+            System.out.println("Applied changes to " + localTarget.Name);
 
             // 3. Refresh the Hierarchy tree in case the name changed!
             if (Main.objpl != null) {
@@ -123,7 +168,9 @@ public class PropertiesWindowPanel extends JPanel {
             // Catch error if user types letters into X or Y coordinates
             javax.swing.JOptionPane.showMessageDialog(this, 
                 "Positions must be numbers!", "Input Error", javax.swing.JOptionPane.ERROR_MESSAGE);
-            showObject(targetObject); // Reset fields back to original values
+            showObject(localTarget); // Reset fields back to original values
+        } finally {
+            isApplying = false;
         }
     }
 }

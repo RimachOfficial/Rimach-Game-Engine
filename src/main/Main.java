@@ -125,11 +125,15 @@ public class Main {
             if (selectedFile.getName().endsWith("_scene.json")) {
                 Scene loadedScene = Scene.loadScene(selectedFile.getAbsolutePath());
                 
-                if (loadedScene != null) {
+                if (loadedScene != null) 
+                {
                     activeScene = loadedScene;
                     objpl.RefreshList();
+                    pwp.showObject(null); // <-- Add this to clear the inspector safely
                     JOptionPane.showMessageDialog(window, "Scene Loaded successfully!");
-                } else {
+                }
+                else 
+                {
                     JOptionPane.showMessageDialog(window, "Failed to load scene data.", "Error", JOptionPane.ERROR_MESSAGE);
                 }
             }
