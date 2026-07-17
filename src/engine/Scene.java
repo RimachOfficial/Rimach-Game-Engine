@@ -12,7 +12,7 @@ public class Scene {
 	
 	private String name = "Untitled Scene";
 	
-	private GameObject selectedObject = null;
+	private transient GameObject selectedObject = null;
 	
 	private ArrayList<GameObject> gameObjects = new ArrayList<>();
 	

@@ -494,7 +494,7 @@ public class PropertiesWindowPanel extends JPanel {
         if (targetObject == null) return;
         
         
-        String[] allComponents = {"UILabelComponent"}; // Add UIButtonComponent here later
+        String[] allComponents = {"UILabelComponent","UIButtonComponent"};
         java.util.ArrayList<String> availableOptions = new java.util.ArrayList<>();
         
         for (String compName : allComponents) {
