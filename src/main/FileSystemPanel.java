@@ -31,14 +31,12 @@ public class FileSystemPanel extends JPanel {
     private JList<String> fileList;
     private JLabel pathLabel;
     
-    // Extracted buttons and menus to class-level so listeners can access them easily
     private JButton upButton;
     private JButton newFileButton;
     private JPopupMenu rightClickMenu;
     private JMenuItem newFileMenuItem;
 
     public FileSystemPanel() {
-        // Clean, readable constructor
         initializeUI();
         setupContextMenu();
         setupListeners();

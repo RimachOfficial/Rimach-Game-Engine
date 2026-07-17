@@ -1,0 +1,265 @@
+package main;
+
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Cursor;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.Point;
+import java.awt.Rectangle;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
+import java.awt.geom.AffineTransform;
+import javax.swing.JPanel;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
+import engine.GameObject;
+import engine.ScriptObject;
+
+public class EditorPanel extends JPanel {
+
+    private Timer fpsTimer;
+    
+    private double cameraX = 0;
+    private double cameraY = 0;
+    private double zoomFactor = 1.0;
+    
+    private boolean isPanning = false;
+    private int lastPanX, lastPanY;
+
+    private boolean draggingX = false;
+    private boolean draggingY = false;
+    private int dragStartX, dragStartY;
+    private int originalObjX, originalObjY;
+    
+    private Rectangle xArrowHitbox = new Rectangle();
+    private Rectangle yArrowHitbox = new Rectangle();
+
+    public EditorPanel() {
+        this.setBackground(new Color(40, 44, 52)); 
+        this.setDoubleBuffered(true);
+
+        // Initialize and start the 60 FPS loop (~16ms per frame)
+        fpsTimer = new Timer(16, e -> repaint());
+        fpsTimer.start();
+
+        setupMouseListeners();
+    }
+
+    private Point screenToWorld(Point p) {
+        int worldX = (int) ((p.x - cameraX) / zoomFactor);
+        int worldY = (int) ((p.y - cameraY) / zoomFactor);
+        return new Point(worldX, worldY);
+    }
+
+    private void setupMouseListeners() {
+        MouseAdapter mouseHandler = new MouseAdapter() {
+            
+            @Override
+            public void mousePressed(MouseEvent e) {
+                
+                if (SwingUtilities.isMiddleMouseButton(e)) {
+                    isPanning = true;
+                    lastPanX = e.getX();
+                    lastPanY = e.getY();
+                    setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+                    return;
+                }
+
+               
+                if (SwingUtilities.isLeftMouseButton(e)) {
+                    if (Main.activeScene == null) return;
+                    GameObject selected = Main.activeScene.getSelectedObject();
+                    if (selected == null) return;
+
+                    
+                    Point worldPoint = screenToWorld(e.getPoint());
+
+                    if (xArrowHitbox.contains(worldPoint)) {
+                        draggingX = true;
+                        storeInitialDragState(e, selected);
+                    } else if (yArrowHitbox.contains(worldPoint)) {
+                        draggingY = true;
+                        storeInitialDragState(e, selected);
+                    }
+                }
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent e) {
+                if (SwingUtilities.isMiddleMouseButton(e)) {
+                    isPanning = false;
+                }
+                
+                draggingX = false;
+                draggingY = false;
+                setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
+            }
+
+            @Override
+            public void mouseDragged(MouseEvent e) {
+                
+                if (isPanning) {
+                    cameraX += (e.getX() - lastPanX);
+                    cameraY += (e.getY() - lastPanY);
+                    lastPanX = e.getX();
+                    lastPanY = e.getY();
+                    return;
+                }
+
+                
+                if (Main.activeScene == null) return;
+                GameObject selected = Main.activeScene.getSelectedObject();
+                if (selected == null) return;
+
+                
+                int deltaX = (int) ((e.getX() - dragStartX) / zoomFactor);
+                int deltaY = (int) ((e.getY() - dragStartY) / zoomFactor);
+
+                if (draggingX) {
+                    selected.setGameObject_XPos(originalObjX + deltaX);
+                    setCursor(Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR));
+                } else if (draggingY) {
+                    selected.setGameObject_YPos(originalObjY + deltaY);
+                    setCursor(Cursor.getPredefinedCursor(Cursor.N_RESIZE_CURSOR));
+                }
+
+                if (draggingX || draggingY) {
+                    Main.pwp.showObject(selected);
+                }
+            }
+
+            @Override
+            public void mouseMoved(MouseEvent e) {
+                if (isPanning) return;
+                
+                Point worldPoint = screenToWorld(e.getPoint());
+                
+                if (xArrowHitbox.contains(worldPoint) || yArrowHitbox.contains(worldPoint)) {
+                    setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+                } else {
+                    setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
+                }
+            }
+
+            @Override
+            public void mouseWheelMoved(MouseWheelEvent e) {
+                double zoomSensitivity = 0.1;
+                double oldZoom = zoomFactor;
+
+                // Scroll Up = Zoom In, Scroll Down = Zoom Out
+                if (e.getWheelRotation() < 0) {
+                    zoomFactor += zoomSensitivity;
+                } else {
+                    zoomFactor -= zoomSensitivity;
+                }
+
+                
+                zoomFactor = Math.max(0.2, Math.min(zoomFactor, 5.0));
+
+                
+                double zoomMultiplier = zoomFactor / oldZoom;
+                cameraX = e.getX() - (e.getX() - cameraX) * zoomMultiplier;
+                cameraY = e.getY() - (e.getY() - cameraY) * zoomMultiplier;
+            }
+        };
+
+        this.addMouseListener(mouseHandler);
+        this.addMouseMotionListener(mouseHandler);
+        this.addMouseWheelListener(mouseHandler); 
+    }
+
+    private void storeInitialDragState(MouseEvent e, GameObject selected) {
+        dragStartX = e.getX();
+        dragStartY = e.getY();
+        originalObjX = selected.getGameObject_XPos();
+        originalObjY = selected.getGameObject_YPos();
+    }
+
+    @Override
+    protected void paintComponent(Graphics g) {
+        super.paintComponent(g); 
+
+        if (Main.activeScene == null) return;
+
+        Graphics2D g2 = (Graphics2D) g;
+        
+        
+        AffineTransform originalTransform = g2.getTransform();
+
+        // --- APPLY CAMERA TRANSFORMATIONS ---
+        g2.translate(cameraX, cameraY);
+        g2.scale(zoomFactor, zoomFactor);
+
+        // --- 1. Draw Infinite Background Grid ---
+        
+        int startX = (int) (-cameraX / zoomFactor);
+        int startY = (int) (-cameraY / zoomFactor);
+        int endX = startX + (int) (getWidth() / zoomFactor);
+        int endY = startY + (int) (getHeight() / zoomFactor);
+
+        
+        startX = (startX / 40) * 40 - 40;
+        startY = (startY / 40) * 40 - 40;
+
+        g2.setColor(new Color(50, 55, 65));
+        for (int i = startX; i <= endX + 40; i += 40) {
+            g2.drawLine(i, startY, i, endY + 40);
+        }
+        for (int i = startY; i <= endY + 40; i += 40) {
+            g2.drawLine(startX, i, endX + 40, i);
+        }
+
+     // --- 2. Draw ALL GameObjects ---
+        if (Main.activeScene.GetGameObjects() != null) {
+            for (GameObject obj : Main.activeScene.GetGameObjects()) {
+                
+                int ox = obj.getGameObject_XPos();
+                int oy = obj.getGameObject_YPos();
+                
+                
+                int size = 40; 
+                g2.setColor(new Color(100, 150, 240));
+                g2.fillRect(ox - (size / 2), oy - (size / 2), size, size);
+                g2.setColor(Color.WHITE);
+                g2.drawString(obj.Get_GameObjectName(), ox - (size / 2), oy - (size / 2) - 5);
+
+                
+                if (obj.getGameObjectScripts() != null) {
+                    for (ScriptObject script : obj.getGameObjectScripts()) {
+                        script.Render(g2, obj);
+                    }
+                }
+            }
+        }
+
+        // --- 3. Draw Selected Object & Gizmos ---
+        GameObject selected = Main.activeScene.getSelectedObject();
+        if (selected != null) {
+            g2.setStroke(new BasicStroke(2));
+
+            int ox = selected.getGameObject_XPos();
+            int oy = selected.getGameObject_YPos();
+            
+            g2.setColor(Color.YELLOW);
+            g2.drawRect(ox - 22, oy - 22, 44, 44);
+
+            yArrowHitbox.setBounds(ox - 10, oy - 50, 20, 40);
+            xArrowHitbox.setBounds(ox + 10, oy - 10, 40, 20);
+            
+            g2.setColor(Color.GREEN);
+            g2.drawLine(ox, oy - 10, ox, oy - 40);
+            g2.fillPolygon(new int[]{ox - 6, ox, ox + 6}, new int[]{oy - 40, oy - 52, oy - 40}, 3);
+            
+            g2.setColor(Color.RED);
+            g2.drawLine(ox + 10, oy, ox + 40, oy);
+            g2.fillPolygon(new int[]{ox + 40, ox + 52, ox + 40}, new int[]{oy - 6, oy, oy + 6}, 3);
+        } else {
+            xArrowHitbox.setBounds(0, 0, 0, 0);
+            yArrowHitbox.setBounds(0, 0, 0, 0);
+        }
+        
+        g2.setTransform(originalTransform);
+    }
+}

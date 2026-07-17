@@ -8,9 +8,7 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
     @Override
     public JsonElement serialize(ScriptObject src, Type typeOfSrc, JsonSerializationContext context) {
         JsonObject result = new JsonObject();
-        // Save the actual class name so we know what to rebuild later
         result.addProperty("className", src.getClass().getName());
-        // Save the actual properties of the script
         result.add("data", context.serialize(src, src.getClass()));
         return result;
     }
@@ -22,7 +20,6 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
         JsonElement data = jsonObject.get("data");
 
         try {
-            // Rebuild the specific class using the saved name
             Class<?> clazz = Class.forName(className);
             return context.deserialize(data, clazz);
         } catch (ClassNotFoundException e) {

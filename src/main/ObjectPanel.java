@@ -58,14 +58,12 @@ public class ObjectPanel extends JPanel {
         objectTree = new JTree(treeModel);
         objectTree.setBackground(Color.DARK_GRAY);
         
-        // Style the icons and text inside the JTree
         DefaultTreeCellRenderer renderer = (DefaultTreeCellRenderer) objectTree.getCellRenderer();
         renderer.setBackgroundNonSelectionColor(Color.DARK_GRAY);
         renderer.setBackgroundSelectionColor(Color.GRAY);
         renderer.setTextNonSelectionColor(Color.WHITE);
         renderer.setTextSelectionColor(Color.WHITE);
         
-        // Wrap it in a scroll pane and add to panel
         JScrollPane scrollPane = new JScrollPane(objectTree);
         scrollPane.getViewport().setBackground(Color.DARK_GRAY);
         
@@ -81,40 +79,33 @@ public class ObjectPanel extends JPanel {
         deleteObjectMenuItem = new JMenuItem("🗑️ Delete Selected Object");
         deleteObjectMenuItem.addActionListener(e -> DeleteSelectedObject());
         
-        // Add a Deselect button
         clearSelectionMenuItem = new JMenuItem("↩️ Clear Selection");
         clearSelectionMenuItem.addActionListener(e -> clearSelectionAction());
         
         rightClickMenu.add(newObjectMenuItem);
         rightClickMenu.add(deleteObjectMenuItem);
-        rightClickMenu.addSeparator(); // Adds a nice visual line separation
+        rightClickMenu.addSeparator(); 
         rightClickMenu.add(clearSelectionMenuItem);
     }
 
     private void setupListeners() {
-    	// 1. MOUSE CLICK DETECTOR (Right click menu & Left click free space)
         objectTree.addMouseListener(new MouseAdapter() {
             public void mouseClicked(MouseEvent evt) {
                 
-                // A. If they right-click, show the context menu
                 if (SwingUtilities.isRightMouseButton(evt)) {
                     rightClickMenu.show(evt.getComponent(), evt.getX(), evt.getY());
                 } 
                 
-                // B. If they left-click, check if they hit free space
                 else if (SwingUtilities.isLeftMouseButton(evt)) {
-                    // Check if a tree row exists at the exact pixel X and Y of the mouse click
                     javax.swing.tree.TreePath path = objectTree.getPathForLocation(evt.getX(), evt.getY());
                     
-                    // If path is null, they clicked completely empty space!
                     if (path == null) {
-                        clearSelectionAction(); // Wipe selection, reset inspector, clear highlights
+                        clearSelectionAction();
                     }
                 }
             }
         });
             
-     // 2. SELECT THE GAME OBJECT WITH LEFT CLICK
         objectTree.addTreeSelectionListener(new javax.swing.event.TreeSelectionListener() {
             public void valueChanged(TreeSelectionEvent e) {
                 DefaultMutableTreeNode node = 
@@ -123,7 +114,7 @@ public class ObjectPanel extends JPanel {
                 if (node == null || node.isRoot()) {
                     if (Main.activeScene != null) {
                         Main.activeScene.setSelectedObject(null);
-                        Main.pwp.showObject(null); // 🔥 CLEAR INSPECTOR IF DESELECTED
+                        Main.pwp.showObject(null);
                     }
                     return;
                 }
@@ -135,14 +126,13 @@ public class ObjectPanel extends JPanel {
                     
                     if (foundObj != null) {
                         Main.activeScene.setSelectedObject(foundObj);
-                        Main.pwp.showObject(foundObj); // 🔥 SHOW OBJECT IN INSPECTOR ON CLICK!
+                        Main.pwp.showObject(foundObj);
                         System.out.println("Selected Object: " + foundObj.Get_GameObjectName());
                     }
                 }
             }
         });
         
-        // 3. DELETE KEY DELETES SELECTED GAMEOBJECT
         objectTree.addKeyListener(new java.awt.event.KeyAdapter() {
             public void keyPressed(java.awt.event.KeyEvent e) {
                 if (e.getKeyCode() == java.awt.event.KeyEvent.VK_DELETE) {
@@ -178,13 +168,10 @@ public class ObjectPanel extends JPanel {
             GameObject newObj = new GameObject(0, 0, objectName);
             if (Main.activeScene != null) {
                 
-                // Get the currently selected object (if any)
                 GameObject selectedParent = Main.activeScene.getSelectedObject();
                 
-                // Add it to the scene, assigning the selected object as its parent!
                 Main.activeScene.Add_GameObjects(newObj, selectedParent); 
                 
-                // Automatically select the newly created object
                 Main.activeScene.setSelectedObject(newObj);
             }
         }
@@ -200,7 +187,6 @@ public class ObjectPanel extends JPanel {
                     DefaultMutableTreeNode childNode = new DefaultMutableTreeNode(obj.Get_GameObjectName());
                     rootNode.add(childNode);
                     
-                    // Jump into the recursive loop to build out all children!
                     buildTreeRecursive(obj, childNode); 
                 }
             }
@@ -217,7 +203,6 @@ public class ObjectPanel extends JPanel {
             DefaultMutableTreeNode childNode = new DefaultMutableTreeNode(child.Get_GameObjectName());
             parentNode.add(childNode);
             
-            // Call itself again in case this child ALSO has children
             buildTreeRecursive(child, childNode); 
         }
     }

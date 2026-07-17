@@ -5,6 +5,7 @@ import com.google.gson.GsonBuilder;
 
 import java.io.FileWriter;
 import java.io.IOException;
+
 public class Scene {
 
 	private transient java.util.ArrayList<SceneListener> listeners = new java.util.ArrayList<>();
@@ -14,6 +15,16 @@ public class Scene {
 	private GameObject selectedObject = null;
 	
 	private ArrayList<GameObject> gameObjects = new ArrayList<>();
+	
+	private transient String filePath = null;
+	
+	public String getFilePath() {
+	    return this.filePath;
+	}
+	
+	public void setFilePath(String filePath) {
+	    this.filePath = filePath;
+	}
 	
 	public void Add_GameObjects(GameObject obj) {
 	    Add_GameObjects(obj, null);
@@ -30,7 +41,6 @@ public class Scene {
 	    }
 	    obj.Set_GameObjectName(newName);
 	    
-	    // If we have a parent, add it there. Otherwise, it's a root object!
 	    if (parent != null) {
 	        parent.addChild(obj);
 	    } else {
@@ -46,10 +56,8 @@ public class Scene {
 	
 	public void remove_GameObject(GameObject removeObj) {
 	    if (removeObj.getParent() != null) {
-	        // Remove from the parent's branch
 	        removeObj.getParent().removeChild(removeObj);
 	    } else {
-	        // Remove from the scene's root
 	        gameObjects.remove(removeObj);
 	    }
 	    
@@ -73,15 +81,15 @@ public class Scene {
 			    .create();
         
         try (FileWriter writer = new FileWriter(filePathwWithFileName)) {
-            // This ONE line converts the entire object tree into a JSON string
             String cleanName = new java.io.File(filePathwWithFileName).getName();
             
-            // 2. Strip the extension if there is one
             if (cleanName.contains(".")) {
                 cleanName = cleanName.substring(0, cleanName.lastIndexOf("."));
             }
             
             this.name = cleanName;
+            
+            this.filePath = filePathwWithFileName;
 
             gson.toJson(this, writer); 
             System.out.println("Scene saved via JSON!");
@@ -102,12 +110,13 @@ public class Scene {
 	        System.out.println("Scene loaded successfully from JSON!");
 	        
 	        if (loadedScene != null) {
-	            // Clean up the file name (from our earlier fix)
 	            String cleanName = new java.io.File(filePathWithFileName).getName();
 	            if (cleanName.contains(".")) {
 	                cleanName = cleanName.substring(0, cleanName.lastIndexOf("."));
 	            }
 	            loadedScene.name = cleanName;
+	            
+	            loadedScene.setFilePath(filePathWithFileName);
 	            
 	            loadedScene.restoreParents();
 	        }
@@ -137,32 +146,27 @@ public class Scene {
 	    for (GameObject obj : list) {
 	        if (obj.Get_GameObjectName().equals(nameToCheck)) return true;
 	        
-	        // Dig into the children!
 	        if (checkNameRecursive(obj.getChildren(), nameToCheck)) return true; 
 	    }
 	    return false;
 	}
 	
-	// Public entry point to find an object anywhere in the scene graph
 	public GameObject findGameObject(String nameToFind) {
 	    return findGameObjectRecursive(this.gameObjects, nameToFind);
 	}
 
-	// The recursive engine that digs down through children branches
 	private GameObject findGameObjectRecursive(java.util.ArrayList<GameObject> list, String nameToFind) {
 	    for (GameObject obj : list) {
-	        // If this object matches, return it immediately
 	        if (obj.Get_GameObjectName().equals(nameToFind)) {
 	            return obj;
 	        }
 	        
-	        // Otherwise, search this object's children recursively
 	        GameObject foundInChildren = findGameObjectRecursive(obj.getChildren(), nameToFind);
 	        if (foundInChildren != null) {
-	            return foundInChildren; // Pass it back up if found deep down
+	            return foundInChildren;
 	        }
 	    }
-	    return null; // Return null if it doesn't exist in this branch
+	    return null;
 	}
 	
 	public void restoreParents() {
@@ -197,7 +201,4 @@ public class Scene {
 	        }
 	    }
 	}
-	
-	
-	
 }

@@ -10,6 +10,7 @@ import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JTabbedPane;
 
 import engine.GameObject;
 import engine.Scene;
@@ -21,14 +22,15 @@ public class Main {
     public static ObjectPanel objpl = new ObjectPanel();
     public static PropertiesWindowPanel pwp = new PropertiesWindowPanel();
     
-    // UI Components we need globally for the setup process
+
     private static JFrame window;
     private static GamePanel gp;
     private static FileSystemPanel fspl;
     private static JPanel parentPanel;
+    public static EditorPanel editorPanel;
+    private static JTabbedPane viewportTabs;
     
     public static void main(String[] args) {
-        // The master entry point is now a simple checklist
         initializeWindow();
         initializePanels();
         setupMenuBar();
@@ -50,38 +52,65 @@ public class Main {
         gp = new GamePanel();
         fspl = new FileSystemPanel();
         pwp = new PropertiesWindowPanel();
+        editorPanel = new EditorPanel();
         
         activeScene.addListener(new SceneListener() {
             @Override
             public void onHierarchyChanged() {
                 objpl.RefreshList();
+                editorPanel.repaint();
             }
         });
         
+        setViewportTabs(new JTabbedPane());
+        getViewportTabs().addTab("🎨 Scene Editor", editorPanel);
+        getViewportTabs().addTab("🎮 Game Preview", gp);
+        
+        getViewportTabs().addChangeListener(e -> {
+            if (getViewportTabs().getSelectedComponent() == editorPanel) {
+                editorPanel.repaint();
+            }
+        });
+
         parentPanel = new JPanel();
         parentPanel.setLayout(new BorderLayout());
         
-        parentPanel.add(gp, BorderLayout.CENTER); // Game content takes most space
-        parentPanel.add(fspl, BorderLayout.SOUTH); // FileSystem at the bottom
-        parentPanel.add(objpl, BorderLayout.WEST); // Object panel on the left
-        parentPanel.add(pwp, BorderLayout.EAST); // Properties panel on the right
+        parentPanel.add(getViewportTabs(), BorderLayout.CENTER); 
+        parentPanel.add(fspl, BorderLayout.SOUTH); 
+        parentPanel.add(objpl, BorderLayout.WEST); 
+        parentPanel.add(pwp, BorderLayout.EAST); 
+        
+        parentPanel.add(gp.getEditorToolbar(), BorderLayout.NORTH);
     }
     
     private static void setupMenuBar() {
         JMenuBar menuBar = new JMenuBar();
         JMenu fileMenu = new JMenu("File");
         
+        // --- Save Scene (With Ctrl+S accelerator) ---
         JMenuItem saveItem = new JMenuItem("Save Scene");
+        saveItem.setAccelerator(javax.swing.KeyStroke.getKeyStroke(
+            java.awt.event.KeyEvent.VK_S, java.awt.event.InputEvent.CTRL_DOWN_MASK));
+        
+        // --- Save Scene As... ---
+        JMenuItem saveAsItem = new JMenuItem("Save Scene As...");
+        
+        // --- Open Scene (With Ctrl+O accelerator) ---
         JMenuItem openItem = new JMenuItem("Open Scene");
+        openItem.setAccelerator(javax.swing.KeyStroke.getKeyStroke(
+            java.awt.event.KeyEvent.VK_O, java.awt.event.InputEvent.CTRL_DOWN_MASK));
+            
         JMenuItem closeItem = new JMenuItem("Close");
 
-        // Listeners cleanly route to separated action methods
         saveItem.addActionListener(e -> saveSceneAction());
+        saveAsItem.addActionListener(e -> saveSceneAsAction());
         openItem.addActionListener(e -> openSceneAction());
         closeItem.addActionListener(e -> System.exit(0));
 
-        fileMenu.add(saveItem);
         fileMenu.add(openItem);
+        fileMenu.addSeparator();
+        fileMenu.add(saveItem);
+        fileMenu.add(saveAsItem);
         fileMenu.addSeparator();
         fileMenu.add(closeItem);
         
@@ -103,16 +132,41 @@ public class Main {
     // ==========================================
 
     private static void saveSceneAction() {
-        String sceneName = JOptionPane.showInputDialog(window, "Enter scene name:");
-        if (sceneName != null && !sceneName.trim().isEmpty()) {
-            if (!sceneName.endsWith("_scene.json")) {
-                sceneName = sceneName + "_scene.json";
+        if (activeScene.getFilePath() != null) {
+            activeScene.saveScene(activeScene.getFilePath());
+            System.out.println("Quick Saved: " + activeScene.getFilePath());
+        } else {
+            saveSceneAsAction();
+        }
+    }
+    
+    private static void saveSceneAsAction() {
+        JFileChooser fileChooser = new JFileChooser(System.getProperty("user.dir"));
+        fileChooser.setDialogTitle("Select Where to Save Scene");
+        
+        fileChooser.setFileFilter(new javax.swing.filechooser.FileFilter() {
+            public boolean accept(File f) {
+                return f.isDirectory() || f.getName().endsWith("_scene.json");
             }
-            String savePath = System.getProperty("user.dir") + File.separator + sceneName;
+            public String getDescription() {
+                return "Scene Files (*_scene.json)";
+            }
+        });
+
+        if (fileChooser.showSaveDialog(window) == JFileChooser.APPROVE_OPTION) {
+            File selectedFile = fileChooser.getSelectedFile();
+            String path = selectedFile.getAbsolutePath();
             
-            activeScene.saveScene(savePath); 
+            if (!path.endsWith("_scene.json")) {
+                if (path.endsWith(".json")) {
+                    path = path.substring(0, path.lastIndexOf(".json")) + "_scene.json";
+                } else {
+                    path = path + "_scene.json";
+                }
+            }
             
-            JOptionPane.showMessageDialog(window, "Scene saved successfully as:\n" + sceneName);
+            activeScene.saveScene(path);
+            JOptionPane.showMessageDialog(window, "Scene saved successfully as:\n" + new File(path).getName());
         }
     }
 
@@ -136,8 +190,16 @@ public class Main {
                 if (loadedScene != null) 
                 {
                     activeScene = loadedScene;
+                    
+                    activeScene.addListener(new SceneListener() {
+                        @Override
+                        public void onHierarchyChanged() {
+                            objpl.RefreshList();
+                        }
+                    });
+                    
                     objpl.RefreshList();
-                    pwp.showObject(null); // <-- Add this to clear the inspector safely
+                    pwp.showObject(null); 
                     JOptionPane.showMessageDialog(window, "Scene Loaded successfully!");
                 }
                 else 
@@ -147,4 +209,19 @@ public class Main {
             }
         }
     }
+
+	
+    public static JTabbedPane getViewportTabs() {
+		return viewportTabs;
+	}
+
+	
+    public static void setViewportTabs(JTabbedPane viewportTabs) {
+		Main.viewportTabs = viewportTabs;
+	}
+
+    public static GamePanel getGamePanel() {
+        return gp;
+    }
+
 }

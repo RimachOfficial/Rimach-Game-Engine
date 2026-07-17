@@ -1,82 +1,193 @@
 package main;
 
+import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.GridLayout;
-import javax.swing.BorderFactory;
-import javax.swing.JLabel;
-import javax.swing.JPanel;
-import javax.swing.JTextField;
-import engine.GameObject;
+import java.io.File;
+import java.io.IOException;
+import java.net.URL;
+import java.net.URLClassLoader;
+import java.nio.file.Files;
 
+import javax.swing.BorderFactory;
+import javax.swing.DefaultListModel;
+import javax.swing.JButton;
+import javax.swing.JFileChooser;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextField;
+import javax.swing.filechooser.FileNameExtensionFilter;
+import javax.tools.JavaCompiler;
+import javax.tools.ToolProvider;
+
+import engine.GameObject;
+import engine.ScriptObject;
+
+/**
+ * Handles the Inspector UI panel, allowing modification of GameObject properties
+ * and management of attached ScriptObjects.
+ */
 public class PropertiesWindowPanel extends JPanel {
 
-    final int size = 2;
-    final int panelWidth = 200 * size;
-    final int panelHeight = 300 * size;
+    private final int SIZE_MULTIPLIER = 2;
+    private final int PANEL_WIDTH = 200 * SIZE_MULTIPLIER;
+    private final int PANEL_HEIGHT = 300 * SIZE_MULTIPLIER;
 
     private GameObject targetObject = null;
-    
-    // UI Guard Flag to prevent double execution (Re-entrancy)
     private boolean isApplying = false; 
 
-    // UI Input fields
     private JTextField nameField;
     private JTextField xField;
     private JTextField yField;
 
+    private JList<String> scriptsList;
+    private DefaultListModel<String> listModel;
+    private JButton attachScriptButton;
+    private JButton removeScriptButton;
+    private JButton addComponentButton;
+
     public PropertiesWindowPanel() {
         initializeUI();
         setupListeners();
-        showObject(null); // Initialize as empty/blank
+        showObject(null);
     }
 
     private void initializeUI() {
-        this.setPreferredSize(new Dimension(panelWidth, panelHeight));
+        this.setPreferredSize(new Dimension(PANEL_WIDTH, PANEL_HEIGHT));
         this.setBackground(Color.DARK_GRAY);
         this.setBorder(BorderFactory.createTitledBorder(
             BorderFactory.createLineBorder(Color.GRAY), "Inspector", 0, 0, null, Color.WHITE
         ));
-        
-        // A simple 3-row layout for Name, X, and Y
-        this.setLayout(new GridLayout(3, 2, 10, 10));
+        this.setLayout(new BorderLayout(10, 10));
 
-        // Row 1: Name
+        JPanel fieldsPanel = new JPanel(new GridLayout(3, 2, 5, 5));
+        fieldsPanel.setBackground(Color.DARK_GRAY);
+
         JLabel nameLabel = new JLabel(" Name:", JLabel.LEFT);
         nameLabel.setForeground(Color.WHITE);
         nameField = new JTextField();
         
-        // Row 2: X Position
         JLabel xLabel = new JLabel(" Position X:", JLabel.LEFT);
         xLabel.setForeground(Color.WHITE);
         xField = new JTextField();
         
-        // Row 3: Y Position
         JLabel yLabel = new JLabel(" Position Y:", JLabel.LEFT);
         yLabel.setForeground(Color.WHITE);
         yField = new JTextField();
+        
+        fieldsPanel.add(nameLabel);
+        fieldsPanel.add(nameField);
+        fieldsPanel.add(xLabel);
+        fieldsPanel.add(xField);
+        fieldsPanel.add(yLabel);
+        fieldsPanel.add(yField);
+        
+        this.add(fieldsPanel, BorderLayout.NORTH);
 
-        // Add them to the grid layout panel
-        this.add(nameLabel);  this.add(nameField);
-        this.add(xLabel);     this.add(xField);
-        this.add(yLabel);     this.add(yField);
+        listModel = new DefaultListModel<>();
+        scriptsList = new JList<>(listModel);
+        scriptsList.setBackground(Color.DARK_GRAY);
+        scriptsList.setForeground(Color.WHITE);
+        
+        JScrollPane scrollPane = new JScrollPane(scriptsList);
+        scrollPane.getViewport().setBackground(Color.DARK_GRAY);
+        scrollPane.setBorder(BorderFactory.createTitledBorder(
+            BorderFactory.createLineBorder(Color.GRAY), "Attached Scripts", 0, 0, null, Color.BLACK
+        ));
+        
+        this.add(scrollPane, BorderLayout.CENTER);
+
+        JPanel buttonPanel = new JPanel(new GridLayout(1, 3, 5, 5));
+        buttonPanel.setBackground(Color.DARK_GRAY);
+        
+        addComponentButton = new JButton("Add Component");
+        attachScriptButton = new JButton("Add User Script"); // Clarified text
+        removeScriptButton = new JButton("Remove"); // Shortened text for fit
+        
+        buttonPanel.add(addComponentButton);
+        buttonPanel.add(attachScriptButton);
+        buttonPanel.add(removeScriptButton);
+        
+        this.add(buttonPanel, BorderLayout.SOUTH);
     }
 
     private void setupListeners() {
         registerSubmitBehavior(nameField);
         registerSubmitBehavior(xField);
         registerSubmitBehavior(yField);
+
+        addComponentButton.addActionListener(e -> handleAddComponent());
+        attachScriptButton.addActionListener(e -> handleAttachScript());
+        removeScriptButton.addActionListener(e -> handleRemoveScript());
+        
+        scriptsList.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                if (e.getClickCount() == 2 && targetObject != null) { 
+                    int index = scriptsList.locationToIndex(e.getPoint());
+                    if (index != -1) {
+                        // Grab the actual script object so we can read its package
+                        ScriptObject script = targetObject.getGameObjectScripts().get(index);
+                        String packageName = script.getClass().getPackage() != null ? 
+                                             script.getClass().getPackage().getName() : "playerScripts";
+                        String scriptName = script.getClass().getSimpleName();
+                        
+                        try {
+                            openScriptInEditor(scriptName, packageName);
+                        } catch (Exception ex) {
+                            ex.printStackTrace();
+                        }
+                    }
+                }
+            }
+        });
+    }
+    
+    /**
+    /**
+     * Opens the specified script file using the operating system's default IDE/text editor.
+     * Dynamically routes to the correct package directory.
+     */
+    private void openScriptInEditor(String scriptName, String packageName) {
+        String folderPath = "src/" + packageName.replace(".", "/") + "/";
+        File scriptFile = new File(folderPath + scriptName + ".java");
+        
+        if (!scriptFile.exists()) {
+            JOptionPane.showMessageDialog(this, 
+                "Script file not found: " + scriptFile.getPath(), 
+                "File Not Found", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        try {
+            if (java.awt.Desktop.isDesktopSupported()) {
+                java.awt.Desktop desktop = java.awt.Desktop.getDesktop();
+                if (desktop.isSupported(java.awt.Desktop.Action.EDIT)) {
+                    desktop.edit(scriptFile);
+                } else if (desktop.isSupported(java.awt.Desktop.Action.OPEN)) {
+                    desktop.open(scriptFile);
+                } else {
+                    throw new UnsupportedOperationException("File opening not supported by OS.");
+                }
+            } else {
+                JOptionPane.showMessageDialog(this, 
+                    "Desktop integration is not supported on this platform.", 
+                    "Unsupported Feature", JOptionPane.ERROR_MESSAGE);
+            }
+        } catch (Exception ex) {
+            ex.printStackTrace();
+            JOptionPane.showMessageDialog(this, 
+                "Failed to open script in external editor.", 
+                "I/O Error", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
-    // ==========================================
-    // ACTION METHODS
-    // ==========================================
-
     private void registerSubmitBehavior(JTextField field) {
-        // 1. Submit hits Enter
         field.addActionListener(e -> applyChanges());
-        
-        // 2. Submit clicks away (loses focus)
         field.addFocusListener(new java.awt.event.FocusAdapter() {
             @Override
             public void focusLost(java.awt.event.FocusEvent evt) {
@@ -84,93 +195,311 @@ public class PropertiesWindowPanel extends JPanel {
             }
         });
     }
+
+    /**
+     * Handles the script attachment workflow, including generation of boilerplate
+     * code and runtime compilation/loading.
+     */
+    private void handleAttachScript() {
+        if (targetObject == null) return;
+
+        Object[] options = {"Create New Script", "Add Existing Script", "Cancel"};
+        int choice = JOptionPane.showOptionDialog(this,
+                "Select script attachment method:",
+                "Attach Script",
+                JOptionPane.YES_NO_CANCEL_OPTION,
+                JOptionPane.QUESTION_MESSAGE,
+                null,
+                options,
+                options[0]);
+
+        if (choice == 0) {
+            String rawScriptName = JOptionPane.showInputDialog(this, "Enter script class name:");
+            
+            if (rawScriptName != null && !rawScriptName.trim().isEmpty()) {
+                
+                String scriptName = rawScriptName.replaceAll("[^a-zA-Z0-9_]", "_");
+                
+                if (Character.isDigit(scriptName.charAt(0))) {
+                    scriptName = "_" + scriptName;
+                }
+
+                File scriptDir = new File("src/playerScripts");
+                if (!scriptDir.exists()) scriptDir.mkdirs();
+                
+                File newScriptFile = new File(scriptDir, scriptName + ".java");
+                
+                try {
+                    generateScriptBoilerplate(scriptName, newScriptFile);
+                    ScriptObject loadedInstance = compileAndLoadScript(newScriptFile);
+                    
+                    if (loadedInstance != null) {
+                        targetObject.Add_Script(loadedInstance);
+                        showObject(targetObject);
+                    }
+                } catch (IOException e) {
+                    JOptionPane.showMessageDialog(this, "Failed to write script file.", "I/O Error", JOptionPane.ERROR_MESSAGE);
+                }
+            }
+        } else if (choice == 1) {
+            JFileChooser fileChooser = new JFileChooser(new File(System.getProperty("user.dir") + "/src/playerScripts"));
+            fileChooser.setDialogTitle("Select Existing Script");
+            FileNameExtensionFilter filter = new FileNameExtensionFilter("Java Source Files (*.java)", "java");
+            fileChooser.setFileFilter(filter);
+            
+            if (fileChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+                File fileToAttach = fileChooser.getSelectedFile();
+                ScriptObject loadedInstance = compileAndLoadScript(fileToAttach);
+                
+                if (loadedInstance != null) {
+                    targetObject.Add_Script(loadedInstance);
+                    showObject(targetObject);
+                }
+            }
+        }
+    }
+
+    /**
+     * Compiles a Java source file at runtime and loads the resulting class into the JVM.
+     * Dependencies and output paths are hardcoded to match the engine's build structure.
+     * 
+     * @param sourceFile The .java file to compile.
+     * @return An instantiated ScriptObject, or null if compilation/loading fails.
+     */
+    private ScriptObject compileAndLoadScript(File sourceFile) {
+        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
+        if (compiler == null) {
+            JOptionPane.showMessageDialog(this, 
+                "JDK is required for runtime compilation. Ensure the engine is running on a JDK, not a JRE.", 
+                "Compiler Error", JOptionPane.ERROR_MESSAGE);
+            return null;
+        }
+
+        String binPath = "bin";
+        String classPath = "lib/gson-2.10.1.jar" + File.pathSeparator + binPath;
+        
+        int result = compiler.run(null, null, null, 
+            "-d", binPath, 
+            "-cp", classPath, 
+            sourceFile.getPath());
+
+        if (result != 0) {
+            JOptionPane.showMessageDialog(this, "Compilation failed. Check terminal for syntax errors.", "Compiler Error", JOptionPane.ERROR_MESSAGE);
+            return null;
+        }
+
+        try {
+            String className = "playerScripts." + sourceFile.getName().replace(".java", "");
+            
+            File classesDir = new File(binPath);
+            URLClassLoader classLoader = new URLClassLoader(new URL[]{classesDir.toURI().toURL()});
+            
+            Class<?> clazz = Class.forName(className, true, classLoader);
+            
+            if (ScriptObject.class.isAssignableFrom(clazz)) {
+                return (ScriptObject) clazz.getDeclaredConstructor().newInstance();
+            } else {
+                JOptionPane.showMessageDialog(this, "Class must implement ScriptObject.", "Type Error", JOptionPane.ERROR_MESSAGE);
+            }
+        } catch (Exception e) {
+            e.printStackTrace();
+            JOptionPane.showMessageDialog(this, "Failed to load compiled class.", "Reflection Error", JOptionPane.ERROR_MESSAGE);
+        }
+        
+        return null;
+    }
+
+    /**
+     * Writes standard boilerplate for a new ScriptObject implementation.
+     */
+    private void generateScriptBoilerplate(String className, File outputFile) throws IOException {
+        String template = 
+            "package playerScripts;\n\n" +
+            "import engine.ScriptObject;\n" +
+            "import engine.GameObject;\n\n" +
+            "public class " + className + " implements ScriptObject {\n" +
+            "    @Override\n" +
+            "    public void Update(GameObject parent) {\n" + 
+            "        // TODO: Implement frame update logic\n" +
+            "    }\n" +
+            "}\n";
+        Files.writeString(outputFile.toPath(), template);
+    }
+
+    private void handleRemoveScript() {
+        if (targetObject == null) return;
+        
+        int selectedIndex = scriptsList.getSelectedIndex();
+        
+        if (selectedIndex != -1) {
+            int confirm = JOptionPane.showConfirmDialog(this, 
+                "Remove selected script from this GameObject?", 
+                "Confirm Removal", JOptionPane.YES_NO_OPTION);
+                
+            if (confirm == JOptionPane.YES_OPTION) {
+                ScriptObject scriptToRemove = targetObject.getGameObjectScripts().get(selectedIndex);
+                targetObject.Remove_Script(scriptToRemove); 
+                showObject(targetObject);
+            }
+        } else {
+            JOptionPane.showMessageDialog(this, 
+                "Select a script to remove.", 
+                "Selection Required", JOptionPane.WARNING_MESSAGE);
+        }
+    }
     
     /**
-     * Call this method to load a GameObject's data into the inspector fields.
+     * Binds a target GameObject to the inspector and populates UI properties.
+     * 
+     * @param obj The target GameObject, or null to clear the inspector state.
      */
     public void showObject(GameObject obj) {
         this.targetObject = obj;
 
         if (obj == null) {
-            // Disable everything if nothing is selected
-            nameField.setText("");      nameField.setEnabled(false);
-            xField.setText("");         xField.setEnabled(false);
-            yField.setText("");         yField.setEnabled(false);
-        } else {
-            // Enable fields and populate with object data
-            nameField.setEnabled(true); nameField.setText(obj.Get_GameObjectName());
+            nameField.setText("");
+            nameField.setEnabled(false);
+            xField.setText("");
+            xField.setEnabled(false);
+            yField.setText("");
+            yField.setEnabled(false);
             
-            xField.setEnabled(true);    xField.setText(String.valueOf(obj.getGameObject_XPos()));
-            yField.setEnabled(true);    yField.setText(String.valueOf(obj.getGameObject_YPos()));
+            listModel.clear();
+            scriptsList.setEnabled(false);
+            addComponentButton.setEnabled(false);
+            attachScriptButton.setEnabled(false);
+            removeScriptButton.setEnabled(false);
+        } else {
+            nameField.setEnabled(true); 
+            nameField.setText(obj.Get_GameObjectName());
+            xField.setEnabled(true);    
+            xField.setText(String.valueOf(obj.getGameObject_XPos()));
+            yField.setEnabled(true);    
+            yField.setText(String.valueOf(obj.getGameObject_YPos()));
+            
+            scriptsList.setEnabled(true);
+            addComponentButton.setEnabled(true);
+            attachScriptButton.setEnabled(true);
+            removeScriptButton.setEnabled(true);
+            
+            listModel.clear();
+            for (ScriptObject script : obj.getGameObjectScripts()) {
+                String cleanScriptName = script.getClass().getSimpleName();
+                listModel.addElement(cleanScriptName);
+            }
         }
     }
 
     /**
-     * Reads the text boxes and saves the values back into the active GameObject.
+     * Commits UI input values to the currently bound GameObject.
      */
     private void applyChanges() {
-        if (isApplying) return; 
-
-        GameObject localTarget = this.targetObject;
-        if (localTarget == null) return;
+        if (isApplying || targetObject == null) return; 
 
         isApplying = true;
+        GameObject localTarget = this.targetObject;
 
         try {
-            // 1. Read and clean the input text
             String newName = nameField.getText().trim();
             
-            // If the user tries to leave the name blank, revert it to the original name
             if (newName.isEmpty()) {
                 nameField.setText(localTarget.Get_GameObjectName());
                 return;
             }
 
-            // Update the name (Only if they actually typed a different name)
-            if (!newName.equals(localTarget.Get_GameObjectName())) {
-                if (Main.activeScene != null) {
-                    String resolvedName = newName;
-                    int index = 1;
-                    
-                    // Smart Resolver: If another object is using this name, auto-append [index]
-                    while (Main.activeScene.findGameObject(resolvedName) != null) {
-                        resolvedName = newName + "[" + index + "]";
-                        index++;
-                    }
-                    
-                    if (!resolvedName.equals(newName)) {
-                        javax.swing.JOptionPane.showMessageDialog(
-                            this,
-                            "The name '" + newName + "' is already in use by another GameObject.\n" +
-                            "To prevent scene conflicts, it has been automatically changed to: '" + resolvedName + "'",
-                            "Duplicate Name Resolved",
-                            javax.swing.JOptionPane.WARNING_MESSAGE
-                        );
-                    }
-                    
-                    localTarget.Set_GameObjectName(resolvedName);
-                    nameField.setText(resolvedName);
+            if (!newName.equals(localTarget.Get_GameObjectName()) && Main.activeScene != null) {
+                String resolvedName = newName;
+                int index = 1;
+                
+                while (Main.activeScene.findGameObject(resolvedName) != null) {
+                    resolvedName = newName + "[" + index + "]";
+                    index++;
                 }
+                
+                if (!resolvedName.equals(newName)) {
+                    JOptionPane.showMessageDialog(
+                        this,
+                        "Name conflict detected. Object renamed to: '" + resolvedName + "'",
+                        "Duplicate Name Resolved",
+                        JOptionPane.WARNING_MESSAGE
+                    );
+                }
+                
+                localTarget.Set_GameObjectName(resolvedName);
+                nameField.setText(resolvedName);
             }
 
-            // 2. Update positions (safely parses text into integers)
             localTarget.setGameObject_XPos(Integer.parseInt(xField.getText().trim()));
             localTarget.setGameObject_YPos(Integer.parseInt(yField.getText().trim())); 
 
-            System.out.println("Applied changes to " + localTarget.Get_GameObjectName());
-
-            // 3. Refresh the Hierarchy tree in case the name changed!
             if (Main.objpl != null) {
                 Main.objpl.RefreshList();
             }
 
         } catch (NumberFormatException ex) {
-            // Catch error if user types letters into X or Y coordinates
-            javax.swing.JOptionPane.showMessageDialog(this, 
-                "Positions must be numbers!", "Input Error", javax.swing.JOptionPane.ERROR_MESSAGE);
-            showObject(localTarget); // Reset fields back to original values
+            JOptionPane.showMessageDialog(this, 
+                "Transform values must be valid integers.", "Validation Error", JOptionPane.ERROR_MESSAGE);
+            showObject(localTarget); 
         } finally {
             isApplying = false;
         }
     }
+    
+    /**
+     * Handles the native component attachment workflow.
+     * Prevents duplicate components by filtering out types the GameObject already has.
+     */
+    private void handleAddComponent() {
+        if (targetObject == null) return;
+        
+        
+        String[] allComponents = {"UILabelComponent"}; // Add UIButtonComponent here later
+        java.util.ArrayList<String> availableOptions = new java.util.ArrayList<>();
+        
+        for (String compName : allComponents) {
+            boolean alreadyAttached = false;
+            for (ScriptObject script : targetObject.getGameObjectScripts()) {
+                if (script.getClass().getSimpleName().equals(compName)) {
+                    alreadyAttached = true;
+                    break;
+                }
+            }
+            if (!alreadyAttached) {
+                availableOptions.add(compName);
+            }
+        }
+        
+        if (availableOptions.isEmpty()) {
+            JOptionPane.showMessageDialog(this, 
+                "This GameObject already has all available native components attached.", 
+                "Components Maxed Out", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        
+        String selectedComponent = (String) JOptionPane.showInputDialog(
+            this,
+            "Select a component to attach:",
+            "Add Engine Component",
+            JOptionPane.PLAIN_MESSAGE,
+            null,
+            availableOptions.toArray(),
+            availableOptions.get(0)
+        );
+        
+        if (selectedComponent != null) {
+            try {
+                Class<?> clazz = Class.forName("components." + selectedComponent);
+                ScriptObject newComp = (ScriptObject) clazz.getDeclaredConstructor().newInstance();
+                
+                targetObject.Add_Script(newComp);
+                showObject(targetObject); 
+                
+            } catch (Exception ex) {
+                ex.printStackTrace();
+                JOptionPane.showMessageDialog(this, 
+                    "Failed to instantiate component.", "Reflection Error", JOptionPane.ERROR_MESSAGE);
+            }
+        }
+    }
+    
 }

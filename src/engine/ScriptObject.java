@@ -1,7 +1,9 @@
 package engine;
-/*this is an interface for ScriptObjects basically that means the scripts that go on GameObjects
-have an Update Function*/
+
+import java.awt.Graphics2D;
 
 public interface ScriptObject {
-	void Update();
+    void Update(GameObject parent);
+    
+    default void Render(Graphics2D g2, GameObject parent) {}
 }
