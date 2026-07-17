@@ -29,6 +29,9 @@ public class GamePanel extends JPanel{
 	private boolean isPlaying = false;
 	private JPanel editorToolbar;
 	
+	private String prePlayScenePath = null;
+	private final String BACKUP_FILE = "play_backup_scene.json";
+	
 	public GamePanel() 
 	{
 		UI_Setup();
@@ -53,7 +56,23 @@ public class GamePanel extends JPanel{
 
 	    playBtn.addActionListener(e -> {
 	        if (!stopBtn.isEnabled()) { 
+	            // 1. Store original file path and auto-save the backup
+	            prePlayScenePath = main.Main.activeScene.getFilePath();
+	            main.Main.activeScene.saveScene(BACKUP_FILE);
+	            main.Main.activeScene.setFilePath(prePlayScenePath); // Revert internal path immediately
+	            
+	            // 2. Compile any IDE changes
 	            compileAllScripts(); 
+	            
+	            // 3. Reload the backup immediately to inject the freshly compiled classes
+	            engine.Scene loaded = engine.Scene.loadScene(BACKUP_FILE);
+	            if (loaded != null) {
+	                loaded.setFilePath(prePlayScenePath);
+	                main.Main.activeScene = loaded;
+	                attachSceneListener(main.Main.activeScene);
+	                main.Main.objpl.RefreshList();
+	                main.Main.pwp.showObject(null);
+	            }
 	        }
 	        
 	        isPlaying = true;
@@ -67,7 +86,6 @@ public class GamePanel extends JPanel{
 	        }
 	    });
 
-	   
 	    pauseBtn.addActionListener(e -> {
 	        isPlaying = false; 
 	        playBtn.setEnabled(true);
@@ -82,6 +100,16 @@ public class GamePanel extends JPanel{
 	        stopBtn.setEnabled(false);
 	        editorToolbar.setBackground(Color.DARK_GRAY);
 	        
+	        // 4. Reload the backup scene to reset all object coordinates and data
+	        engine.Scene loaded = engine.Scene.loadScene(BACKUP_FILE);
+	        if (loaded != null) {
+	            loaded.setFilePath(prePlayScenePath);
+	            main.Main.activeScene = loaded;
+	            attachSceneListener(main.Main.activeScene);
+	            main.Main.objpl.RefreshList();
+	            main.Main.pwp.showObject(null);
+	            main.Main.editorPanel.repaint();
+	        }
 	        
 	        if (Main.getViewportTabs() != null) {
 	            Main.getViewportTabs().setSelectedIndex(0); 
@@ -91,8 +119,19 @@ public class GamePanel extends JPanel{
 	    editorToolbar.add(playBtn);
 	    editorToolbar.add(pauseBtn); 
 	    editorToolbar.add(stopBtn);
-	    
-	    
+	}
+	
+	/**
+	 * Helper method to reattach the hierarchy listener when the scene is hot-reloaded.
+	 */
+	private void attachSceneListener(engine.Scene scene) {
+	    scene.addListener(new engine.SceneListener() {
+	        @Override
+	        public void onHierarchyChanged() {
+	            main.Main.objpl.RefreshList();
+	            main.Main.editorPanel.repaint();
+	        }
+	    });
 	}
 
 	public JPanel getEditorToolbar() {
@@ -132,7 +171,7 @@ public class GamePanel extends JPanel{
 	
 	private void compileAllScripts() {
 	    System.out.println("Compiling all scripts...");
-	    File scriptDir = new File("src/playerScripts");
+	    File scriptDir = new File("src/userScripts");
 	    File[] files = scriptDir.listFiles((dir, name) -> name.endsWith(".java"));
 	    
 	    if (files == null || files.length == 0) return;

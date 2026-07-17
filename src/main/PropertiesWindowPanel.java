@@ -19,10 +19,13 @@ import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
 import javax.swing.JTextField;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 
 import engine.GameObject;
 import engine.ScriptObject;
@@ -49,6 +52,8 @@ public class PropertiesWindowPanel extends JPanel {
     private JButton attachScriptButton;
     private JButton removeScriptButton;
     private JButton addComponentButton;
+    private JPanel dynamicPropertiesPanel;
+
 
     public PropertiesWindowPanel() {
         initializeUI();
@@ -64,6 +69,7 @@ public class PropertiesWindowPanel extends JPanel {
         ));
         this.setLayout(new BorderLayout(10, 10));
 
+        // --- NORTH SECTION (GameObject Base Properties) ---
         JPanel fieldsPanel = new JPanel(new GridLayout(3, 2, 5, 5));
         fieldsPanel.setBackground(Color.DARK_GRAY);
 
@@ -88,25 +94,47 @@ public class PropertiesWindowPanel extends JPanel {
         
         this.add(fieldsPanel, BorderLayout.NORTH);
 
+        // --- CENTER SECTION (Scripts List & Dynamic Inspector) ---
         listModel = new DefaultListModel<>();
         scriptsList = new JList<>(listModel);
         scriptsList.setBackground(Color.DARK_GRAY);
         scriptsList.setForeground(Color.WHITE);
         
-        JScrollPane scrollPane = new JScrollPane(scriptsList);
-        scrollPane.getViewport().setBackground(Color.DARK_GRAY);
-        scrollPane.setBorder(BorderFactory.createTitledBorder(
-            BorderFactory.createLineBorder(Color.GRAY), "Attached Scripts", 0, 0, null, Color.BLACK
+        JScrollPane listScrollPane = new JScrollPane(scriptsList);
+        listScrollPane.getViewport().setBackground(Color.DARK_GRAY);
+        listScrollPane.setBorder(BorderFactory.createTitledBorder(
+            BorderFactory.createLineBorder(Color.BLUE), "Attached Scripts", 0, 0, null, Color.BLACK
         ));
-        
-        this.add(scrollPane, BorderLayout.CENTER);
 
+        // Create the container for dynamically generated fields
+        dynamicPropertiesPanel = new JPanel(new GridLayout(0, 2, 5, 5)); 
+        dynamicPropertiesPanel.setBackground(Color.DARK_GRAY);
+        
+        // Wrap the grid in a top-anchored panel so fields don't stretch vertically
+        JPanel dynamicPropertiesWrapper = new JPanel(new BorderLayout());
+        dynamicPropertiesWrapper.setBackground(Color.DARK_GRAY);
+        dynamicPropertiesWrapper.add(dynamicPropertiesPanel, BorderLayout.NORTH);
+        
+        JScrollPane propertiesScrollPane = new JScrollPane(dynamicPropertiesWrapper);
+        propertiesScrollPane.getViewport().setBackground(Color.DARK_GRAY);
+        propertiesScrollPane.setBorder(BorderFactory.createTitledBorder(
+            BorderFactory.createLineBorder(Color.BLUE), "Component Properties", 0, 0, null, Color.BLACK
+        ));
+
+        // Split the view: List on top, properties on bottom
+        JSplitPane splitPane = new JSplitPane(JSplitPane.VERTICAL_SPLIT, listScrollPane, propertiesScrollPane);
+        splitPane.setDividerLocation(120); // Adjusted slightly to give both sections breathing room
+        splitPane.setBackground(Color.DARK_GRAY);
+        
+        this.add(splitPane, BorderLayout.CENTER);
+
+        // --- SOUTH SECTION (Buttons) ---
         JPanel buttonPanel = new JPanel(new GridLayout(1, 3, 5, 5));
         buttonPanel.setBackground(Color.DARK_GRAY);
         
         addComponentButton = new JButton("Add Component");
-        attachScriptButton = new JButton("Add User Script"); // Clarified text
-        removeScriptButton = new JButton("Remove"); // Shortened text for fit
+        attachScriptButton = new JButton("Add User Script"); 
+        removeScriptButton = new JButton("Remove"); 
         
         buttonPanel.add(addComponentButton);
         buttonPanel.add(attachScriptButton);
@@ -123,6 +151,12 @@ public class PropertiesWindowPanel extends JPanel {
         addComponentButton.addActionListener(e -> handleAddComponent());
         attachScriptButton.addActionListener(e -> handleAttachScript());
         removeScriptButton.addActionListener(e -> handleRemoveScript());
+        
+        scriptsList.addListSelectionListener(e -> {
+            if (!e.getValueIsAdjusting()) {
+                buildDynamicInspector();
+            }
+        });
         
         scriptsList.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override
@@ -224,7 +258,7 @@ public class PropertiesWindowPanel extends JPanel {
                     scriptName = "_" + scriptName;
                 }
 
-                File scriptDir = new File("src/playerScripts");
+                File scriptDir = new File("src/userScripts");
                 if (!scriptDir.exists()) scriptDir.mkdirs();
                 
                 File newScriptFile = new File(scriptDir, scriptName + ".java");
@@ -242,7 +276,7 @@ public class PropertiesWindowPanel extends JPanel {
                 }
             }
         } else if (choice == 1) {
-            JFileChooser fileChooser = new JFileChooser(new File(System.getProperty("user.dir") + "/src/playerScripts"));
+        	JFileChooser fileChooser = new JFileChooser(new File(System.getProperty("user.dir") + "/src/userScripts"));
             fileChooser.setDialogTitle("Select Existing Script");
             FileNameExtensionFilter filter = new FileNameExtensionFilter("Java Source Files (*.java)", "java");
             fileChooser.setFileFilter(filter);
@@ -289,7 +323,7 @@ public class PropertiesWindowPanel extends JPanel {
         }
 
         try {
-            String className = "playerScripts." + sourceFile.getName().replace(".java", "");
+        	String className = "userScripts." + sourceFile.getName().replace(".java", "");
             
             File classesDir = new File(binPath);
             URLClassLoader classLoader = new URLClassLoader(new URL[]{classesDir.toURI().toURL()});
@@ -314,16 +348,23 @@ public class PropertiesWindowPanel extends JPanel {
      */
     private void generateScriptBoilerplate(String className, File outputFile) throws IOException {
         String template = 
-            "package playerScripts;\n\n" +
+            "package userScripts;\n\n" +
             "import engine.ScriptObject;\n" +
-            "import engine.GameObject;\n\n" +
-            "public class " + className + " implements ScriptObject {\n" +
+            "import engine.GameObject;\n" +
+            "import java.awt.Graphics2D;\n\n" +
+            "public class " + className + " implements ScriptObject {\n\n" +
+            "    // Public variables here will automatically appear in the engine's Inspector window!\n" +
+            "    public float exampleSpeed = 5.0f;\n\n" +
             "    @Override\n" +
             "    public void Update(GameObject parent) {\n" + 
-            "        // TODO: Implement frame update logic\n" +
+            "        // TODO: Implement frame update logic. This runs ~60 times a second while playing.\n" +
+            "    }\n\n" +
+            "    @Override\n" +
+            "    public void Render(Graphics2D g2, GameObject parent) {\n" + 
+            "        // TODO: Implement custom rendering logic here. This runs after the standard drawing phase.\n" +
             "    }\n" +
             "}\n";
-        Files.writeString(outputFile.toPath(), template);
+        java.nio.file.Files.writeString(outputFile.toPath(), template);
     }
 
     private void handleRemoveScript() {
@@ -499,6 +540,111 @@ public class PropertiesWindowPanel extends JPanel {
                 JOptionPane.showMessageDialog(this, 
                     "Failed to instantiate component.", "Reflection Error", JOptionPane.ERROR_MESSAGE);
             }
+        }
+    }
+    
+    /**
+     * Scans the currently selected ScriptObject and dynamically generates 
+     * UI fields for its public, non-transient variables.
+     */
+    private void buildDynamicInspector() {
+        dynamicPropertiesPanel.removeAll();
+        
+        if (targetObject == null || scriptsList.getSelectedIndex() == -1) {
+            dynamicPropertiesPanel.revalidate();
+            dynamicPropertiesPanel.repaint();
+            return;
+        }
+
+        ScriptObject selectedScript = targetObject.getGameObjectScripts().get(scriptsList.getSelectedIndex());
+        Field[] fields = selectedScript.getClass().getFields();
+
+        for (Field field : fields) {
+            int modifiers = field.getModifiers();
+            
+            // Exclude static, final, and transient fields (runtime-only data)
+            if (Modifier.isTransient(modifiers) || Modifier.isStatic(modifiers) || Modifier.isFinal(modifiers)) {
+                continue;
+            }
+
+            JLabel fieldLabel = new JLabel(" " + field.getName() + ":", JLabel.LEFT);
+            fieldLabel.setForeground(Color.WHITE);
+            
+            JTextField fieldInput = new JTextField();
+            
+            try {
+                Object value = field.get(selectedScript);
+                fieldInput.setText(value != null ? value.toString() : "");
+            } catch (IllegalAccessException e) {
+                continue;
+            }
+
+            registerDynamicSubmitBehavior(fieldInput, field, selectedScript);
+
+            dynamicPropertiesPanel.add(fieldLabel);
+            dynamicPropertiesPanel.add(fieldInput);
+        }
+
+        dynamicPropertiesPanel.revalidate();
+        dynamicPropertiesPanel.repaint();
+    }
+
+    /**
+     * Binds input validation and saving logic to dynamically generated text fields.
+     */
+    private void registerDynamicSubmitBehavior(JTextField fieldInput, Field field, ScriptObject scriptInstance) {
+        java.awt.event.ActionListener saveAction = e -> applyDynamicChange(fieldInput, field, scriptInstance);
+        
+        fieldInput.addActionListener(saveAction);
+        fieldInput.addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override
+            public void focusLost(java.awt.event.FocusEvent evt) {
+                applyDynamicChange(fieldInput, field, scriptInstance);
+            }
+        });
+    }
+
+    /**
+     * Updates the specific instance variable inside the target script component 
+     * based on the text field's input.
+     */
+    private void applyDynamicChange(JTextField fieldInput, Field field, ScriptObject scriptInstance) {
+        if (isApplying) return;
+        isApplying = true;
+        
+        try {
+            String text = fieldInput.getText();
+            Class<?> type = field.getType();
+            
+            // Cast string input to the appropriate field type
+            if (type == int.class || type == Integer.class) {
+                field.set(scriptInstance, Integer.parseInt(text));
+            } else if (type == float.class || type == Float.class) {
+                field.set(scriptInstance, Float.parseFloat(text));
+            } else if (type == double.class || type == Double.class) {
+                field.set(scriptInstance, Double.parseDouble(text));
+            } else if (type == boolean.class || type == Boolean.class) {
+                field.set(scriptInstance, Boolean.parseBoolean(text));
+            } else if (type == String.class) {
+                field.set(scriptInstance, text);
+            }
+            
+            // Repaint editor panel to show immediate visual updates if necessary
+            if (Main.editorPanel != null) {
+                Main.editorPanel.repaint();
+            }
+            
+        } catch (Exception ex) {
+            JOptionPane.showMessageDialog(this, 
+                "Invalid data type for field: " + field.getName(), "Validation Error", JOptionPane.ERROR_MESSAGE);
+            
+            // Revert field UI text on failure
+            try {
+                Object val = field.get(scriptInstance);
+                fieldInput.setText(val != null ? val.toString() : "");
+            } catch (Exception ignored) {}
+        } finally {
+            isApplying = false;
         }
     }
     
