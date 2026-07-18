@@ -5,6 +5,7 @@ import java.util.ArrayList;
 public class GameObject {
     private int x, y;
     private String Name;
+    private int renderLayer = 0;
     
     private transient GameObject parent = null; 
     private java.util.ArrayList<GameObject> children = new java.util.ArrayList<>();
@@ -116,5 +117,13 @@ public class GameObject {
             }
         }
         return null; 
+    }
+    
+    public int getRenderLayer() {
+        return renderLayer;
+    }
+
+    public void setRenderLayer(int layer) {
+        this.renderLayer = layer;
     }
 }

@@ -6,6 +6,6 @@
 		</attributes>
 	</classpathentry>
 	<classpathentry kind="src" path="src"/>
-	<classpathentry kind="lib" path="/home/rimach/Downloads/gson-2.14.0.jar"/>
+	<classpathentry kind="lib" path="/home/rimach/eclipse-workspace/Native_Game/lib/gson-2.14.0.jar"/>
 	<classpathentry kind="output" path="bin"/>
 </classpath>

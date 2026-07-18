@@ -1,0 +1,117 @@
+package main;
+
+import java.awt.Component;
+import java.awt.Container;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.Toolkit;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.util.Properties;
+import javax.swing.JFrame;
+import javax.swing.SwingUtilities;
+import javax.swing.UIManager;
+
+public class SettingsManager {
+    // Default Global Settings
+    public static int windowWidth = 1280;
+    public static int windowHeight = 720;
+    public static float globalScale = 1.0f;
+    public static int baseFontSize = 12; 
+    public static boolean isMaximized = false;
+    public static Font uiFont = new Font("SansSerif", Font.PLAIN, baseFontSize);
+
+    private static final String SETTINGS_FILE = "settings.properties";
+
+    // Load settings from file (Call this on app startup)
+    public static void loadSettings() {
+        Properties props = new Properties();
+        try (FileInputStream in = new FileInputStream(SETTINGS_FILE)) {
+            props.load(in);
+            windowWidth = Integer.parseInt(props.getProperty("windowWidth", "1280"));
+            windowHeight = Integer.parseInt(props.getProperty("windowHeight", "720"));
+            globalScale = Float.parseFloat(props.getProperty("globalScale", "1.0"));
+            baseFontSize = Integer.parseInt(props.getProperty("baseFontSize", "12"));
+            isMaximized = Boolean.parseBoolean(props.getProperty("isMaximized", "false"));
+            
+            uiFont = new Font("SansSerif", Font.PLAIN, baseFontSize);
+        } catch (IOException | NumberFormatException e) {
+            System.out.println("No existing settings found or file unreadable. Using defaults.");
+        }
+    }
+
+    // Save settings to file (Call this on app close or apply)
+    public static void saveSettings() {
+        Properties props = new Properties();
+        props.setProperty("windowWidth", String.valueOf(windowWidth));
+        props.setProperty("windowHeight", String.valueOf(windowHeight));
+        props.setProperty("globalScale", String.valueOf(globalScale));
+        props.setProperty("baseFontSize", String.valueOf(baseFontSize));
+        props.setProperty("isMaximized", String.valueOf(isMaximized));
+
+        try (FileOutputStream out = new FileOutputStream(SETTINGS_FILE)) {
+            props.store(out, "Rimach Engine Preferences");
+        } catch (IOException e) {
+            System.err.println("Failed to save settings: " + e.getMessage());
+        }
+    }
+
+    // Update settings and refresh the UI
+    public static void applySettings(int width, int height, float scale, int fontSize, boolean maximize, JFrame mainWindow) {
+        windowWidth = width;
+        windowHeight = height;
+        globalScale = scale;
+        baseFontSize = fontSize;
+        isMaximized = maximize;
+
+        // Auto-save whenever settings are explicitly applied
+        saveSettings();
+
+        float effectiveScale = globalScale;
+
+        if (mainWindow != null) {
+            if (isMaximized) {
+                Dimension screenSize = Toolkit.getDefaultToolkit().getScreenSize();
+                float scaleX = (float) screenSize.width / windowWidth;
+                float scaleY = (float) screenSize.height / windowHeight;
+                float autoScale = Math.min(scaleX, scaleY); 
+                effectiveScale = autoScale * globalScale;
+                mainWindow.setExtendedState(JFrame.MAXIMIZED_BOTH);
+            } else {
+                mainWindow.setExtendedState(JFrame.NORMAL);
+                mainWindow.setSize((int)(windowWidth * effectiveScale), (int)(windowHeight * effectiveScale));
+            }
+
+            int scaledFontSize = Math.max(1, (int)(baseFontSize * effectiveScale));
+            uiFont = new Font("SansSerif", Font.PLAIN, scaledFontSize);
+
+            setUIManagerFont(new javax.swing.plaf.FontUIResource(uiFont));
+            updateFontRecursive(mainWindow, uiFont);
+
+            SwingUtilities.updateComponentTreeUI(mainWindow);
+            mainWindow.revalidate();
+            mainWindow.repaint();
+        }
+    }
+
+    private static void setUIManagerFont(javax.swing.plaf.FontUIResource f) {
+        java.util.Enumeration<Object> keys = UIManager.getDefaults().keys();
+        while (keys.hasMoreElements()) {
+            Object key = keys.nextElement();
+            Object value = UIManager.get(key);
+            if (value instanceof javax.swing.plaf.FontUIResource) {
+                UIManager.put(key, f);
+            }
+        }
+    }
+
+    private static void updateFontRecursive(Container container, Font font) {
+        for (Component c : container.getComponents()) {
+            c.setFont(font);
+            if (c instanceof Container) {
+                updateFontRecursive((Container) c, font);
+            }
+        }
+    }
+}

@@ -211,20 +211,22 @@ public class EditorPanel extends JPanel {
             g2.drawLine(startX, i, endX + 40, i);
         }
 
-     // --- 2. Draw ALL GameObjects ---
+        // --- 2. Draw ALL GameObjects ---
         if (Main.activeScene.GetGameObjects() != null) {
-            for (GameObject obj : Main.activeScene.GetGameObjects()) {
-                
+            // Flatten and sort the hierarchy based on the render layer
+            java.util.List<GameObject> flatList = new java.util.ArrayList<>();
+            flattenHierarchy(Main.activeScene.GetGameObjects(), flatList);
+            flatList.sort(java.util.Comparator.comparingInt(GameObject::getRenderLayer));
+
+            for (GameObject obj : flatList) {
                 int ox = obj.getGameObject_XPos();
                 int oy = obj.getGameObject_YPos();
-                
                 
                 int size = 40; 
                 g2.setColor(new Color(100, 150, 240));
                 g2.fillRect(ox - (size / 2), oy - (size / 2), size, size);
                 g2.setColor(Color.WHITE);
                 g2.drawString(obj.Get_GameObjectName(), ox - (size / 2), oy - (size / 2) - 5);
-
                 
                 if (obj.getGameObjectScripts() != null) {
                     for (ScriptObject script : obj.getGameObjectScripts()) {
@@ -262,4 +264,13 @@ public class EditorPanel extends JPanel {
         
         g2.setTransform(originalTransform);
     }
+
+    private void flattenHierarchy(java.util.List<GameObject> sourceList, java.util.List<GameObject> flatList) {
+        if (sourceList == null) return;
+        for (GameObject obj : sourceList) {
+            flatList.add(obj);
+            flattenHierarchy(obj.getChildren(), flatList);
+        }
+    }
+    
 }

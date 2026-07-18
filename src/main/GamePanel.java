@@ -10,7 +10,7 @@ import javax.swing.SwingConstants;
 import javax.swing.Timer;
 import java.util.ArrayList;
 import engine.GameObject;
-
+import engine.InputManager;
 
 import java.awt.BorderLayout;
 
@@ -119,6 +119,16 @@ public class GamePanel extends JPanel{
 	    editorToolbar.add(playBtn);
 	    editorToolbar.add(pauseBtn); 
 	    editorToolbar.add(stopBtn);
+	    InputManager input = InputManager.getInstance();
+	    
+	    // Attach listeners to the panel
+	    this.addKeyListener(input);
+	    this.addMouseListener(input);
+	    this.addMouseMotionListener(input);
+	    
+	    // Vital: The panel must be focusable to receive KeyEvents!
+	    this.setFocusable(true);
+	    this.requestFocusInWindow();
 	}
 	
 	/**
@@ -196,13 +206,16 @@ public class GamePanel extends JPanel{
     protected void paintComponent(java.awt.Graphics g) {
         super.paintComponent(g); 
 
-        
         if (main.Main.activeScene == null || main.Main.activeScene.GetGameObjects() == null) return;
 
         java.awt.Graphics2D g2 = (java.awt.Graphics2D) g;
 
-        
-        for (GameObject obj : main.Main.activeScene.GetGameObjects()) {
+        java.util.ArrayList<GameObject> flatList = new java.util.ArrayList<>();
+        flattenHierarchy(main.Main.activeScene.GetGameObjects(), flatList);
+
+        flatList.sort(java.util.Comparator.comparingInt(GameObject::getRenderLayer));
+
+        for (GameObject obj : flatList) {
             if (obj.getGameObjectScripts() != null) {
                 for (engine.ScriptObject script : obj.getGameObjectScripts()) {
                     script.Render(g2, obj); 
@@ -210,4 +223,13 @@ public class GamePanel extends JPanel{
             }
         }
     }
+
+    private void flattenHierarchy(java.util.List<GameObject> sourceList, java.util.List<GameObject> flatList) {
+        if (sourceList == null) return;
+        for (GameObject obj : sourceList) {
+            flatList.add(obj);
+            flattenHierarchy(obj.getChildren(), flatList);
+        }
+    }
+	
 }

@@ -2,10 +2,12 @@ package components;
 
 import engine.ScriptObject;
 import engine.GameObject;
+import engine.InputManager;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
+import java.awt.event.MouseEvent;
 
 public class UIButtonComponent implements ScriptObject {
     
@@ -29,21 +31,29 @@ public class UIButtonComponent implements ScriptObject {
 
     @Override
     public void Update(GameObject parent) {
-        // TODO: Hook this up once an Input Manager is implemented.
-        // Example integration logic:
-        //
-        // int mouseX = Input.getMouseX();
-        // int mouseY = Input.getMouseY();
-        // int px = parent.getGameObject_XPos();
-        // int py = parent.getGameObject_YPos();
-        //
-        // isHovered = (mouseX >= px && mouseX <= px + width && mouseY >= py && mouseY <= py + height);
-        // if (isHovered && Input.isMousePressed()) {
-        //     isPressed = true;
-        //     // Execute click event here
-        // } else {
-        //     isPressed = false;
-        // }
+        InputManager input = InputManager.getInstance();
+        
+        int mouseX = input.getMouseX();
+        int mouseY = input.getMouseY();
+        int px = parent.getGameObject_XPos();
+        int py = parent.getGameObject_YPos();
+        
+        // 1. Check if Mouse is Hovering
+        isHovered = (mouseX >= px && mouseX <= px + width && mouseY >= py && mouseY <= py + height);
+        
+        // 2. Check Click State (MouseEvent.BUTTON1 is Left-Click)
+        if (isHovered && input.isMouseDown(MouseEvent.BUTTON1)) {
+            if (!isPressed) {
+                isPressed = true;
+                onClick(); 
+            }
+        } else {
+            isPressed = false;
+        }
+    }
+
+    private void onClick() {
+        System.out.println("Button Clicked: " + text);
     }
 
     @Override

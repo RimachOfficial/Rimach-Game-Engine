@@ -40,6 +40,7 @@ public class PropertiesWindowPanel extends JPanel {
     private final int PANEL_WIDTH = 200 * SIZE_MULTIPLIER;
     private final int PANEL_HEIGHT = 300 * SIZE_MULTIPLIER;
 
+    private JTextField layerField;
     private GameObject targetObject = null;
     private boolean isApplying = false; 
 
@@ -70,7 +71,7 @@ public class PropertiesWindowPanel extends JPanel {
         this.setLayout(new BorderLayout(10, 10));
 
         // --- NORTH SECTION (GameObject Base Properties) ---
-        JPanel fieldsPanel = new JPanel(new GridLayout(3, 2, 5, 5));
+        JPanel fieldsPanel = new JPanel(new GridLayout(4, 2, 5, 5));
         fieldsPanel.setBackground(Color.DARK_GRAY);
 
         JLabel nameLabel = new JLabel(" Name:", JLabel.LEFT);
@@ -85,12 +86,18 @@ public class PropertiesWindowPanel extends JPanel {
         yLabel.setForeground(Color.WHITE);
         yField = new JTextField();
         
+        JLabel layerLabel = new JLabel(" Render Layer (Z-Index):", JLabel.LEFT);
+        layerLabel.setForeground(Color.WHITE);
+        layerField = new JTextField();
+        
         fieldsPanel.add(nameLabel);
         fieldsPanel.add(nameField);
         fieldsPanel.add(xLabel);
         fieldsPanel.add(xField);
         fieldsPanel.add(yLabel);
         fieldsPanel.add(yField);
+        fieldsPanel.add(layerLabel);
+        fieldsPanel.add(layerField);
         
         this.add(fieldsPanel, BorderLayout.NORTH);
 
@@ -147,6 +154,7 @@ public class PropertiesWindowPanel extends JPanel {
         registerSubmitBehavior(nameField);
         registerSubmitBehavior(xField);
         registerSubmitBehavior(yField);
+        registerSubmitBehavior(layerField);
 
         addComponentButton.addActionListener(e -> handleAddComponent());
         attachScriptButton.addActionListener(e -> handleAttachScript());
@@ -404,6 +412,8 @@ public class PropertiesWindowPanel extends JPanel {
             xField.setEnabled(false);
             yField.setText("");
             yField.setEnabled(false);
+            layerField.setText("");
+            layerField.setEnabled(false);
             
             listModel.clear();
             scriptsList.setEnabled(false);
@@ -417,6 +427,8 @@ public class PropertiesWindowPanel extends JPanel {
             xField.setText(String.valueOf(obj.getGameObject_XPos()));
             yField.setEnabled(true);    
             yField.setText(String.valueOf(obj.getGameObject_YPos()));
+            layerField.setEnabled(true);
+            layerField.setText(String.valueOf(obj.getRenderLayer()));
             
             scriptsList.setEnabled(true);
             addComponentButton.setEnabled(true);
@@ -442,7 +454,7 @@ public class PropertiesWindowPanel extends JPanel {
 
         try {
             String newName = nameField.getText().trim();
-            
+            localTarget.setRenderLayer(Integer.parseInt(layerField.getText().trim()));
             if (newName.isEmpty()) {
                 nameField.setText(localTarget.Get_GameObjectName());
                 return;
@@ -494,7 +506,14 @@ public class PropertiesWindowPanel extends JPanel {
         if (targetObject == null) return;
         
         
-        String[] allComponents = {"UILabelComponent","UIButtonComponent"};
+        String[] allComponents = {
+            "UILabelComponent", 
+            "UIButtonComponent", 
+            "UIChatBoxComponent", 
+            "UIShapeComponent"
+        };
+        
+        
         java.util.ArrayList<String> availableOptions = new java.util.ArrayList<>();
         
         for (String compName : allComponents) {
@@ -647,5 +666,7 @@ public class PropertiesWindowPanel extends JPanel {
             isApplying = false;
         }
     }
+    
+    
     
 }

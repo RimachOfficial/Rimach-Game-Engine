@@ -16,13 +16,15 @@ import engine.GameObject;
 import engine.Scene;
 import engine.SceneListener;
 
+import javax.swing.*;
+import java.awt.*;
+import java.awt.event.ActionEvent;
+
 public class Main {
-    
     public static Scene activeScene = new Scene();
     public static ObjectPanel objpl = new ObjectPanel();
     public static PropertiesWindowPanel pwp = new PropertiesWindowPanel();
     
-
     private static JFrame window;
     private static GamePanel gp;
     private static FileSystemPanel fspl;
@@ -31,10 +33,22 @@ public class Main {
     private static JTabbedPane viewportTabs;
     
     public static void main(String[] args) {
-        initializeWindow();
-        initializePanels();
-        setupMenuBar();
-        finalizeWindow();
+        SettingsManager.loadSettings();
+        SettingsManager.applySettings(
+            SettingsManager.windowWidth, 
+            SettingsManager.windowHeight, 
+            SettingsManager.globalScale, 
+            SettingsManager.baseFontSize, 
+            SettingsManager.isMaximized, 
+            null 
+        );
+
+        SwingUtilities.invokeLater(() -> {
+            initializeWindow();
+            initializePanels();
+            setupMenuBar();
+            finalizeWindow();
+        });
     }
     
     // ==========================================
@@ -42,10 +56,16 @@ public class Main {
     // ==========================================
 
     private static void initializeWindow() {
-        window = new JFrame();
-        window.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
-        window.setResizable(false);
-        window.setTitle("Rimach Engine");
+        window = new JFrame("Rimach Engine");
+        window.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
+        window.setResizable(true); 
+        window.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowClosing(java.awt.event.WindowEvent windowEvent) {
+                SettingsManager.saveSettings();
+                System.exit(0);
+            }
+        });
     }
     
     private static void initializePanels() {
@@ -102,6 +122,20 @@ public class Main {
             
         JMenuItem closeItem = new JMenuItem("Close");
 
+        JMenuItem preferencesItem = new JMenuItem("Preferences...");
+        preferencesItem.addActionListener((ActionEvent e) -> {
+            openPreferencesDialog(window); // See Step 3
+        });
+        
+        JMenuItem exportItem = new JMenuItem("Export Project...");
+        exportItem.addActionListener((ActionEvent e) -> {
+            JOptionPane.showMessageDialog(window, 
+                "Export functionality is currently in development.", 
+                "Export Project", 
+                JOptionPane.INFORMATION_MESSAGE);
+        });
+        
+        
         saveItem.addActionListener(e -> saveSceneAction());
         saveAsItem.addActionListener(e -> saveSceneAsAction());
         openItem.addActionListener(e -> openSceneAction());
@@ -113,6 +147,9 @@ public class Main {
         fileMenu.add(saveAsItem);
         fileMenu.addSeparator();
         fileMenu.add(closeItem);
+        fileMenu.addSeparator();
+        fileMenu.add(preferencesItem);
+        fileMenu.add(exportItem);
         
         menuBar.add(fileMenu);
         window.setJMenuBar(menuBar);
@@ -121,6 +158,15 @@ public class Main {
     private static void finalizeWindow() {
         window.add(parentPanel);
         gp.AddLabelToScreen("Welcome to Rimach Engine", BorderLayout.NORTH);
+        
+        SettingsManager.applySettings(
+                SettingsManager.windowWidth, 
+                SettingsManager.windowHeight, 
+                SettingsManager.globalScale, 
+                SettingsManager.baseFontSize, 
+                SettingsManager.isMaximized, 
+                window
+            );
         
         window.pack();
         window.setLocationRelativeTo(null);
@@ -210,12 +256,10 @@ public class Main {
         }
     }
 
-	
     public static JTabbedPane getViewportTabs() {
 		return viewportTabs;
 	}
 
-	
     public static void setViewportTabs(JTabbedPane viewportTabs) {
 		Main.viewportTabs = viewportTabs;
 	}
@@ -224,4 +268,61 @@ public class Main {
         return gp;
     }
 
+    private static void openPreferencesDialog(JFrame parentFrame) {
+        JDialog prefsDialog = new JDialog(parentFrame, "Preferences", true);
+        // Increased rows to 6 to fit the maximize checkbox
+        prefsDialog.setLayout(new java.awt.GridLayout(6, 2, 10, 10)); 
+        prefsDialog.setSize(300, 280);
+        prefsDialog.setLocationRelativeTo(parentFrame);
+
+        // Resolution
+        prefsDialog.add(new JLabel(" Base Width:"));
+        JTextField widthField = new JTextField(String.valueOf(SettingsManager.windowWidth));
+        prefsDialog.add(widthField);
+
+        prefsDialog.add(new JLabel(" Base Height:"));
+        JTextField heightField = new JTextField(String.valueOf(SettingsManager.windowHeight));
+        prefsDialog.add(heightField);
+
+        // Scale Multiplier
+        prefsDialog.add(new JLabel(" Custom UI Scale:"));
+        JTextField scaleField = new JTextField(String.valueOf(SettingsManager.globalScale));
+        prefsDialog.add(scaleField);
+
+        // Font Size
+        prefsDialog.add(new JLabel(" Base Font Size:"));
+        JTextField fontSizeField = new JTextField(String.valueOf(SettingsManager.baseFontSize));
+        prefsDialog.add(fontSizeField);
+        
+        // Maximize & Auto-Scale
+        prefsDialog.add(new JLabel(" Maximize & Auto-scale:"));
+        JCheckBox maximizeCheckBox = new JCheckBox();
+        maximizeCheckBox.setSelected(SettingsManager.isMaximized);
+        prefsDialog.add(maximizeCheckBox);
+
+        // Apply Button
+        JButton applyButton = new JButton("Apply");
+        applyButton.addActionListener(e -> {
+            try {
+                int newWidth = Integer.parseInt(widthField.getText());
+                int newHeight = Integer.parseInt(heightField.getText());
+                float newScale = Float.parseFloat(scaleField.getText());
+                int newFontSize = Integer.parseInt(fontSizeField.getText());
+                boolean maximize = maximizeCheckBox.isSelected();
+                
+                // Pass the new properties along with the JFrame and boolean
+                SettingsManager.applySettings(newWidth, newHeight, newScale, newFontSize, maximize, parentFrame);
+                prefsDialog.dispose();
+            } catch (NumberFormatException ex) {
+                JOptionPane.showMessageDialog(prefsDialog, "Please enter valid numbers.", "Error", JOptionPane.ERROR_MESSAGE);
+            }
+        });
+        
+        prefsDialog.add(new JLabel()); // Empty spacer
+        prefsDialog.add(applyButton);
+
+        prefsDialog.setVisible(true);
+    }
+    
+    
 }

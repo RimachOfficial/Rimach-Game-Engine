@@ -25,7 +25,7 @@ public class SampleScript implements ScriptObject {
     private int internalTimer = 0;
 
     // ==========================================
-    // LIFECYCLE METHODS
+    // LIFEcustomLabel.textCYCLE METHODS
     // ==========================================
 
     @Override
