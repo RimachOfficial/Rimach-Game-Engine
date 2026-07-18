@@ -1,4 +1,5 @@
 ```markdown
+
 # Rimach Game Engine
 
 **Rimach Game Engine** is a custom 2D game engine framework written in Java. Originally conceived for text-based RPG systems, it has evolved to feature a multi-threaded 2D visual rendering viewport and a highly dynamic editor shell[cite: 1]. 
@@ -58,8 +59,6 @@ javac -cp "lib/gson-2.10.1.jar;src" -d bin src/main/Main.java
 
 # Execute the Launcher (Windows)
 java -cp "lib/gson-2.10.1.jar;bin" main.Main
-
-```
 
 ```
 
