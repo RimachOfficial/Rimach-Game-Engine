@@ -7,8 +7,7 @@ import java.io.File;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingConstants;
-import javax.swing.Timer;
-import java.util.ArrayList;
+import javax.swing.SwingUtilities;
 import engine.GameObject;
 import engine.InputManager;
 
@@ -26,16 +25,20 @@ public class GamePanel extends JPanel{
 	final int screenWidth = maxScreenCol* tileSize;
 	final int screenHeight = maxScreenRow* tileSize;
 	
-	private boolean isPlaying = false;
 	private JPanel editorToolbar;
+	private javax.swing.JLabel fpsLabel;
 	
 	private String prePlayScenePath = null;
 	private final String BACKUP_FILE = "play_backup_scene.json";
 	
+	private final java.util.ArrayList<GameObject> flatList = new java.util.ArrayList<>();
+	
+	private volatile boolean isRunning = false;
+	private Thread gameThread;
+	
 	public GamePanel() 
 	{
 		UI_Setup();
-		GameLoop();
 	}
 	
 	private void UI_Setup() {
@@ -75,7 +78,7 @@ public class GamePanel extends JPanel{
 	            }
 	        }
 	        
-	        isPlaying = true;
+	        startGame();
 	        playBtn.setEnabled(false);
 	        pauseBtn.setEnabled(true);
 	        stopBtn.setEnabled(true);
@@ -87,14 +90,14 @@ public class GamePanel extends JPanel{
 	    });
 
 	    pauseBtn.addActionListener(e -> {
-	        isPlaying = false; 
+	    	stopGame();
 	        playBtn.setEnabled(true);
 	        pauseBtn.setEnabled(false);
 	        editorToolbar.setBackground(new Color(100, 100, 40));
 	    });
 
 	    stopBtn.addActionListener(e -> {
-	        isPlaying = false;
+	    	stopGame();
 	        playBtn.setEnabled(true);
 	        pauseBtn.setEnabled(false);
 	        stopBtn.setEnabled(false);
@@ -119,9 +122,15 @@ public class GamePanel extends JPanel{
 	    editorToolbar.add(playBtn);
 	    editorToolbar.add(pauseBtn); 
 	    editorToolbar.add(stopBtn);
+	    editorToolbar.add(javax.swing.Box.createHorizontalStrut(20));
 	    InputManager input = InputManager.getInstance();
 	    
+	    fpsLabel = new javax.swing.JLabel("FPS: 0");
+        fpsLabel.setForeground(java.awt.Color.WHITE); // Easy to read on Dark Gray
+        editorToolbar.add(fpsLabel);
+	    
 	    // Attach listeners to the panel
+	    
 	    this.addKeyListener(input);
 	    this.addMouseListener(input);
 	    this.addMouseMotionListener(input);
@@ -148,15 +157,73 @@ public class GamePanel extends JPanel{
 	    return this.editorToolbar;
 	}
 	
-	private void GameLoop() {
-	    Timer loop = new Timer(16, e -> {
-	        if (isPlaying) {
-	            updateEachObject();
-	        }
-	        repaint(); 
-	    });
-	    loop.start();
+	public void startGame() {
+	    if (isRunning) return;
+	    isRunning = true;
+	    gameThread = new Thread(this::GameLoop);
+	    gameThread.start();
 	}
+
+	public void stopGame() {
+	    isRunning = false;
+	}
+	
+	private void GameLoop() {
+        long lastTime = System.nanoTime();
+        double amountOfTicks = 60.0;
+        double ns = 1000000000 / amountOfTicks;
+        double delta = 0;
+        
+        // Variables for FPS tracking
+        long timer = System.currentTimeMillis();
+        int frames = 0; 
+
+        while (isRunning) {
+            long now = System.nanoTime();
+            delta += (now - lastTime) / ns;
+            lastTime = now;
+
+            boolean shouldRender = false;
+
+            while (delta >= 1) {
+                updateEachObject();
+                delta--;
+                shouldRender = true; 
+            }
+            
+            if (shouldRender) {
+                SwingUtilities.invokeLater(this::repaint);
+                frames++; // We requested a frame to be drawn!
+            }
+            
+            // --- FPS COUNTER LOGIC ---
+            // If one full second (1000 milliseconds) has passed...
+            if (System.currentTimeMillis() - timer > 1000) {
+                timer += 1000;
+                
+                // Safely update the UI label on the Swing EDT
+                final String fpsText = "FPS: " + frames;
+                SwingUtilities.invokeLater(() -> {
+                    if (fpsLabel != null) fpsLabel.setText(fpsText);
+                });
+                
+                frames = 0; // Reset counter for the next second
+            }
+            // -------------------------
+            
+            // Prevents the while-loop from consuming 100% of a CPU core
+            try {
+                Thread.sleep(2);
+            } catch (InterruptedException e) {
+                e.printStackTrace();
+            }
+        }
+        
+        // Optional: Reset FPS to 0 when the game stops
+        SwingUtilities.invokeLater(() -> {
+            if (fpsLabel != null) fpsLabel.setText("FPS: 0");
+        });
+    }
 	
 	public void updateEachObject() {
 	    if (main.Main.activeScene != null && main.Main.activeScene.GetGameObjects() != null) {
@@ -204,13 +271,12 @@ public class GamePanel extends JPanel{
 	
 	@Override
     protected void paintComponent(java.awt.Graphics g) {
-        super.paintComponent(g); 
-
+        super.paintComponent(g);
         if (main.Main.activeScene == null || main.Main.activeScene.GetGameObjects() == null) return;
 
         java.awt.Graphics2D g2 = (java.awt.Graphics2D) g;
 
-        java.util.ArrayList<GameObject> flatList = new java.util.ArrayList<>();
+        flatList.clear(); 
         flattenHierarchy(main.Main.activeScene.GetGameObjects(), flatList);
 
         flatList.sort(java.util.Comparator.comparingInt(GameObject::getRenderLayer));
@@ -222,6 +288,7 @@ public class GamePanel extends JPanel{
                 }
             }
         }
+        java.awt.Toolkit.getDefaultToolkit().sync();
     }
 
     private void flattenHierarchy(java.util.List<GameObject> sourceList, java.util.List<GameObject> flatList) {

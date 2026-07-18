@@ -36,6 +36,8 @@ public class EditorPanel extends JPanel {
     private Rectangle xArrowHitbox = new Rectangle();
     private Rectangle yArrowHitbox = new Rectangle();
 
+    private final java.util.ArrayList<GameObject> flatList = new java.util.ArrayList<>();
+    
     public EditorPanel() {
         this.setBackground(new Color(40, 44, 52)); 
         this.setDoubleBuffered(true);
@@ -214,8 +216,8 @@ public class EditorPanel extends JPanel {
         // --- 2. Draw ALL GameObjects ---
         if (Main.activeScene.GetGameObjects() != null) {
             // Flatten and sort the hierarchy based on the render layer
-            java.util.List<GameObject> flatList = new java.util.ArrayList<>();
-            flattenHierarchy(Main.activeScene.GetGameObjects(), flatList);
+        	flatList.clear(); 
+            flattenHierarchy(main.Main.activeScene.GetGameObjects(), flatList);
             flatList.sort(java.util.Comparator.comparingInt(GameObject::getRenderLayer));
 
             for (GameObject obj : flatList) {
