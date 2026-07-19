@@ -126,4 +126,7 @@ public class GameObject {
     public void setRenderLayer(int layer) {
         this.renderLayer = layer;
     }
+    
+    
+    
 }

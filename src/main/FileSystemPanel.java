@@ -115,7 +115,11 @@ public class FileSystemPanel extends JPanel {
                         if (selectedFile.isDirectory()) {
                             currentDirectory = selectedFile;
                             refreshList();
+                        } else if (selectedFile.isFile() && selectedFile.getName().endsWith("_scene.json")) {
+                            // Load the scene file
+                            Main.loadSceneFromFile(selectedFile.getAbsolutePath());
                         }
+                        // For any other file type, do nothing
                     }
                 }
             }

@@ -256,6 +256,44 @@ public class Main {
         }
     }
 
+    /**
+     * Loads a scene from the given file path and refreshes the entire UI.
+     * Called when the user double‑clicks a scene file in the file browser.
+     *
+     * @param filePath Absolute path to the _scene.json file.
+     */
+    public static void loadSceneFromFile(String filePath) {
+        Scene loadedScene = Scene.loadScene(filePath);
+        if (loadedScene != null) {
+            // Replace the active scene
+            activeScene = loadedScene;
+
+            // Re‑attach the hierarchy listener to keep the tree in sync
+            activeScene.addListener(new SceneListener() {
+                @Override
+                public void onHierarchyChanged() {
+                    objpl.RefreshList();
+                    editorPanel.repaint();
+                }
+            });
+
+            // Refresh the object tree and clear the inspector
+            objpl.RefreshList();
+            pwp.showObject(null);
+
+            // Update the window title to reflect the loaded scene name
+            window.setTitle("Rimach Engine - " + activeScene.getName());
+
+            System.out.println("Scene loaded: " + filePath);
+        } else {
+            // Inform the user that loading failed
+            JOptionPane.showMessageDialog(window,
+                    "Failed to load scene from:\n" + filePath,
+                    "Load Error",
+                    JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
     public static JTabbedPane getViewportTabs() {
 		return viewportTabs;
 	}
@@ -318,11 +356,9 @@ public class Main {
             }
         });
         
-        prefsDialog.add(new JLabel()); // Empty spacer
+        prefsDialog.add(new JLabel());
         prefsDialog.add(applyButton);
 
         prefsDialog.setVisible(true);
     }
-    
-    
 }
