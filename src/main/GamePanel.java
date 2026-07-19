@@ -1,17 +1,19 @@
 package main;
 
+import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
+import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.PrintStream;
 
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
+
 import engine.GameObject;
 import engine.InputManager;
-
-import java.awt.BorderLayout;
 
 public class GamePanel extends JPanel{
 	
@@ -58,6 +60,7 @@ public class GamePanel extends JPanel{
 	    stopBtn.setEnabled(false);
 
 	    playBtn.addActionListener(e -> {
+	        ConsolePanel.clear();
 	        if (!stopBtn.isEnabled()) { 
 	            // 1. Store original file path and auto-save the backup
 	            prePlayScenePath = main.Main.activeScene.getFilePath();
@@ -247,26 +250,38 @@ public class GamePanel extends JPanel{
     }
 	
 	private void compileAllScripts() {
-	    System.out.println("Compiling all scripts...");
+	    ConsolePanel.writeLine("Compiling all scripts...");
 	    File scriptDir = new File("src/userScripts");
 	    File[] files = scriptDir.listFiles((dir, name) -> name.endsWith(".java"));
 	    
-	    if (files == null || files.length == 0) return;
+	    if (files == null || files.length == 0) {
+	        ConsolePanel.writeLine("No scripts found to compile.");
+	        return;
+	    }
 
 	    javax.tools.JavaCompiler compiler = javax.tools.ToolProvider.getSystemJavaCompiler();
 	    String classPath = "lib/gson-2.10.1.jar" + File.pathSeparator + "bin";
 
 	    for (File sourceFile : files) {
-	        int result = compiler.run(null, null, null, 
+	        ByteArrayOutputStream errStream = new ByteArrayOutputStream();
+	        PrintStream errPrintStream = new PrintStream(errStream);
+	        
+	        int result = compiler.run(null, null, errPrintStream,
 	            "-d", "bin", 
 	            "-cp", classPath, 
 	            sourceFile.getPath());
 	            
+	        errPrintStream.close();
+	        
+	        String errorOutput = errStream.toString();
 	        if (result != 0) {
-	            System.err.println("Failed to compile: " + sourceFile.getName());
+	            ConsolePanel.writeLine("FAILED: " + sourceFile.getName());
+	            ConsolePanel.writeLine(errorOutput);
+	        } else {
+	            ConsolePanel.writeLine("OK: " + sourceFile.getName());
 	        }
 	    }
-	    System.out.println("Compilation finished.");
+	    ConsolePanel.writeLine("Compilation finished.");
 	}
 	
 	@Override

@@ -1,2 +1,16 @@
 *_scene.json
 *.txt
+
+# Eclipse IDE
+.project
+.classpath
+.settings/
+
+# VS Code
+.vscode/
+
+# User settings
+settings.properties
+
+# Compiled output
+bin/
