@@ -1,12 +1,11 @@
 package components;
 
-import java.awt.BasicStroke;
-import java.awt.Color;
-import java.awt.Graphics2D;
-
 import engine.BoundingBox;
 import engine.GameObject;
 import engine.ScriptObject;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Graphics2D;
 
 /**
  * A collider component that defines a rectangular boundary box for a GameObject.
@@ -25,6 +24,12 @@ public class UIColliderComponent implements ScriptObject {
 
     /** The height of the collider in world units. */
     public int height = 50;
+
+    /** Horizontal offset relative to the parent GameObject's position. */
+    public int offsetX = 0;
+
+    /** Vertical offset relative to the parent GameObject's position. */
+    public int offsetY = 0;
 
     /** Whether to draw the collider outline for debugging purposes. */
     public boolean showDebug = true;
@@ -66,8 +71,8 @@ public class UIColliderComponent implements ScriptObject {
             return new BoundingBox(0, 0, width, height);
         }
         return new BoundingBox(
-            parent.getGameObject_XPos(),
-            parent.getGameObject_YPos(),
+            parent.getGameObject_XPos() + offsetX,
+            parent.getGameObject_YPos() + offsetY,
             width,
             height
         );

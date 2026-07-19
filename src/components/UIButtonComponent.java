@@ -1,8 +1,8 @@
 package components;
 
-import engine.ScriptObject;
 import engine.GameObject;
 import engine.InputManager;
+import engine.ScriptObject;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -17,6 +17,8 @@ public class UIButtonComponent implements ScriptObject {
     public String text = "Click Me";
     public int width = 120;
     public int height = 40;
+    public int offsetX = 0;
+    public int offsetY = 0;
     public String bgHexColor = "#444444";
     public String textHexColor = "#FFFFFF";
     public int fontSize = 14;
@@ -35,8 +37,8 @@ public class UIButtonComponent implements ScriptObject {
         
         int mouseX = input.getMouseX();
         int mouseY = input.getMouseY();
-        int px = parent.getGameObject_XPos();
-        int py = parent.getGameObject_YPos();
+        int px = parent.getGameObject_XPos() + offsetX;
+        int py = parent.getGameObject_YPos() + offsetY;
         
         // 1. Check if Mouse is Hovering
         isHovered = (mouseX >= px && mouseX <= px + width && mouseY >= py && mouseY <= py + height);
@@ -58,8 +60,8 @@ public class UIButtonComponent implements ScriptObject {
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
-        int x = parent.getGameObject_XPos();
-        int y = parent.getGameObject_YPos();
+        int x = parent.getGameObject_XPos() + offsetX;
+        int y = parent.getGameObject_YPos() + offsetY;
 
         // Safely parse the hex colors, defaulting to gray/white if malformed
         Color bgColor;

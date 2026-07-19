@@ -357,8 +357,9 @@ public class PropertiesWindowPanel extends JPanel {
     private void generateScriptBoilerplate(String className, File outputFile) throws IOException {
         String template = 
             "package userScripts;\n\n" +
-            "import engine.ScriptObject;\n" +
+            "import components.UIColliderComponent;\n" +
             "import engine.GameObject;\n" +
+            "import engine.ScriptObject;\n" +
             "import java.awt.Graphics2D;\n\n" +
             "public class " + className + " implements ScriptObject {\n\n" +
             "    // Public variables here will automatically appear in the engine's Inspector window!\n" +
@@ -366,6 +367,12 @@ public class PropertiesWindowPanel extends JPanel {
             "    @Override\n" +
             "    public void Update(GameObject parent) {\n" + 
             "        // TODO: Implement frame update logic. This runs ~60 times a second while playing.\n" +
+            "        //\n" +
+            "        // Collision-aware movement example:\n" +
+            "        //   UIColliderComponent collider = parent.GetComponent(UIColliderComponent.class);\n" +
+            "        //   if (collider == null || !collider.isOverlapping(parent, otherObject)) {\n" +
+            "        //       parent.setGameObject_XPos(parent.getGameObject_XPos() + (int) exampleSpeed);\n" +
+            "        //   }\n" +
             "    }\n\n" +
             "    @Override\n" +
             "    public void Render(Graphics2D g2, GameObject parent) {\n" + 
@@ -510,7 +517,8 @@ public class PropertiesWindowPanel extends JPanel {
             "UILabelComponent", 
             "UIButtonComponent", 
             "UIChatBoxComponent", 
-            "UIShapeComponent"
+            "UIShapeComponent",
+            "UIColliderComponent"
         };
         
         

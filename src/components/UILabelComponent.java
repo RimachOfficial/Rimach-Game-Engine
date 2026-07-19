@@ -15,6 +15,8 @@ public class UILabelComponent implements ScriptObject {
     // =========================================================================
     public String targetText = "Hello Engine!"; // The text you write in your editor
     public int fontSize = 16;
+    public int offsetX = 0;
+    public int offsetY = 0;
     public String fontName = "Monospaced";
     public String hexColor = "#FFFF00"; // Default: Yellow
     
@@ -57,7 +59,7 @@ public class UILabelComponent implements ScriptObject {
         g2.setFont(new Font(fontName, Font.PLAIN, fontSize));
         
         // Render the current animated text frame
-        g2.drawString(text, parent.getGameObject_XPos(), parent.getGameObject_YPos());
+        g2.drawString(text, parent.getGameObject_XPos() + offsetX, parent.getGameObject_YPos() + offsetY);
     }
     
     

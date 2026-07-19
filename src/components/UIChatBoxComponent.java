@@ -18,6 +18,8 @@ public class UIChatBoxComponent implements ScriptObject {
     public String fullText = "Welcome to Rimach Engine! This text will automatically wrap and type out.";
     public int width = 250;
     public int height = 100;
+    public int offsetX = 0;
+    public int offsetY = 0;
     public int padding = 15;
     public String bgHexColor = "#000080"; // Classic RPG Blue
     public String textHexColor = "#FFFFFF";
@@ -48,8 +50,8 @@ public class UIChatBoxComponent implements ScriptObject {
             currentText = fullText;
         }
 
-        int x = parent.getGameObject_XPos();
-        int y = parent.getGameObject_YPos();
+        int x = parent.getGameObject_XPos() + offsetX;
+        int y = parent.getGameObject_YPos() + offsetY;
 
         // Safely parse colors
         Color bgColor, fgColor;

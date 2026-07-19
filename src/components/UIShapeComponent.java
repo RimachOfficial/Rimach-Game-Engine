@@ -9,6 +9,8 @@ public class UIShapeComponent implements ScriptObject {
 
     public int width = 50;
     public int height = 50;
+    public int offsetX = 0;
+    public int offsetY = 0;
     public String hexColor = "#FF0000"; // Default Red
     public boolean isOval = false; // Checkbox toggle in inspector: false = Rect, true = Oval
 
@@ -19,8 +21,8 @@ public class UIShapeComponent implements ScriptObject {
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
-        int x = parent.getGameObject_XPos();
-        int y = parent.getGameObject_YPos();
+        int x = parent.getGameObject_XPos() + offsetX;
+        int y = parent.getGameObject_YPos() + offsetY;
 
         try {
             g2.setColor(Color.decode(hexColor));
