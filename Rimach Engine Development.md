@@ -40,5 +40,4 @@ The engine utilizes a **Component-Based Architecture** driven by a master game l
 ## ⚠️ Current Development Focus
 
 **High Priority: Editor Usability & Architectural Upgrades**
-*   **File Explorer Interactivity:** Double-clicking files in the `FileSystemPanel` only navigates directories; it needs to be hooked up to automatically parse and load `_scene.json` files into the active project workspace[cite: 1].
 *   **Compilation Error Tracking:** Runtime script errors print directly to standard terminal error channels, leaving the engine user blind inside the graphical interface if a syntax error breaks compilation[cite: 1].

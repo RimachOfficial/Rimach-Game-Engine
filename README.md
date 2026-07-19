@@ -41,10 +41,8 @@ The codebase is split into two major packages to keep the game's core systems de
 ---
 
 ## ⚠️ Core Limitations & Backlog
-
-1. **Passive File Browsing:** The `FileSystemPanel` cannot open project assets or update scenes; clicking a JSON scene profile does not load it into the engine runner[cite: 1].
-2. **Blind Script Failures:** The runtime compiler silently fails on syntax compilation errors; users must monitor external system terminals to notice if user script builds break[cite: 1].
-3. **Missing Physics/Collision Context:** While `MathUtils` offers linear calculations and scalar vector distance checks, the engine lacks native AABB or spatial collider components out of the box[cite: 1].
+1. **Blind Script Failures:** The runtime compiler silently fails on syntax compilation errors; users must monitor external system terminals to notice if user script builds break[cite: 1].
+2. **Missing Physics/Collision Context:** While `MathUtils` offers linear calculations and scalar vector distance checks, the engine lacks native AABB or spatial collider components out of the box[cite: 1].
 
 ---
 
