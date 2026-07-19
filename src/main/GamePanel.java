@@ -262,6 +262,7 @@ public class GamePanel extends JPanel{
 	    javax.tools.JavaCompiler compiler = javax.tools.ToolProvider.getSystemJavaCompiler();
 	    String classPath = "lib/gson-2.10.1.jar" + File.pathSeparator + "bin";
 
+	    boolean anyFailed = false;
 	    for (File sourceFile : files) {
 	        ByteArrayOutputStream errStream = new ByteArrayOutputStream();
 	        PrintStream errPrintStream = new PrintStream(errStream);
@@ -277,9 +278,16 @@ public class GamePanel extends JPanel{
 	        if (result != 0) {
 	            ConsolePanel.writeLine("FAILED: " + sourceFile.getName());
 	            ConsolePanel.writeLine(errorOutput);
+	            anyFailed = true;
 	        } else {
 	            ConsolePanel.writeLine("OK: " + sourceFile.getName());
 	        }
+	    }
+	    
+	    // Discard old class loaders so the next script load or scene deserialization
+	    // picks up the freshly compiled bytecode instead of stale cached classes.
+	    if (!anyFailed) {
+	        PropertiesWindowPanel.reloadScriptClassLoader();
 	    }
 	    ConsolePanel.writeLine("Compilation finished.");
 	}

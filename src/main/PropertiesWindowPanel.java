@@ -1,15 +1,17 @@
 package main;
 
+import engine.GameObject;
+import engine.ScriptObject;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.GridLayout;
 import java.io.File;
 import java.io.IOException;
+import java.lang.reflect.Field;
+import java.lang.reflect.Modifier;
 import java.net.URL;
 import java.net.URLClassLoader;
-import java.nio.file.Files;
-
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
@@ -24,11 +26,6 @@ import javax.swing.JTextField;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
-import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-
-import engine.GameObject;
-import engine.ScriptObject;
 
 /**
  * Handles the Inspector UI panel, allowing modification of GameObject properties
@@ -302,6 +299,46 @@ public class PropertiesWindowPanel extends JPanel {
     }
 
     /**
+     * Shared class loader for loading compiled user scripts.
+     * Reused across all script attachments to prevent Metaspace leaks.
+     */
+    private static URLClassLoader scriptClassLoader;
+    
+    /**
+     * Creates or replaces the shared script class loader.
+     * The old loader is explicitly closed before replacement to release resources.
+     */
+    private static URLClassLoader getScriptClassLoader() {
+        if (scriptClassLoader == null) {
+            try {
+                File classesDir = new File("bin");
+                scriptClassLoader = new URLClassLoader(new URL[]{classesDir.toURI().toURL()});
+            } catch (Exception e) {
+                e.printStackTrace();
+            }
+        }
+        return scriptClassLoader;
+    }
+    
+    /**
+     * Discards the current script class loader and creates a fresh one.
+     * Call this after recompilation so that subsequent loads pick up new bytecode.
+     */
+    public static void reloadScriptClassLoader() {
+        if (scriptClassLoader != null) {
+            try {
+                scriptClassLoader.close();
+            } catch (IOException e) {
+                e.printStackTrace();
+            }
+            scriptClassLoader = null;
+        }
+        // Also reload the ScriptObjectAdapter's class loader so scene deserialization
+        // picks up fresh classes too.
+        engine.ScriptObjectAdapter.reloadClassLoader();
+    }
+
+    /**
      * Compiles a Java source file at runtime and loads the resulting class into the JVM.
      * Dependencies and output paths are hardcoded to match the engine's build structure.
      * 
@@ -333,9 +370,7 @@ public class PropertiesWindowPanel extends JPanel {
         try {
         	String className = "userScripts." + sourceFile.getName().replace(".java", "");
             
-            File classesDir = new File(binPath);
-            URLClassLoader classLoader = new URLClassLoader(new URL[]{classesDir.toURI().toURL()});
-            
+            URLClassLoader classLoader = getScriptClassLoader();
             Class<?> clazz = Class.forName(className, true, classLoader);
             
             if (ScriptObject.class.isAssignableFrom(clazz)) {

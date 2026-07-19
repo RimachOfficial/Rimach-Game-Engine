@@ -71,21 +71,6 @@ public class SampleScript implements ScriptObject {
         // Example: Draw custom text above the GameObject
         g2.setColor(java.awt.Color.GREEN);
         g2.drawString(message, parent.getGameObject_XPos(), parent.getGameObject_YPos() - 20);
-        
-        // Draw collision state indicator
-        UIColliderComponent collider = parent.GetComponent(UIColliderComponent.class);
-        if (collider != null) {
-            boolean blocked = false;
-            for (GameObject other : getSceneObjects(parent)) {
-                if (other != parent && collider.isOverlapping(parent, other)) {
-                    blocked = true;
-                    break;
-                }
-            }
-            g2.setColor(blocked ? java.awt.Color.RED : java.awt.Color.GREEN);
-            g2.drawString(blocked ? "BLOCKED" : "CLEAR", 
-                parent.getGameObject_XPos(), parent.getGameObject_YPos() - 35);
-        }
     }
     
     /**

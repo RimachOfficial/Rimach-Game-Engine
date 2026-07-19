@@ -11,10 +11,32 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
     /**
      * A custom ClassLoader that forces the JVM to read the fresh .class files from the disk
      * rather than using the outdated versions cached in memory.
+     * 
+     * <p>Only a single instance is kept at any time to prevent Metaspace leaks
+     * from repeatedly creating new class loaders. Call {@link #reload()} after
+     * recompilation to discard the old loader and create a fresh one.</p>
      */
     private static class ScriptClassLoader extends ClassLoader {
+        
+        private static volatile ScriptClassLoader instance = new ScriptClassLoader();
+
+        /**
+         * Returns the shared class loader instance.
+         */
+        public static ScriptClassLoader getInstance() {
+            return instance;
+        }
+
+        /**
+         * Discards the current class loader and creates a new one.
+         * All previously loaded classes become eligible for garbage collection.
+         */
+        public static void reload() {
+            instance = new ScriptClassLoader();
+        }
+
         @Override
-        public Class<?> loadClass(String name) throws ClassNotFoundException {
+        public Class<?> findClass(String name) throws ClassNotFoundException {
             // Only force custom loading for scripts; let Java handle standard libraries natively
             if (name.startsWith("userScripts.") || name.startsWith("playerScripts.")) {
                 try {
@@ -29,8 +51,17 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
                     throw new ClassNotFoundException("Could not read class file for " + name, e);
                 }
             }
-            return super.loadClass(name);
+            throw new ClassNotFoundException(name);
         }
+    }
+    
+    /**
+     * Discards the current class loader and creates a fresh one.
+     * Call this after recompiling user scripts so that subsequent
+     * deserialization picks up the latest bytecode.
+     */
+    public static void reloadClassLoader() {
+        ScriptClassLoader.reload();
     }
 
     @Override
@@ -48,8 +79,8 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
         JsonElement data = jsonObject.get("data");
 
         try {
-            // Use our custom class loader to grab the freshest compiled version
-            ScriptClassLoader loader = new ScriptClassLoader();
+            // Use the shared class loader to grab the freshest compiled version
+            ScriptClassLoader loader = ScriptClassLoader.getInstance();
             Class<?> clazz = loader.loadClass(className);
             return context.deserialize(data, clazz);
         } catch (ClassNotFoundException e) {
