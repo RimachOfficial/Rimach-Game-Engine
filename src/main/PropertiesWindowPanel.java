@@ -348,22 +348,27 @@ public class PropertiesWindowPanel extends JPanel {
     private ScriptObject compileAndLoadScript(File sourceFile) {
         JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
         if (compiler == null) {
-            JOptionPane.showMessageDialog(this, 
-                "JDK is required for runtime compilation. Ensure the engine is running on a JDK, not a JRE.", 
-                "Compiler Error", JOptionPane.ERROR_MESSAGE);
+            ConsolePanel.writeLine("ERROR: JDK is required for runtime compilation. Ensure the engine is running on a JDK, not a JRE.");
             return null;
         }
 
         String binPath = "bin";
         String classPath = "lib/gson-2.10.1.jar" + File.pathSeparator + binPath;
         
-        int result = compiler.run(null, null, null, 
+        java.io.ByteArrayOutputStream errStream = new java.io.ByteArrayOutputStream();
+        java.io.PrintStream errPrintStream = new java.io.PrintStream(errStream);
+        
+        int result = compiler.run(null, null, errPrintStream, 
             "-d", binPath, 
             "-cp", classPath, 
             sourceFile.getPath());
 
+        errPrintStream.close();
+        String errorOutput = errStream.toString();
+
         if (result != 0) {
-            JOptionPane.showMessageDialog(this, "Compilation failed. Check terminal for syntax errors.", "Compiler Error", JOptionPane.ERROR_MESSAGE);
+            ConsolePanel.writeLine("FAILED: " + sourceFile.getName());
+            ConsolePanel.writeLine(errorOutput);
             return null;
         }
 
@@ -376,11 +381,11 @@ public class PropertiesWindowPanel extends JPanel {
             if (ScriptObject.class.isAssignableFrom(clazz)) {
                 return (ScriptObject) clazz.getDeclaredConstructor().newInstance();
             } else {
-                JOptionPane.showMessageDialog(this, "Class must implement ScriptObject.", "Type Error", JOptionPane.ERROR_MESSAGE);
+                ConsolePanel.writeLine("ERROR: " + sourceFile.getName() + " must implement ScriptObject.");
             }
         } catch (Exception e) {
-            e.printStackTrace();
-            JOptionPane.showMessageDialog(this, "Failed to load compiled class.", "Reflection Error", JOptionPane.ERROR_MESSAGE);
+            ConsolePanel.writeLine("ERROR: Failed to load compiled class " + sourceFile.getName() + ".");
+            ConsolePanel.writeLine(e.getMessage());
         }
         
         return null;
@@ -553,7 +558,8 @@ public class PropertiesWindowPanel extends JPanel {
             "UIButtonComponent", 
             "UIChatBoxComponent", 
             "UIShapeComponent",
-            "UIColliderComponent"
+            "UIColliderComponent",
+            "ButtonEvent"
         };
         
         

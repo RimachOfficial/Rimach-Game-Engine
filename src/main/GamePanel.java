@@ -27,10 +27,11 @@ public class GamePanel extends JPanel{
 	final int screenWidth = maxScreenCol* tileSize;
 	final int screenHeight = maxScreenRow* tileSize;
 	
-	private JPanel editorToolbar;
-	private javax.swing.JLabel fpsLabel;
-	
-	private String prePlayScenePath = null;
+    private JPanel editorToolbar;
+    private javax.swing.JLabel fpsLabel;
+    private final InputManager inputManager = new InputManager();
+    
+    private String prePlayScenePath = null;
 	private final String BACKUP_FILE = "play_backup_scene.json";
 	
 	private final java.util.ArrayList<GameObject> flatList = new java.util.ArrayList<>();
@@ -38,10 +39,13 @@ public class GamePanel extends JPanel{
 	private volatile boolean isRunning = false;
 	private Thread gameThread;
 	
-	public GamePanel() 
-	{
-		UI_Setup();
-	}
+    public GamePanel() 
+    {
+    	UI_Setup();
+    	
+    	// Register this panel's InputManager as the active one
+    	InputManager.setCurrent(inputManager);
+    }
 	
 	private void UI_Setup() {
 	    this.setPreferredSize(new Dimension(screenWidth, screenHeight));
@@ -125,18 +129,17 @@ public class GamePanel extends JPanel{
 	    editorToolbar.add(playBtn);
 	    editorToolbar.add(pauseBtn); 
 	    editorToolbar.add(stopBtn);
-	    editorToolbar.add(javax.swing.Box.createHorizontalStrut(20));
-	    InputManager input = InputManager.getInstance();
-	    
-	    fpsLabel = new javax.swing.JLabel("FPS: 0");
+    editorToolbar.add(javax.swing.Box.createHorizontalStrut(20));
+    
+    fpsLabel = new javax.swing.JLabel("FPS: 0");
         fpsLabel.setForeground(java.awt.Color.WHITE); // Easy to read on Dark Gray
-        editorToolbar.add(fpsLabel);
-	    
-	    // Attach listeners to the panel
-	    
-	    this.addKeyListener(input);
-	    this.addMouseListener(input);
-	    this.addMouseMotionListener(input);
+    editorToolbar.add(fpsLabel);
+    
+    // Attach listeners to the panel
+    
+    this.addKeyListener(inputManager);
+    this.addMouseListener(inputManager);
+    this.addMouseMotionListener(inputManager);
 	    
 	    // Vital: The panel must be focusable to receive KeyEvents!
 	    this.setFocusable(true);
@@ -145,8 +148,10 @@ public class GamePanel extends JPanel{
 	
 	/**
 	 * Helper method to reattach the hierarchy listener when the scene is hot-reloaded.
+	 * Clears any existing listeners first to prevent duplicate callbacks.
 	 */
 	private void attachSceneListener(engine.Scene scene) {
+	    scene.clearListeners();
 	    scene.addListener(new engine.SceneListener() {
 	        @Override
 	        public void onHierarchyChanged() {
@@ -228,13 +233,16 @@ public class GamePanel extends JPanel{
         });
     }
 	
-	public void updateEachObject() {
-	    if (main.Main.activeScene != null && main.Main.activeScene.GetGameObjects() != null) {
-	        for (GameObject obj : main.Main.activeScene.GetGameObjects()) {
-	            obj.UpdateEachScriptTheGameObjectHas();
-	        }
-	    }
-	}
+    public void updateEachObject() {
+        // Ensure this panel's InputManager is active during script updates
+        InputManager.setCurrent(inputManager);
+        
+        if (main.Main.activeScene != null && main.Main.activeScene.GetGameObjects() != null) {
+            for (GameObject obj : main.Main.activeScene.GetGameObjects()) {
+                obj.UpdateEachScriptTheGameObjectHas();
+            }
+        }
+    }
 	
 	public void AddLabelToScreen(String t, Object Anchor)
     {

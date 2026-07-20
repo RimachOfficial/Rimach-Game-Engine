@@ -189,10 +189,20 @@ public class Scene {
 	    }
 	}
 	
-	public void addListener(SceneListener listener) {
-	    if (listeners == null) listeners = new java.util.ArrayList<>();
-	    listeners.add(listener);
-	}
+    public void addListener(SceneListener listener) {
+        if (listeners == null) listeners = new java.util.ArrayList<>();
+        listeners.add(listener);
+    }
+    
+    /**
+     * Removes all registered scene listeners.
+     * Useful when replacing the active scene to prevent duplicate callbacks.
+     */
+    public void clearListeners() {
+        if (listeners != null) {
+            listeners.clear();
+        }
+    }
 
 	private void notifyListeners() {
 	    if (listeners != null) {

@@ -6,9 +6,6 @@ import java.util.Set;
 
 public class InputManager implements KeyListener, MouseListener, MouseMotionListener {
     
-    // Singleton instance
-    private static InputManager instance;
-
     // Track active keys and buttons
     private final Set<Integer> pressedKeys = new HashSet<>();
     private final Set<Integer> pressedMouseButtons = new HashSet<>();
@@ -17,15 +14,21 @@ public class InputManager implements KeyListener, MouseListener, MouseMotionList
     private int mouseX = 0;
     private int mouseY = 0;
 
-    // Private constructor for Singleton
-    private InputManager() {}
+    /**
+     * The currently active InputManager instance.
+     * Set by the owning panel before processing input-dependent logic.
+     */
+    private static volatile InputManager current;
 
-    public static InputManager getInstance() {
-        if (instance == null) {
-            instance = new InputManager();
-        }
-        return instance;
+    public static InputManager getCurrent() {
+        return current;
     }
+
+    public static void setCurrent(InputManager manager) {
+        current = manager;
+    }
+
+    public InputManager() {}
 
     // --- Public Getters for Game Objects ---
     

@@ -33,7 +33,7 @@ public class UIButtonComponent implements ScriptObject {
 
     @Override
     public void Update(GameObject parent) {
-        InputManager input = InputManager.getInstance();
+        InputManager input = InputManager.getCurrent();
         
         int mouseX = input.getMouseX();
         int mouseY = input.getMouseY();
