@@ -204,7 +204,7 @@ public class Scene {
         }
     }
 
-	private void notifyListeners() {
+	public void notifyListeners() {
 	    if (listeners != null) {
 	        for (SceneListener l : listeners) {
 	            l.onHierarchyChanged();

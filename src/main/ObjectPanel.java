@@ -19,6 +19,9 @@ import javax.swing.tree.DefaultTreeCellRenderer;
 
 
 import engine.GameObject;
+import engine.commands.AddObjectCommand;
+import engine.commands.CommandManager;
+import engine.commands.DeleteObjectCommand;
 
 public class ObjectPanel extends JPanel {
     
@@ -33,6 +36,7 @@ public class ObjectPanel extends JPanel {
     private JPopupMenu rightClickMenu;
     private JMenuItem newObjectMenuItem;
     private JMenuItem deleteObjectMenuItem;
+    private JMenuItem duplicateObjectMenuItem;
     
     private JMenuItem clearSelectionMenuItem;
     
@@ -79,10 +83,14 @@ public class ObjectPanel extends JPanel {
         deleteObjectMenuItem = new JMenuItem("🗑️ Delete Selected Object");
         deleteObjectMenuItem.addActionListener(e -> DeleteSelectedObject());
         
+        duplicateObjectMenuItem = new JMenuItem("🔄 Duplicate");
+        duplicateObjectMenuItem.addActionListener(e -> Main.duplicateSelectedObject());
+        
         clearSelectionMenuItem = new JMenuItem("↩️ Clear Selection");
         clearSelectionMenuItem.addActionListener(e -> clearSelectionAction());
         
         rightClickMenu.add(newObjectMenuItem);
+        rightClickMenu.add(duplicateObjectMenuItem);
         rightClickMenu.add(deleteObjectMenuItem);
         rightClickMenu.addSeparator(); 
         rightClickMenu.add(clearSelectionMenuItem);
@@ -140,6 +148,8 @@ public class ObjectPanel extends JPanel {
                 }
             }
         });
+        
+        // The Ctrl+D shortcut is handled globally in Main.java
     }
 
     // ==========================================
@@ -150,7 +160,7 @@ public class ObjectPanel extends JPanel {
         if (Main.activeScene != null) {
             GameObject objToDelete = Main.activeScene.getSelectedObject();
             if (objToDelete != null) {
-                Main.activeScene.remove_GameObject(objToDelete);
+                CommandManager.getInstance().executeCommand(new DeleteObjectCommand(objToDelete));
                 Main.activeScene.setSelectedObject(null); 
             }
         }
@@ -170,7 +180,7 @@ public class ObjectPanel extends JPanel {
                 
                 GameObject selectedParent = Main.activeScene.getSelectedObject();
                 
-                Main.activeScene.Add_GameObjects(newObj, selectedParent); 
+                CommandManager.getInstance().executeCommand(new AddObjectCommand(newObj, selectedParent));
                 
                 Main.activeScene.setSelectedObject(newObj);
             }

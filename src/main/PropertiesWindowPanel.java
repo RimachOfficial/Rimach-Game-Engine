@@ -2,6 +2,11 @@ package main;
 
 import engine.GameObject;
 import engine.ScriptObject;
+import engine.commands.ChangeLayerCommand;
+import engine.commands.ChangePropertyCommand;
+import engine.commands.CommandManager;
+import engine.commands.MoveObjectCommand;
+import engine.commands.RenameObjectCommand;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -492,6 +497,7 @@ public class PropertiesWindowPanel extends JPanel {
 
     /**
      * Commits UI input values to the currently bound GameObject.
+     * Wraps changes in appropriate Command objects for undo/redo.
      */
     private void applyChanges() {
         if (isApplying || targetObject == null) return; 
@@ -500,14 +506,10 @@ public class PropertiesWindowPanel extends JPanel {
         GameObject localTarget = this.targetObject;
 
         try {
+            // --- Name Change ---
             String newName = nameField.getText().trim();
-            localTarget.setRenderLayer(Integer.parseInt(layerField.getText().trim()));
-            if (newName.isEmpty()) {
-                nameField.setText(localTarget.Get_GameObjectName());
-                return;
-            }
-
-            if (!newName.equals(localTarget.Get_GameObjectName()) && Main.activeScene != null) {
+            if (!newName.isEmpty() && !newName.equals(localTarget.Get_GameObjectName()) && Main.activeScene != null) {
+                String oldName = localTarget.Get_GameObjectName();
                 String resolvedName = newName;
                 int index = 1;
                 
@@ -525,12 +527,28 @@ public class PropertiesWindowPanel extends JPanel {
                     );
                 }
                 
-                localTarget.Set_GameObjectName(resolvedName);
+                CommandManager.getInstance().executeCommand(
+                    new RenameObjectCommand(localTarget, oldName, resolvedName));
                 nameField.setText(resolvedName);
             }
 
-            localTarget.setGameObject_XPos(Integer.parseInt(xField.getText().trim()));
-            localTarget.setGameObject_YPos(Integer.parseInt(yField.getText().trim())); 
+            // --- Position Change ---
+            int newX = Integer.parseInt(xField.getText().trim());
+            int newY = Integer.parseInt(yField.getText().trim());
+            if (newX != localTarget.getGameObject_XPos() || newY != localTarget.getGameObject_YPos()) {
+                int oldX = localTarget.getGameObject_XPos();
+                int oldY = localTarget.getGameObject_YPos();
+                CommandManager.getInstance().executeCommand(
+                    new MoveObjectCommand(localTarget, oldX, oldY, newX, newY));
+            }
+
+            // --- Layer Change ---
+            int newLayer = Integer.parseInt(layerField.getText().trim());
+            if (newLayer != localTarget.getRenderLayer()) {
+                int oldLayer = localTarget.getRenderLayer();
+                CommandManager.getInstance().executeCommand(
+                    new ChangeLayerCommand(localTarget, oldLayer, newLayer));
+            }
 
             if (Main.objpl != null) {
                 Main.objpl.RefreshList();
@@ -558,8 +576,7 @@ public class PropertiesWindowPanel extends JPanel {
             "UIButtonComponent", 
             "UIChatBoxComponent", 
             "UIShapeComponent",
-            "UIColliderComponent",
-            "ButtonEvent"
+            "UIColliderComponent"
         };
         
         
@@ -681,21 +698,34 @@ public class PropertiesWindowPanel extends JPanel {
         isApplying = true;
         
         try {
-            String text = fieldInput.getText();
+            String newText = fieldInput.getText();
+            String oldText = "";
+            try {
+                Object val = field.get(scriptInstance);
+                oldText = val != null ? val.toString() : "";
+            } catch (Exception ignored) {}
+            
+            // Only create command if the value actually changed
+            if (oldText.equals(newText)) return;
+            
             Class<?> type = field.getType();
             
             // Cast string input to the appropriate field type
             if (type == int.class || type == Integer.class) {
-                field.set(scriptInstance, Integer.parseInt(text));
+                field.set(scriptInstance, Integer.parseInt(newText));
             } else if (type == float.class || type == Float.class) {
-                field.set(scriptInstance, Float.parseFloat(text));
+                field.set(scriptInstance, Float.parseFloat(newText));
             } else if (type == double.class || type == Double.class) {
-                field.set(scriptInstance, Double.parseDouble(text));
+                field.set(scriptInstance, Double.parseDouble(newText));
             } else if (type == boolean.class || type == Boolean.class) {
-                field.set(scriptInstance, Boolean.parseBoolean(text));
+                field.set(scriptInstance, Boolean.parseBoolean(newText));
             } else if (type == String.class) {
-                field.set(scriptInstance, text);
+                field.set(scriptInstance, newText);
             }
+            
+            // Create undoable command for this property change
+            CommandManager.getInstance().executeCommand(
+                new ChangePropertyCommand(scriptInstance, field.getName(), oldText, newText));
             
             // Repaint editor panel to show immediate visual updates if necessary
             if (Main.editorPanel != null) {

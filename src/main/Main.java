@@ -15,10 +15,14 @@ import javax.swing.JTabbedPane;
 import engine.GameObject;
 import engine.Scene;
 import engine.SceneListener;
+import engine.commands.CommandManager;
+import engine.commands.DuplicateObjectCommand;
 
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.ActionEvent;
+import java.awt.KeyboardFocusManager;
+import java.awt.event.KeyEvent;
 
 public class Main {
     public static Scene activeScene = new Scene();
@@ -156,9 +160,34 @@ public class Main {
         window.setJMenuBar(menuBar);
     }
     
+    private static void setupUndoRedoShortcuts() {
+        // Register global keyboard shortcuts for Ctrl+Z (Undo) and Ctrl+Y (Redo)
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(e -> {
+            if (e.getID() == KeyEvent.KEY_PRESSED && (e.getModifiersEx() & KeyEvent.CTRL_DOWN_MASK) != 0) {
+                if (e.getKeyCode() == KeyEvent.VK_Z) {
+                    CommandManager.getInstance().undo();
+                    return true;
+                } else if (e.getKeyCode() == KeyEvent.VK_Y) {
+                    CommandManager.getInstance().redo();
+                    return true;
+                } else if (e.getKeyCode() == KeyEvent.VK_D) {
+                    duplicateSelectedObject();
+                    return true;
+                }
+            }
+            return false;
+        });
+    }
+    
     private static void finalizeWindow() {
         window.add(parentPanel);
         gp.AddLabelToScreen("Welcome to Rimach Engine", BorderLayout.NORTH);
+        
+        setupUndoRedoShortcuts();
+        
+        // Wire up the CommandManager log callback to the ConsolePanel
+        CommandManager.getInstance().setLogCallback(message -> 
+            javax.swing.SwingUtilities.invokeLater(() -> ConsolePanel.writeLine(message)));
         
         SettingsManager.applySettings(
                 SettingsManager.windowWidth, 
@@ -238,6 +267,9 @@ public class Main {
                 {
                     activeScene = loadedScene;
                     
+                    // Clear undo/redo history when loading a new scene
+                    CommandManager.getInstance().clear();
+                    
                     activeScene.addListener(new SceneListener() {
                         @Override
                         public void onHierarchyChanged() {
@@ -266,6 +298,9 @@ public class Main {
     public static void loadSceneFromFile(String filePath) {
         Scene loadedScene = Scene.loadScene(filePath);
         if (loadedScene != null) {
+            // Clear undo/redo history when loading a new scene
+            CommandManager.getInstance().clear();
+            
             // Replace the active scene
             activeScene = loadedScene;
 
@@ -305,6 +340,23 @@ public class Main {
 
     public static GamePanel getGamePanel() {
         return gp;
+    }
+    
+    /**
+     * Duplicates the currently selected GameObject and places the copy
+     * at a +50,+50 offset. Called from Ctrl+D or the context menu.
+     */
+    public static void duplicateSelectedObject() {
+        if (activeScene == null) return;
+        GameObject selected = activeScene.getSelectedObject();
+        if (selected == null) return;
+        
+        DuplicateObjectCommand cmd = new DuplicateObjectCommand(activeScene, selected, 50, 50);
+        CommandManager.getInstance().executeCommand(cmd);
+        
+        // Refresh the UI to show the newly duplicated object as selected
+        objpl.RefreshList();
+        pwp.showObject(activeScene.getSelectedObject());
     }
 
     private static void openPreferencesDialog(JFrame parentFrame) {

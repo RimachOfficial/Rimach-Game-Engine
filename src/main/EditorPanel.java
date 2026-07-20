@@ -2,6 +2,8 @@ package main;
 
 import engine.GameObject;
 import engine.ScriptObject;
+import engine.commands.CommandManager;
+import engine.commands.MoveObjectCommand;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Cursor;
@@ -36,6 +38,9 @@ public class EditorPanel extends JPanel {
     private boolean draggingY = false;
     private int dragStartX, dragStartY;
     private int originalObjX, originalObjY;
+    
+    /** Tracks the selected object at the start of a drag for undo/redo. */
+    private GameObject dragStartObj = null;
     
     private Rectangle xArrowHitbox = new Rectangle();
     private Rectangle yArrowHitbox = new Rectangle();
@@ -102,10 +107,12 @@ public class EditorPanel extends JPanel {
                     if (xArrowHitbox.contains(worldPoint)) {
                         draggingX = true;
                         storeInitialDragState(e, selected);
+                        dragStartObj = selected;
                         setInteracting(true);
                     } else if (yArrowHitbox.contains(worldPoint)) {
                         draggingY = true;
                         storeInitialDragState(e, selected);
+                        dragStartObj = selected;
                         setInteracting(true);
                     }
                 }
@@ -117,8 +124,19 @@ public class EditorPanel extends JPanel {
                     isPanning = false;
                 }
                 
+                // If we were dragging, check if the position changed and create a command
+                if ((draggingX || draggingY) && dragStartObj != null) {
+                    int currentX = dragStartObj.getGameObject_XPos();
+                    int currentY = dragStartObj.getGameObject_YPos();
+                    if (currentX != originalObjX || currentY != originalObjY) {
+                        CommandManager.getInstance().executeCommand(
+                            new MoveObjectCommand(dragStartObj, originalObjX, originalObjY, currentX, currentY));
+                    }
+                }
+                
                 draggingX = false;
                 draggingY = false;
+                dragStartObj = null;
                 setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
                 setInteracting(false);
             }
