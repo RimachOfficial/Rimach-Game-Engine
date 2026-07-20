@@ -16,6 +16,7 @@ import engine.GameObject;
 import engine.Scene;
 import engine.SceneListener;
 import engine.commands.CommandManager;
+import engine.commands.CutCommand;
 import engine.commands.DuplicateObjectCommand;
 
 import javax.swing.*;
@@ -418,24 +419,16 @@ public class Main {
     
     /**
      * Cuts the currently selected GameObject (removes it and stores in clipboard).
+     * Uses CutCommand so the operation is undoable.
      */
     public static void cutSelectedObject() {
         if (activeScene == null) return;
         GameObject selected = activeScene.getSelectedObject();
         if (selected == null) return;
-        
-        // Serialize to clipboard
-        com.google.gson.Gson gson = new com.google.gson.GsonBuilder()
-                .registerTypeAdapter(engine.ScriptObject.class, new engine.ScriptObjectAdapter())
-                .create();
-        clipboardJson = gson.toJson(selected);
-        clipboardObject = selected;
-        clipboardIsCut = true;
-        
-        // Remove from scene
-        activeScene.remove_GameObject(selected);
+
+        // Execute the cut as a command – this serializes, stores in clipboard, and removes
+        CommandManager.getInstance().executeCommand(new CutCommand(selected));
         activeScene.setSelectedObject(null);
-        
         objpl.RefreshList();
         pwp.showObject(null);
     }
