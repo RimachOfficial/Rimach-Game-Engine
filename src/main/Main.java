@@ -29,6 +29,11 @@ public class Main {
     public static ObjectPanel objpl = new ObjectPanel();
     public static PropertiesWindowPanel pwp = new PropertiesWindowPanel();
     
+    // Clipboard for cut/copy/paste
+    public static String clipboardJson = "";
+    public static GameObject clipboardObject = null;
+    public static boolean clipboardIsCut = false;
+    
     private static JFrame window;
     private static GamePanel gp;
     private static FileSystemPanel fspl;
@@ -157,6 +162,45 @@ public class Main {
         fileMenu.add(exportItem);
         
         menuBar.add(fileMenu);
+        
+        // --- Edit Menu ---
+        JMenu editMenu = new JMenu("Edit");
+        
+        JMenuItem copyItem = new JMenuItem("Copy");
+        copyItem.setAccelerator(javax.swing.KeyStroke.getKeyStroke(
+            java.awt.event.KeyEvent.VK_C, java.awt.event.InputEvent.CTRL_DOWN_MASK));
+        copyItem.addActionListener(e -> copySelectedObject());
+        
+        JMenuItem cutItem = new JMenuItem("Cut");
+        cutItem.setAccelerator(javax.swing.KeyStroke.getKeyStroke(
+            java.awt.event.KeyEvent.VK_X, java.awt.event.InputEvent.CTRL_DOWN_MASK));
+        cutItem.addActionListener(e -> cutSelectedObject());
+        
+        JMenuItem pasteItem = new JMenuItem("Paste as Child");
+        pasteItem.setAccelerator(javax.swing.KeyStroke.getKeyStroke(
+            java.awt.event.KeyEvent.VK_V, java.awt.event.InputEvent.CTRL_DOWN_MASK));
+        pasteItem.addActionListener(e -> pasteAsChild());
+        
+        JMenuItem pasteSiblingItem = new JMenuItem("Paste as Sibling");
+        pasteSiblingItem.setAccelerator(javax.swing.KeyStroke.getKeyStroke(
+            java.awt.event.KeyEvent.VK_V, java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK));
+        pasteSiblingItem.addActionListener(e -> pasteAsSibling());
+        
+        JMenuItem duplicateItem = new JMenuItem("Duplicate");
+        duplicateItem.setAccelerator(javax.swing.KeyStroke.getKeyStroke(
+            java.awt.event.KeyEvent.VK_D, java.awt.event.InputEvent.CTRL_DOWN_MASK));
+        duplicateItem.addActionListener(e -> duplicateSelectedObject());
+        
+        editMenu.add(copyItem);
+        editMenu.add(cutItem);
+        editMenu.addSeparator();
+        editMenu.add(pasteItem);
+        editMenu.add(pasteSiblingItem);
+        editMenu.addSeparator();
+        editMenu.add(duplicateItem);
+        
+        menuBar.add(editMenu);
+        
         window.setJMenuBar(menuBar);
     }
     
@@ -172,6 +216,19 @@ public class Main {
                     return true;
                 } else if (e.getKeyCode() == KeyEvent.VK_D) {
                     duplicateSelectedObject();
+                    return true;
+                } else if (e.getKeyCode() == KeyEvent.VK_X) {
+                    cutSelectedObject();
+                    return true;
+                } else if (e.getKeyCode() == KeyEvent.VK_C) {
+                    copySelectedObject();
+                    return true;
+                } else if (e.getKeyCode() == KeyEvent.VK_V) {
+                    if ((e.getModifiersEx() & KeyEvent.SHIFT_DOWN_MASK) != 0) {
+                        pasteAsSibling();
+                    } else {
+                        pasteAsChild();
+                    }
                     return true;
                 }
             }
@@ -355,6 +412,82 @@ public class Main {
         CommandManager.getInstance().executeCommand(cmd);
         
         // Refresh the UI to show the newly duplicated object as selected
+        objpl.RefreshList();
+        pwp.showObject(activeScene.getSelectedObject());
+    }
+    
+    /**
+     * Cuts the currently selected GameObject (removes it and stores in clipboard).
+     */
+    public static void cutSelectedObject() {
+        if (activeScene == null) return;
+        GameObject selected = activeScene.getSelectedObject();
+        if (selected == null) return;
+        
+        // Serialize to clipboard
+        com.google.gson.Gson gson = new com.google.gson.GsonBuilder()
+                .registerTypeAdapter(engine.ScriptObject.class, new engine.ScriptObjectAdapter())
+                .create();
+        clipboardJson = gson.toJson(selected);
+        clipboardObject = selected;
+        clipboardIsCut = true;
+        
+        // Remove from scene
+        activeScene.remove_GameObject(selected);
+        activeScene.setSelectedObject(null);
+        
+        objpl.RefreshList();
+        pwp.showObject(null);
+    }
+    
+    /**
+     * Copies the currently selected GameObject to clipboard.
+     */
+    public static void copySelectedObject() {
+        if (activeScene == null) return;
+        GameObject selected = activeScene.getSelectedObject();
+        if (selected == null) return;
+        
+        com.google.gson.Gson gson = new com.google.gson.GsonBuilder()
+                .registerTypeAdapter(engine.ScriptObject.class, new engine.ScriptObjectAdapter())
+                .create();
+        clipboardJson = gson.toJson(selected);
+        clipboardObject = selected;
+        clipboardIsCut = false;
+    }
+    
+    /**
+     * Pastes the clipboard content as a child of the currently selected object,
+     * or at root level if nothing is selected.
+     */
+    public static void pasteAsChild() {
+        if (activeScene == null) return;
+        GameObject selected = activeScene.getSelectedObject();
+        
+        // If nothing selected, paste at root
+        GameObject parent = selected;
+        
+        engine.commands.PasteCommand cmd = new engine.commands.PasteCommand(activeScene, parent, true, 50, 50);
+        engine.commands.CommandManager.getInstance().executeCommand(cmd);
+        
+        objpl.RefreshList();
+        pwp.showObject(activeScene.getSelectedObject());
+    }
+    
+    /**
+     * Pastes the clipboard content as a sibling of the currently selected object,
+     * or at root level if nothing is selected.
+     */
+    public static void pasteAsSibling() {
+        if (activeScene == null) return;
+        GameObject selected = activeScene.getSelectedObject();
+        
+        // If nothing selected, paste at root (same as paste as child at root)
+        GameObject parent = selected;
+        
+        engine.commands.PasteCommand cmd = new engine.commands.PasteCommand(activeScene, parent, false, 50, 50);
+        engine.commands.CommandManager.getInstance().executeCommand(cmd);
+        
         objpl.RefreshList();
         pwp.showObject(activeScene.getSelectedObject());
     }

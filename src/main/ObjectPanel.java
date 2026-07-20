@@ -22,6 +22,7 @@ import engine.GameObject;
 import engine.commands.AddObjectCommand;
 import engine.commands.CommandManager;
 import engine.commands.DeleteObjectCommand;
+import engine.commands.PasteCommand;
 
 public class ObjectPanel extends JPanel {
     
@@ -86,11 +87,30 @@ public class ObjectPanel extends JPanel {
         duplicateObjectMenuItem = new JMenuItem("🔄 Duplicate");
         duplicateObjectMenuItem.addActionListener(e -> Main.duplicateSelectedObject());
         
+        JMenuItem copyMenuItem = new JMenuItem("📋 Copy");
+        copyMenuItem.addActionListener(e -> Main.copySelectedObject());
+        
+        JMenuItem cutMenuItem = new JMenuItem("✂️ Cut");
+        cutMenuItem.addActionListener(e -> Main.cutSelectedObject());
+        
+        JMenuItem pasteChildMenuItem = new JMenuItem("📄 Paste as Child");
+        pasteChildMenuItem.addActionListener(e -> Main.pasteAsChild());
+        
+        JMenuItem pasteSiblingMenuItem = new JMenuItem("📄 Paste as Sibling");
+        pasteSiblingMenuItem.addActionListener(e -> Main.pasteAsSibling());
+        
         clearSelectionMenuItem = new JMenuItem("↩️ Clear Selection");
         clearSelectionMenuItem.addActionListener(e -> clearSelectionAction());
         
         rightClickMenu.add(newObjectMenuItem);
         rightClickMenu.add(duplicateObjectMenuItem);
+        rightClickMenu.addSeparator();
+        rightClickMenu.add(copyMenuItem);
+        rightClickMenu.add(cutMenuItem);
+        rightClickMenu.addSeparator();
+        rightClickMenu.add(pasteChildMenuItem);
+        rightClickMenu.add(pasteSiblingMenuItem);
+        rightClickMenu.addSeparator();
         rightClickMenu.add(deleteObjectMenuItem);
         rightClickMenu.addSeparator(); 
         rightClickMenu.add(clearSelectionMenuItem);
