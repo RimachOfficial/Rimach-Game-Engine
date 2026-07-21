@@ -1,7 +1,15 @@
 package engine;
 
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 
+/**
+ * Represents a single object in the game scene.
+ * <p>
+ * GameObjects form a hierarchy (parent-child), can have multiple scripts
+ * (ScriptObject implementations) attached, and can be found by name via
+ * the static {@link #Find(String)} helper method.
+ */
 public class GameObject {
     private int x, y;
     private String Name;
@@ -148,7 +156,7 @@ public class GameObject {
     }
     
     /**
-     * Searches the GameObject for a specific script class and returns it.
+     * Searches this GameObject for a specific script class and returns it.
      * 
      * @param scriptClass The class type to search for.
      * @return The instance of the script if found, otherwise null.
@@ -160,6 +168,133 @@ public class GameObject {
             }
         }
         return null; 
+    }
+    
+    /**
+     * Returns a list of all scripts of the specified type attached to this GameObject.
+     * <p>
+     * This is a typed filter over {@link #getGameObjectScripts()}.
+     *
+     * @param <T>         the type of script to filter for
+     * @param scriptClass the class object for the script type
+     * @return a new ArrayList containing only matching scripts (never null)
+     */
+    public <T extends ScriptObject> ArrayList<T> GetComponents(Class<T> scriptClass) {
+        ArrayList<T> result = new ArrayList<>();
+        for (ScriptObject script : this.scripts) {
+            if (scriptClass.isInstance(script)) {
+                result.add(scriptClass.cast(script));
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Sends a message (calls a named method) on all scripts attached to this GameObject.
+     * <p>
+     * If a script does not have the method, it is silently skipped.
+     * The method is invoked with {@code setAccessible(true)} so private methods are callable.
+     *
+     * @param methodName the name of the method to invoke
+     * @param args       variable arguments to pass to the method
+     */
+    public void SendMessage(String methodName, Object... args) {
+        Class<?>[] argTypes = new Class<?>[args.length];
+        for (int i = 0; i < args.length; i++) {
+            argTypes[i] = args[i] != null ? args[i].getClass() : Object.class;
+        }
+
+        for (ScriptObject script : this.scripts) {
+            try {
+                Method method = script.getClass().getMethod(methodName, argTypes);
+                method.setAccessible(true);
+                method.invoke(script, args);
+            } catch (NoSuchMethodException e) {
+                // Silently skip — script doesn't implement this message
+            } catch (Exception e) {
+                System.err.println("SendMessage error on " + script.getClass().getSimpleName()
+                    + "." + methodName + ": " + e.getMessage());
+            }
+        }
+    }
+
+    // ==========================================
+    // STATIC HELPER METHODS
+    // ==========================================
+
+    /**
+     * Finds a GameObject by name in the active scene.
+     * <p>
+     * This is the equivalent of Unity's {@code GameObject.Find()} and searches
+     * the entire hierarchy of {@code Main.activeScene}.
+     *
+     * @param name the exact name of the GameObject to find
+     * @return the GameObject if found, or null if not found
+     */
+    public static GameObject Find(String name) {
+        if (main.Main.activeScene == null) {
+            main.ConsolePanel.writeLine("GameObject.Find: No active scene.");
+            return null;
+        }
+        GameObject obj = main.Main.activeScene.findGameObject(name);
+        if (obj == null) {
+            main.ConsolePanel.writeLine("GameObject.Find: Object '" + name + "' not found in scene.");
+        }
+        return obj;
+    }
+
+    /**
+     * Finds a GameObject by name and returns a component of the specified type
+     * attached to it.
+     * <p>
+     * Example usage:
+     * <pre>{@code
+     * PlayerScript ps = GameObject.FindComponent("Player", PlayerScript.class);
+     * if (ps != null) ps.TakeDamage(10);
+     * }</pre>
+     *
+     * @param <T>           the type of component to retrieve
+     * @param objectName    the name of the GameObject
+     * @param componentType the class object for the component type
+     * @return the component if found, or null if the object or component is missing
+     */
+    public static <T extends ScriptObject> T FindComponent(String objectName, Class<T> componentType) {
+        GameObject obj = Find(objectName);
+        if (obj == null) return null;
+        T component = obj.GetComponent(componentType);
+        if (component == null) {
+            main.ConsolePanel.writeLine("GameObject.FindComponent: Component '" 
+                + componentType.getSimpleName() + "' not found on '" + objectName + "'.");
+        }
+        return component;
+    }
+
+    /**
+     * Reflection-based variant of {@link #FindComponent(String, Class)}.
+     * <p>
+     * Useful when the component class is not known at compile time
+     * (e.g., when the class name comes from a configuration file).
+     *
+     * @param objectName      the name of the GameObject
+     * @param className       the fully qualified class name of the component
+     * @return the component cast to ScriptObject, or null if not found
+     */
+    public static ScriptObject findComponent(String objectName, String className) {
+        try {
+            Class<?> clazz = Class.forName(className);
+            if (!ScriptObject.class.isAssignableFrom(clazz)) {
+                main.ConsolePanel.writeLine("GameObject.findComponent: Class '" 
+                    + className + "' does not implement ScriptObject.");
+                return null;
+            }
+            @SuppressWarnings("unchecked")
+            Class<? extends ScriptObject> scriptClass = (Class<? extends ScriptObject>) clazz;
+            return FindComponent(objectName, scriptClass);
+        } catch (ClassNotFoundException e) {
+            main.ConsolePanel.writeLine("GameObject.findComponent: Class '" 
+                + className + "' not found.");
+            return null;
+        }
     }
     
     public int getRenderLayer() {

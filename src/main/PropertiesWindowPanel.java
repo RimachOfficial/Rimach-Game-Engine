@@ -20,6 +20,7 @@ import java.net.URLClassLoader;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
+import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -709,26 +710,81 @@ public class PropertiesWindowPanel extends JPanel {
 
             JLabel fieldLabel = new JLabel(" " + field.getName() + ":", JLabel.LEFT);
             fieldLabel.setForeground(Color.WHITE);
-            
-            JTextField fieldInput = new JTextField();
-            
-            try {
-                Object value = field.get(selectedScript);
-                fieldInput.setText(value != null ? value.toString() : "");
-            } catch (IllegalAccessException e) {
-                continue;
+
+            // Handle GameObject-typed fields with a dropdown
+            if (field.getType() == engine.GameObject.class) {
+                JComboBox<String> combo = buildGameObjectDropdown(field, selectedScript);
+                dynamicPropertiesPanel.add(fieldLabel);
+                dynamicPropertiesPanel.add(combo);
+            } else {
+                JTextField fieldInput = new JTextField();
+                try {
+                    Object value = field.get(selectedScript);
+                    fieldInput.setText(value != null ? value.toString() : "");
+                } catch (IllegalAccessException e) {
+                    continue;
+                }
+                registerDynamicSubmitBehavior(fieldInput, field, selectedScript);
+                dynamicPropertiesPanel.add(fieldLabel);
+                dynamicPropertiesPanel.add(fieldInput);
             }
-
-            registerDynamicSubmitBehavior(fieldInput, field, selectedScript);
-
-            dynamicPropertiesPanel.add(fieldLabel);
-            dynamicPropertiesPanel.add(fieldInput);
         }
 
         dynamicPropertiesPanel.revalidate();
         dynamicPropertiesPanel.repaint();
     }
 
+    /**
+     * Builds a JComboBox dropdown listing all GameObjects in the active scene
+     * and binds it to the given GameObject-typed field.
+     */
+    private JComboBox<String> buildGameObjectDropdown(Field field, ScriptObject scriptInstance) {
+        java.util.ArrayList<String> names = new java.util.ArrayList<>();
+        names.add("(None)");
+        
+        if (Main.activeScene != null) {
+            collectAllNames(Main.activeScene.GetGameObjects(), names);
+        }
+        
+        String[] items = names.toArray(new String[0]);
+        JComboBox<String> combo = new JComboBox<>(items);
+        
+        // Select the current value
+        try {
+            GameObject current = (GameObject) field.get(scriptInstance);
+            if (current != null) {
+                combo.setSelectedItem(current.Get_GameObjectName());
+            } else {
+                combo.setSelectedItem("(None)");
+            }
+        } catch (Exception e) {
+            combo.setSelectedItem("(None)");
+        }
+        
+        combo.addActionListener(e -> {
+            if (isApplying) return;
+            String selected = (String) combo.getSelectedItem();
+            if (selected == null || selected.equals("(None)")) {
+                try { field.set(scriptInstance, null); } catch (Exception ex) {}
+            } else if (Main.activeScene != null) {
+                GameObject obj = Main.activeScene.findGameObject(selected);
+                try { field.set(scriptInstance, obj); } catch (Exception ex) {}
+            }
+        });
+        
+        return combo;
+    }
+    
+    /**
+     * Recursively collects all GameObject names from a hierarchy into the given list.
+     */
+    private void collectAllNames(java.util.ArrayList<GameObject> objects, java.util.ArrayList<String> names) {
+        for (GameObject obj : objects) {
+            names.add(obj.Get_GameObjectName());
+            collectAllNames(obj.getChildren(), names);
+        }
+    }
+    
     /**
      * Adds a labeled integer field for execution/render order with a change listener.
      */
