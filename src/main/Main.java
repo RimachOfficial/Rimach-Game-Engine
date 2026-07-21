@@ -101,6 +101,8 @@ public class Main {
         getViewportTabs().addChangeListener(e -> {
             if (getViewportTabs().getSelectedComponent() == editorPanel) {
                 editorPanel.repaint();
+            } else if (getViewportTabs().getSelectedComponent() == gp) {
+                gp.requestFocusInWindow();
             }
         });
 
@@ -210,6 +212,22 @@ public class Main {
         // Register global keyboard shortcuts for Ctrl+Z (Undo) and Ctrl+Y (Redo)
         KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(e -> {
             if (e.getID() == KeyEvent.KEY_PRESSED && (e.getModifiersEx() & KeyEvent.CTRL_DOWN_MASK) != 0) {
+                // If the focus is on a text input field, let the clipboard shortcuts
+                // (Ctrl+C/V/X) pass through normally instead of intercepting them.
+                Component focusOwner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+                if (focusOwner instanceof javax.swing.text.JTextComponent) {
+                    // Only intercept Ctrl+Z/Y for undo/redo even when in a text field
+                    if (e.getKeyCode() == KeyEvent.VK_Z) {
+                        CommandManager.getInstance().undo();
+                        return true;
+                    } else if (e.getKeyCode() == KeyEvent.VK_Y) {
+                        CommandManager.getInstance().redo();
+                        return true;
+                    }
+                    // Let all other clipboard shortcuts pass to the text field
+                    return false;
+                }
+                
                 if (e.getKeyCode() == KeyEvent.VK_Z) {
                     CommandManager.getInstance().undo();
                     return true;

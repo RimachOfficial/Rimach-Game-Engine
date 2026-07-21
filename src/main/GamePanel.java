@@ -94,6 +94,8 @@ public class GamePanel extends JPanel{
 	        if (Main.getViewportTabs() != null) {
 	            Main.getViewportTabs().setSelectedIndex(1); 
 	        }
+	        // Request focus so keyboard input is captured immediately
+	        this.requestFocusInWindow();
 	    });
 
 	    pauseBtn.addActionListener(e -> {
@@ -110,15 +112,9 @@ public class GamePanel extends JPanel{
 	        stopBtn.setEnabled(false);
 	        editorToolbar.setBackground(Color.DARK_GRAY);
 	        
-	        // 4. Reload the backup scene to reset all object coordinates and data
-	        engine.Scene loaded = engine.Scene.loadScene(BACKUP_FILE);
-	        if (loaded != null) {
-	            loaded.setFilePath(prePlayScenePath);
-	            main.Main.activeScene = loaded;
-	            attachSceneListener(main.Main.activeScene);
-	            main.Main.objpl.RefreshList();
-	            main.Main.pwp.showObject(null);
-	            main.Main.editorPanel.repaint();
+	        // Full scene reload exactly like double-clicking a scene file
+	        if (prePlayScenePath != null) {
+	            main.Main.loadSceneFromFile(prePlayScenePath);
 	        }
 	        
 	        if (Main.getViewportTabs() != null) {
@@ -234,6 +230,13 @@ public class GamePanel extends JPanel{
     }
 	
     public void updateEachObject() {
+        // Only run gameplay scripts when the Game Preview tab is active.
+        // Otherwise the scripts would fight the editor's arrow gizmo dragging.
+        if (main.Main.getViewportTabs() != null && 
+            main.Main.getViewportTabs().getSelectedIndex() != 1) {
+            return;
+        }
+        
         // Ensure this panel's InputManager is active during script updates
         InputManager.setCurrent(inputManager);
         
