@@ -30,43 +30,58 @@ public class Scene {
 	    Add_GameObjects(obj, null);
 	}
 	
-	public void Add_GameObjects(GameObject obj, GameObject parent) {
-	    String baseName = obj.Get_GameObjectName();
-	    String newName = baseName;
-	    int index = 1;
-	    
-	    while (isNameTaken(newName)) {
-	        newName = baseName + "[" + index + "]";
-	        index++;
-	    }
-	    obj.Set_GameObjectName(newName);
-	    
-	    if (parent != null) {
-	        parent.addChild(obj);
-	    } else {
-	        gameObjects.add(obj);
-	    }
-	    
-	    notifyListeners();
-	}
+    public void Add_GameObjects(GameObject obj, GameObject parent) {
+        String baseName = obj.Get_GameObjectName();
+        String newName = baseName;
+        int index = 1;
+        
+        while (isNameTaken(newName)) {
+            newName = baseName + "[" + index + "]";
+            index++;
+        }
+        obj.Set_GameObjectName(newName);
+        
+        if (parent != null) {
+            parent.addChild(obj);
+        } else {
+            gameObjects.add(obj);
+        }
+        
+        notifyListeners();
+        
+        // Mark editor as needing a re-sort
+        if (main.Main.editorPanel != null) {
+            main.Main.editorPanel.markDirty();
+        }
+    }
 	
 	public String getName() {
 	    return this.name;
 	}
 	
-	public void remove_GameObject(GameObject removeObj) {
-	    if (removeObj.getParent() != null) {
-	        removeObj.getParent().removeChild(removeObj);
-	    } else {
-	        gameObjects.remove(removeObj);
-	    }
-	    
-	    notifyListeners();
-	}
+    public void remove_GameObject(GameObject removeObj) {
+        if (removeObj.getParent() != null) {
+            removeObj.getParent().removeChild(removeObj);
+        } else {
+            gameObjects.remove(removeObj);
+        }
+        
+        notifyListeners();
+        
+        // Mark editor as needing a re-sort
+        if (main.Main.editorPanel != null) {
+            main.Main.editorPanel.markDirty();
+        }
+    }
 	
-	public void Clear() {
+    public void Clear() {
         gameObjects.clear();
         notifyListeners();
+        
+        // Mark editor as needing a re-sort
+        if (main.Main.editorPanel != null) {
+            main.Main.editorPanel.markDirty();
+        }
     }
 	
 	public  ArrayList<GameObject> GetGameObjects()

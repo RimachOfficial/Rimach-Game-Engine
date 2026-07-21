@@ -409,10 +409,18 @@ public class PropertiesWindowPanel extends JPanel {
             "public class " + className + " implements ScriptObject {\n\n" +
             "    // Public variables here will automatically appear in the engine's Inspector window!\n" +
             "    public float exampleSpeed = 5.0f;\n\n" +
+            "    // Execution order: lower values run first. Override to customize.\n" +
+            "    // @Override\n" +
+            "    // public int getExecutionOrder() { return 0; }\n" +
+            "    // @Override\n" +
+            "    // public int getRenderOrder() { return 0; }\n\n" +
+            "    @Override\n" +
+            "    public void EarlyUpdate(GameObject parent) {\n" +
+            "        // Called first each frame. Use for input, camera setup.\n" +
+            "    }\n\n" +
             "    @Override\n" +
             "    public void Update(GameObject parent) {\n" + 
-            "        // TODO: Implement frame update logic. This runs ~60 times a second while playing.\n" +
-            "        //\n" +
+            "        // Main gameplay logic. Runs ~60 times a second while playing.\n" +
             "        // Collision-aware movement example:\n" +
             "        //   UIColliderComponent collider = parent.GetComponent(UIColliderComponent.class);\n" +
             "        //   if (collider == null || !collider.isOverlapping(parent, otherObject)) {\n" +
@@ -420,8 +428,16 @@ public class PropertiesWindowPanel extends JPanel {
             "        //   }\n" +
             "    }\n\n" +
             "    @Override\n" +
+            "    public void LateUpdate(GameObject parent) {\n" +
+            "        // Called after Update. Use for camera follow, UI positioning.\n" +
+            "    }\n\n" +
+            "    @Override\n" +
+            "    public void FixedUpdate(GameObject parent) {\n" +
+            "        // Called at fixed timestep (physics). Currently runs once per frame.\n" +
+            "    }\n\n" +
+            "    @Override\n" +
             "    public void Render(Graphics2D g2, GameObject parent) {\n" + 
-            "        // TODO: Implement custom rendering logic here. This runs after the standard drawing phase.\n" +
+            "        // Custom rendering logic. Sorted by getRenderOrder().\n" +
             "    }\n" +
             "}\n";
         java.nio.file.Files.writeString(outputFile.toPath(), template);
@@ -631,6 +647,7 @@ public class PropertiesWindowPanel extends JPanel {
     /**
      * Scans the currently selected ScriptObject and dynamically generates 
      * UI fields for its public, non-transient variables.
+     * Also shows Execution Order and Render Order controls.
      */
     private void buildDynamicInspector() {
         dynamicPropertiesPanel.removeAll();
@@ -642,6 +659,44 @@ public class PropertiesWindowPanel extends JPanel {
         }
 
         ScriptObject selectedScript = targetObject.getGameObjectScripts().get(scriptsList.getSelectedIndex());
+
+        // --- Add Execution Order field (special handling for interface method) ---
+        addOrderField("Execution Order", selectedScript.getExecutionOrder(), 
+            newValue -> {
+                try {
+                    // Use reflection to set the field if it exists, otherwise ignore
+                    Field f = selectedScript.getClass().getDeclaredField("executionOrder");
+                    f.setAccessible(true);
+                    f.setInt(selectedScript, newValue);
+                } catch (NoSuchFieldException e) {
+                    // Script doesn't have an executionOrder field - it uses the default interface method
+                    // We can't change the default, so we'd need the script to override getExecutionOrder()
+                    // For now, show a message
+                    JOptionPane.showMessageDialog(this, 
+                        "This script uses the default execution order (0). Override getExecutionOrder() in your script to customize.",
+                        "Default Order", JOptionPane.INFORMATION_MESSAGE);
+                } catch (Exception ex) {
+                    ex.printStackTrace();
+                }
+            });
+
+        // --- Add Render Order field ---
+        addOrderField("Render Order", selectedScript.getRenderOrder(),
+            newValue -> {
+                try {
+                    Field f = selectedScript.getClass().getDeclaredField("renderOrder");
+                    f.setAccessible(true);
+                    f.setInt(selectedScript, newValue);
+                } catch (NoSuchFieldException e) {
+                    JOptionPane.showMessageDialog(this, 
+                        "This script uses the default render order (0). Override getRenderOrder() in your script to customize.",
+                        "Default Order", JOptionPane.INFORMATION_MESSAGE);
+                } catch (Exception ex) {
+                    ex.printStackTrace();
+                }
+            });
+
+        // --- Regular public fields ---
         Field[] fields = selectedScript.getClass().getFields();
 
         for (Field field : fields) {
@@ -672,6 +727,44 @@ public class PropertiesWindowPanel extends JPanel {
 
         dynamicPropertiesPanel.revalidate();
         dynamicPropertiesPanel.repaint();
+    }
+
+    /**
+     * Adds a labeled integer field for execution/render order with a change listener.
+     */
+    private void addOrderField(String labelText, int currentValue, java.util.function.IntConsumer onChange) {
+        JLabel label = new JLabel(" " + labelText + ":", JLabel.LEFT);
+        label.setForeground(Color.WHITE);
+        
+        JTextField input = new JTextField(String.valueOf(currentValue));
+        input.setToolTipText("Lower values execute/render first. Negative = earlier, Positive = later.");
+        
+        input.addActionListener(e -> {
+            try {
+                int newValue = Integer.parseInt(input.getText().trim());
+                onChange.accept(newValue);
+                // Refresh to show updated value
+                buildDynamicInspector();
+            } catch (NumberFormatException ex) {
+                input.setText(String.valueOf(currentValue)); // Revert on invalid input
+            }
+        });
+        
+        input.addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override
+            public void focusLost(java.awt.event.FocusEvent evt) {
+                try {
+                    int newValue = Integer.parseInt(input.getText().trim());
+                    onChange.accept(newValue);
+                    buildDynamicInspector();
+                } catch (NumberFormatException ex) {
+                    input.setText(String.valueOf(currentValue));
+                }
+            }
+        });
+
+        dynamicPropertiesPanel.add(label);
+        dynamicPropertiesPanel.add(input);
     }
 
     /**

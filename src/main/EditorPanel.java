@@ -1,7 +1,6 @@
 package main;
 
 import engine.GameObject;
-import engine.ScriptObject;
 import engine.commands.CommandManager;
 import engine.commands.MoveObjectCommand;
 import java.awt.BasicStroke;
@@ -46,6 +45,7 @@ public class EditorPanel extends JPanel {
     private Rectangle yArrowHitbox = new Rectangle();
 
     private final java.util.ArrayList<GameObject> flatList = new java.util.ArrayList<>();
+    private boolean needsSort = true; // Dirty flag: only rebuild/sort when true
     
     public EditorPanel() {
         this.setBackground(new Color(40, 44, 52)); 
@@ -59,6 +59,14 @@ public class EditorPanel extends JPanel {
         idleTimer = new Timer(500, e -> repaint());
         idleTimer.setRepeats(true);
         idleTimer.start();
+    }
+    
+    /**
+     * Marks the flat list as needing a rebuild and sort.
+     * Call this when the scene hierarchy or render layers change.
+     */
+    public void markDirty() {
+        needsSort = true;
     }
     
     /**
@@ -266,10 +274,27 @@ public class EditorPanel extends JPanel {
 
         // --- 2. Draw ALL GameObjects ---
         if (Main.activeScene.GetGameObjects() != null) {
-            // Flatten and sort the hierarchy based on the render layer
-        	flatList.clear(); 
-            flattenHierarchy(main.Main.activeScene.GetGameObjects(), flatList);
-            flatList.sort(java.util.Comparator.comparingInt(GameObject::getRenderLayer));
+            // Check if any GameObject has a dirty render layer
+            boolean anyDirty = needsSort;
+            if (!anyDirty) {
+                for (GameObject obj : main.Main.activeScene.GetGameObjects()) {
+                    if (isAnyRenderLayerDirty(obj)) {
+                        anyDirty = true;
+                        break;
+                    }
+                }
+            }
+            
+            // Only rebuild and sort if the dirty flag is set
+            if (anyDirty) {
+                flatList.clear(); 
+                flattenHierarchy(main.Main.activeScene.GetGameObjects(), flatList);
+                flatList.sort(java.util.Comparator.comparingInt(GameObject::getRenderLayer));
+                needsSort = false;
+                
+                // Clear dirty flags after sorting
+                clearAllRenderLayerDirty(main.Main.activeScene.GetGameObjects());
+            }
 
             for (GameObject obj : flatList) {
                 int ox = obj.getGameObject_XPos();
@@ -281,11 +306,7 @@ public class EditorPanel extends JPanel {
                 g2.setColor(Color.WHITE);
                 g2.drawString(obj.Get_GameObjectName(), ox - (size / 2), oy - (size / 2) - 5);
                 
-                if (obj.getGameObjectScripts() != null) {
-                    for (ScriptObject script : obj.getGameObjectScripts()) {
-                        script.Render(g2, obj);
-                    }
-                }
+                obj.RenderEachScriptTheGameObjectHas(g2);
             }
         }
 
@@ -318,6 +339,27 @@ public class EditorPanel extends JPanel {
         g2.setTransform(originalTransform);
     }
 
+    /**
+     * Recursively checks if any GameObject in the hierarchy has a dirty render layer.
+     */
+    private boolean isAnyRenderLayerDirty(GameObject obj) {
+        if (obj.isRenderLayerDirty()) return true;
+        for (GameObject child : obj.getChildren()) {
+            if (isAnyRenderLayerDirty(child)) return true;
+        }
+        return false;
+    }
+    
+    /**
+     * Recursively clears the dirty flag on all GameObjects in the hierarchy.
+     */
+    private void clearAllRenderLayerDirty(java.util.List<GameObject> list) {
+        for (GameObject obj : list) {
+            obj.clearRenderLayerDirty();
+            clearAllRenderLayerDirty(obj.getChildren());
+        }
+    }
+    
     private void flattenHierarchy(java.util.List<GameObject> sourceList, java.util.List<GameObject> flatList) {
         if (sourceList == null) return;
         for (GameObject obj : sourceList) {

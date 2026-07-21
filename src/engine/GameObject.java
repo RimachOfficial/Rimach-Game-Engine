@@ -6,6 +6,7 @@ public class GameObject {
     private int x, y;
     private String Name;
     private int renderLayer = 0;
+    private transient boolean renderLayerDirty = true; // Dirty flag for render sorting
     
     private transient GameObject parent = null; 
     private java.util.ArrayList<GameObject> children = new java.util.ArrayList<>();
@@ -44,13 +45,55 @@ public class GameObject {
         scripts.remove(script);
     }
     
+    /**
+     * Executes all script phases in order: EarlyUpdate -> Update -> LateUpdate -> FixedUpdate.
+     * Scripts are sorted by {@link ScriptObject#getExecutionOrder()} (stable sort).
+     */
     public void UpdateEachScriptTheGameObjectHas() {
-        for (ScriptObject s : this.scripts) {
-            s.Update(this); 
+        // Sort scripts by execution order (stable sort preserves insertion order for equal priorities)
+        java.util.List<ScriptObject> sortedScripts = new java.util.ArrayList<>(this.scripts);
+        sortedScripts.sort(java.util.Comparator.comparingInt(ScriptObject::getExecutionOrder));
+
+        // Phase 1: EarlyUpdate
+        for (ScriptObject s : sortedScripts) {
+            s.EarlyUpdate(this);
         }
-        
+
+        // Phase 2: Update
+        for (ScriptObject s : sortedScripts) {
+            s.Update(this);
+        }
+
+        // Phase 3: LateUpdate
+        for (ScriptObject s : sortedScripts) {
+            s.LateUpdate(this);
+        }
+
+        // Phase 4: FixedUpdate (currently runs once per frame; can be moved to fixed timestep later)
+        for (ScriptObject s : sortedScripts) {
+            s.FixedUpdate(this);
+        }
+
+        // Recurse into children
         for (GameObject child : this.children) {
             child.UpdateEachScriptTheGameObjectHas();
+        }
+    }
+
+    /**
+     * Renders all scripts sorted by {@link ScriptObject#getRenderOrder()}.
+     * Lower values render first (behind).
+     */
+    public void RenderEachScriptTheGameObjectHas(java.awt.Graphics2D g2) {
+        java.util.List<ScriptObject> sortedScripts = new java.util.ArrayList<>(this.scripts);
+        sortedScripts.sort(java.util.Comparator.comparingInt(ScriptObject::getRenderOrder));
+
+        for (ScriptObject s : sortedScripts) {
+            s.Render(g2, this);
+        }
+
+        for (GameObject child : this.children) {
+            child.RenderEachScriptTheGameObjectHas(g2);
         }
     }
     
@@ -124,7 +167,24 @@ public class GameObject {
     }
 
     public void setRenderLayer(int layer) {
-        this.renderLayer = layer;
+        if (this.renderLayer != layer) {
+            this.renderLayer = layer;
+            this.renderLayerDirty = true;
+        }
+    }
+    
+    /**
+     * Returns true if the render layer has changed since the last sort.
+     */
+    public boolean isRenderLayerDirty() {
+        return renderLayerDirty;
+    }
+    
+    /**
+     * Clears the dirty flag after sorting.
+     */
+    public void clearRenderLayerDirty() {
+        this.renderLayerDirty = false;
     }
     
     

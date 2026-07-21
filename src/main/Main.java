@@ -88,6 +88,7 @@ public class Main {
             @Override
             public void onHierarchyChanged() {
                 objpl.RefreshList();
+                editorPanel.markDirty();
                 editorPanel.repaint();
             }
         });
@@ -328,10 +329,15 @@ public class Main {
                     // Clear undo/redo history when loading a new scene
                     CommandManager.getInstance().clear();
                     
+                    // Mark editor as dirty so it rebuilds the flat list
+                    editorPanel.markDirty();
+                    
                     activeScene.addListener(new SceneListener() {
                         @Override
                         public void onHierarchyChanged() {
                             objpl.RefreshList();
+                            editorPanel.markDirty();
+                            editorPanel.repaint();
                         }
                     });
                     
@@ -361,12 +367,16 @@ public class Main {
             
             // Replace the active scene
             activeScene = loadedScene;
+            
+            // Mark editor as dirty so it rebuilds the flat list
+            editorPanel.markDirty();
 
             // Re‑attach the hierarchy listener to keep the tree in sync
             activeScene.addListener(new SceneListener() {
                 @Override
                 public void onHierarchyChanged() {
                     objpl.RefreshList();
+                    editorPanel.markDirty();
                     editorPanel.repaint();
                 }
             });
