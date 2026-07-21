@@ -35,6 +35,7 @@ public class EditorPanel extends JPanel {
 
     private boolean draggingX = false;
     private boolean draggingY = false;
+    private boolean draggingFree = false;
     private int dragStartX, dragStartY;
     private int originalObjX, originalObjY;
     
@@ -43,6 +44,7 @@ public class EditorPanel extends JPanel {
     
     private Rectangle xArrowHitbox = new Rectangle();
     private Rectangle yArrowHitbox = new Rectangle();
+    private Rectangle freeMoveHitbox = new Rectangle();
 
     private final java.util.ArrayList<GameObject> flatList = new java.util.ArrayList<>();
     private boolean needsSort = true; // Dirty flag: only rebuild/sort when true
@@ -122,6 +124,11 @@ public class EditorPanel extends JPanel {
                         storeInitialDragState(e, selected);
                         dragStartObj = selected;
                         setInteracting(true);
+                    } else if (freeMoveHitbox.contains(worldPoint)) {
+                        draggingFree = true;
+                        storeInitialDragState(e, selected);
+                        dragStartObj = selected;
+                        setInteracting(true);
                     }
                 }
             }
@@ -133,7 +140,7 @@ public class EditorPanel extends JPanel {
                 }
                 
                 // If we were dragging, check if the position changed and create a command
-                if ((draggingX || draggingY) && dragStartObj != null) {
+                if ((draggingX || draggingY || draggingFree) && dragStartObj != null) {
                     int currentX = dragStartObj.getGameObject_XPos();
                     int currentY = dragStartObj.getGameObject_YPos();
                     if (currentX != originalObjX || currentY != originalObjY) {
@@ -144,6 +151,7 @@ public class EditorPanel extends JPanel {
                 
                 draggingX = false;
                 draggingY = false;
+                draggingFree = false;
                 dragStartObj = null;
                 setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
                 setInteracting(false);
@@ -170,7 +178,11 @@ public class EditorPanel extends JPanel {
                 int deltaX = (int) ((e.getX() - dragStartX) / zoomFactor);
                 int deltaY = (int) ((e.getY() - dragStartY) / zoomFactor);
 
-                if (draggingX) {
+                if (draggingFree) {
+                    selected.setGameObject_XPos(originalObjX + deltaX);
+                    selected.setGameObject_YPos(originalObjY + deltaY);
+                    setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
+                } else if (draggingX) {
                     selected.setGameObject_XPos(originalObjX + deltaX);
                     setCursor(Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR));
                 } else if (draggingY) {
@@ -178,7 +190,7 @@ public class EditorPanel extends JPanel {
                     setCursor(Cursor.getPredefinedCursor(Cursor.N_RESIZE_CURSOR));
                 }
 
-                if (draggingX || draggingY) {
+                if (draggingX || draggingY || draggingFree) {
                     Main.pwp.showObject(selected);
                     repaint();
                 }
@@ -190,7 +202,7 @@ public class EditorPanel extends JPanel {
                 
                 Point worldPoint = screenToWorld(e.getPoint());
                 
-                if (xArrowHitbox.contains(worldPoint) || yArrowHitbox.contains(worldPoint)) {
+                if (xArrowHitbox.contains(worldPoint) || yArrowHitbox.contains(worldPoint) || freeMoveHitbox.contains(worldPoint)) {
                     setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
                 } else {
                     setCursor(Cursor.getPredefinedCursor(Cursor.DEFAULT_CURSOR));
@@ -323,6 +335,7 @@ public class EditorPanel extends JPanel {
 
             yArrowHitbox.setBounds(ox - 10, oy - 50, 20, 40);
             xArrowHitbox.setBounds(ox + 10, oy - 10, 40, 20);
+            freeMoveHitbox.setBounds(ox - 10, oy - 10, 20, 20);
             
             g2.setColor(Color.GREEN);
             g2.drawLine(ox, oy - 10, ox, oy - 40);
@@ -331,9 +344,16 @@ public class EditorPanel extends JPanel {
             g2.setColor(Color.RED);
             g2.drawLine(ox + 10, oy, ox + 40, oy);
             g2.fillPolygon(new int[]{ox + 40, ox + 52, ox + 40}, new int[]{oy - 6, oy, oy + 6}, 3);
+            
+            // Draw free-move box at base of arrows (center of object)
+            g2.setColor(Color.WHITE);
+            g2.fillRect(ox - 10, oy - 10, 20, 20);
+            g2.setColor(Color.BLACK);
+            g2.drawRect(ox - 10, oy - 10, 20, 20);
         } else {
             xArrowHitbox.setBounds(0, 0, 0, 0);
             yArrowHitbox.setBounds(0, 0, 0, 0);
+            freeMoveHitbox.setBounds(0, 0, 0, 0);
         }
         
         g2.setTransform(originalTransform);
