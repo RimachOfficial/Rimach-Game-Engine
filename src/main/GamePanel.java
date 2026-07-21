@@ -8,6 +8,7 @@ import java.io.File;
 import java.io.PrintStream;
 
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
@@ -66,6 +67,22 @@ public class GamePanel extends JPanel{
 	    playBtn.addActionListener(e -> {
 	        ConsolePanel.clear();
 	        if (!stopBtn.isEnabled()) { 
+	            // Check if scene has unsaved changes before playing
+	            if (main.Main.activeScene.isDirty() || main.Main.activeScene.getFilePath() == null) {
+	                int choice = JOptionPane.showConfirmDialog(
+	                    SwingUtilities.getWindowAncestor(this),
+	                    "Scene has unsaved changes. Save before playing?",
+	                    "Save Scene",
+	                    JOptionPane.YES_NO_CANCEL_OPTION
+	                );
+	                if (choice == JOptionPane.CANCEL_OPTION) return;
+	                if (choice == JOptionPane.YES_OPTION) {
+	                    main.Main.saveSceneAction();
+	                    // If user cancelled the save dialog, filePath will still be null
+	                    if (main.Main.activeScene.getFilePath() == null) return;
+	                }
+	            }
+	            
 	            // 1. Store original file path and auto-save the backup
 	            prePlayScenePath = main.Main.activeScene.getFilePath();
 	            main.Main.activeScene.saveScene(BACKUP_FILE);

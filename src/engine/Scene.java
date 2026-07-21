@@ -18,12 +18,36 @@ public class Scene {
 	
 	private transient String filePath = null;
 	
+	/** Tracks whether the scene has unsaved changes since last save. */
+	private transient boolean isDirty = false;
+	
 	public String getFilePath() {
 	    return this.filePath;
 	}
 	
 	public void setFilePath(String filePath) {
 	    this.filePath = filePath;
+	}
+	
+	/**
+	 * Returns true if the scene has unsaved changes.
+	 */
+	public boolean isDirty() {
+	    return isDirty;
+	}
+	
+	/**
+	 * Marks the scene as having unsaved changes.
+	 */
+	public void markDirty() {
+	    isDirty = true;
+	}
+	
+	/**
+	 * Clears the dirty flag (called after saving).
+	 */
+	public void clearDirty() {
+	    isDirty = false;
 	}
 	
 	public void Add_GameObjects(GameObject obj) {
@@ -108,6 +132,9 @@ public class Scene {
 
             gson.toJson(this, writer); 
             System.out.println("Scene saved via JSON!");
+            
+            // Clear dirty flag after successful save
+            isDirty = false;
         } catch (IOException e) {
             e.printStackTrace();
         }
@@ -225,5 +252,7 @@ public class Scene {
 	            l.onHierarchyChanged();
 	        }
 	    }
+	    // Mark scene as having unsaved changes
+	    isDirty = true;
 	}
 }

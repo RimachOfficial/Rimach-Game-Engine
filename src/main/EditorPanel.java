@@ -146,6 +146,10 @@ public class EditorPanel extends JPanel {
                     if (currentX != originalObjX || currentY != originalObjY) {
                         CommandManager.getInstance().executeCommand(
                             new MoveObjectCommand(dragStartObj, originalObjX, originalObjY, currentX, currentY));
+                        // Mark scene as dirty after command execution (for undo/redo tracking)
+                        if (Main.activeScene != null) {
+                            Main.activeScene.markDirty();
+                        }
                     }
                 }
                 
@@ -191,6 +195,10 @@ public class EditorPanel extends JPanel {
                 }
 
                 if (draggingX || draggingY || draggingFree) {
+                    // Mark scene as dirty since object position changed
+                    if (Main.activeScene != null) {
+                        Main.activeScene.markDirty();
+                    }
                     Main.pwp.showObject(selected);
                     repaint();
                 }

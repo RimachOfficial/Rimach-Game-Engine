@@ -280,6 +280,7 @@ public class PropertiesWindowPanel extends JPanel {
                     
                     if (loadedInstance != null) {
                         targetObject.Add_Script(loadedInstance);
+                        if (Main.activeScene != null) Main.activeScene.markDirty();
                         showObject(targetObject);
                     }
                 } catch (IOException e) {
@@ -298,6 +299,7 @@ public class PropertiesWindowPanel extends JPanel {
                 
                 if (loadedInstance != null) {
                     targetObject.Add_Script(loadedInstance);
+                    if (Main.activeScene != null) Main.activeScene.markDirty();
                     showObject(targetObject);
                 }
             }
@@ -456,7 +458,8 @@ public class PropertiesWindowPanel extends JPanel {
                 
             if (confirm == JOptionPane.YES_OPTION) {
                 ScriptObject scriptToRemove = targetObject.getGameObjectScripts().get(selectedIndex);
-                targetObject.Remove_Script(scriptToRemove); 
+                targetObject.Remove_Script(scriptToRemove);
+                if (Main.activeScene != null) Main.activeScene.markDirty();
                 showObject(targetObject);
             }
         } else {
@@ -567,6 +570,9 @@ public class PropertiesWindowPanel extends JPanel {
                     new ChangeLayerCommand(localTarget, oldLayer, newLayer));
             }
 
+            if (Main.activeScene != null) {
+                Main.activeScene.markDirty();
+            }
             if (Main.objpl != null) {
                 Main.objpl.RefreshList();
             }
@@ -635,6 +641,7 @@ public class PropertiesWindowPanel extends JPanel {
                 ScriptObject newComp = (ScriptObject) clazz.getDeclaredConstructor().newInstance();
                 
                 targetObject.Add_Script(newComp);
+                if (Main.activeScene != null) Main.activeScene.markDirty();
                 showObject(targetObject); 
                 
             } catch (Exception ex) {
@@ -875,6 +882,11 @@ public class PropertiesWindowPanel extends JPanel {
             // Create undoable command for this property change
             CommandManager.getInstance().executeCommand(
                 new ChangePropertyCommand(scriptInstance, field.getName(), oldText, newText));
+            
+            // Mark scene as dirty since a component property changed
+            if (Main.activeScene != null) {
+                Main.activeScene.markDirty();
+            }
             
             // Repaint editor panel to show immediate visual updates if necessary
             if (Main.editorPanel != null) {

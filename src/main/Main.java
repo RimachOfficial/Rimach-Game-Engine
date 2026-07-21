@@ -72,6 +72,21 @@ public class Main {
         window.addWindowListener(new java.awt.event.WindowAdapter() {
             @Override
             public void windowClosing(java.awt.event.WindowEvent windowEvent) {
+                // Check if scene has unsaved changes or no file path
+                if (activeScene.isDirty() || activeScene.getFilePath() == null) {
+                    int choice = JOptionPane.showConfirmDialog(
+                        window,
+                        "Save current scene before exiting?",
+                        "Save Scene",
+                        JOptionPane.YES_NO_CANCEL_OPTION
+                    );
+                    if (choice == JOptionPane.CANCEL_OPTION) return;
+                    if (choice == JOptionPane.YES_OPTION) {
+                        saveSceneAction();
+                        // If user cancelled the save dialog, filePath will still be null
+                        if (activeScene.getFilePath() == null) return;
+                    }
+                }
                 SettingsManager.saveSettings();
                 System.exit(0);
             }
@@ -284,7 +299,7 @@ public class Main {
     // ACTION METHODS
     // ==========================================
 
-    private static void saveSceneAction() {
+    public static void saveSceneAction() {
         if (activeScene.getFilePath() != null) {
             activeScene.saveScene(activeScene.getFilePath());
             System.out.println("Quick Saved: " + activeScene.getFilePath());
@@ -293,7 +308,7 @@ public class Main {
         }
     }
     
-    private static void saveSceneAsAction() {
+    public static void saveSceneAsAction() {
         JFileChooser fileChooser = new JFileChooser(System.getProperty("user.dir"));
         fileChooser.setDialogTitle("Select Where to Save Scene");
         
