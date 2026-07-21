@@ -1,17 +1,17 @@
 package userScripts;
 
 import components.UIColliderComponent;
-import components.UIShapeComponent;
 import components.UILabelComponent;
+import components.UIShapeComponent;
 import engine.GameObject;
 import engine.InputManager;
 import engine.MathUtils;
 import engine.ScriptObject;
-import main.ConsolePanel;
-import java.awt.Graphics2D;
 import java.awt.Color;
+import java.awt.Graphics2D;
 import java.util.ArrayList;
 import java.util.List;
+import main.ConsolePanel;
 
 /**
  * Coin Collector Demo Script
@@ -32,7 +32,7 @@ public class CoinCollector implements ScriptObject {
     public int speed = 5;
     public int score = 0;
     public String collectedMessage = "Coin Collected!";
-
+    public UILabelComponent scoreLabel;
     // ==========================================
     // RUNTIME STATE
     // ==========================================
@@ -83,7 +83,7 @@ public class CoinCollector implements ScriptObject {
         // ---------------------------------------------------------------
         // DEMO 4: GameObject.FindComponent() — Get the score label
         // ---------------------------------------------------------------
-        UILabelComponent scoreLabel = GameObject.FindComponent("Score Display", UILabelComponent.class);
+        
 
         // ---------------------------------------------------------------
         // INPUT: Arrow key movement with collision checks
@@ -162,9 +162,10 @@ public class CoinCollector implements ScriptObject {
         // Increment the score
         score++;
 
-        // Update the score label using the FindComponent reference we already have
+        // Update the score label
         if (scoreLabel != null) {
             scoreLabel.targetText = "Score: " + score;
+            scoreLabel.text = scoreLabel.targetText; // Render() draws from 'text', not 'targetText'
         }
 
         // Log to the console

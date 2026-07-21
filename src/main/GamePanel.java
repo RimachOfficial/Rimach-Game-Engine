@@ -288,7 +288,7 @@ public class GamePanel extends JPanel{
 	    }
 
 	    javax.tools.JavaCompiler compiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-	    String classPath = "lib/gson-2.10.1.jar" + File.pathSeparator + "bin";
+	    String classPath = "lib/gson-2.14.0.jar" + File.pathSeparator + "bin";
 
 	    boolean anyFailed = false;
 	    for (File sourceFile : files) {

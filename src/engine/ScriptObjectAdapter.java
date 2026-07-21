@@ -15,6 +15,11 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
      * <p>Only a single instance is kept at any time to prevent Metaspace leaks
      * from repeatedly creating new class loaders. Call {@link #reload()} after
      * recompilation to discard the old loader and create a fresh one.</p>
+     * 
+     * <p>CRITICAL: This loader overrides {@code loadClass} (not just {@code findClass})
+     * so that script classes are always loaded from disk, bypassing the parent
+     * (application) class loader which may hold stale definitions from a previous
+     * compile cycle.</p>
      */
     private static class ScriptClassLoader extends ClassLoader {
         
@@ -35,10 +40,22 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
             instance = new ScriptClassLoader();
         }
 
+        /**
+         * Override loadClass (not findClass) so that script packages are always
+         * loaded from the fresh .class files on disk.  The default loadClass
+         * implementation delegates to the parent first, which would return the
+         * stale version already cached by the application class loader.
+         */
         @Override
-        public Class<?> findClass(String name) throws ClassNotFoundException {
-            // Only force custom loading for scripts; let Java handle standard libraries natively
+        public Class<?> loadClass(String name) throws ClassNotFoundException {
+            // Only intercept script packages; everything else delegates normally
             if (name.startsWith("userScripts.") || name.startsWith("playerScripts.")) {
+                // Check if this loader has already defined this class
+                Class<?> loaded = findLoadedClass(name);
+                if (loaded != null) {
+                    return loaded;
+                }
+                
                 try {
                     String path = "bin/" + name.replace('.', '/') + ".class";
                     File file = new File(path);
@@ -50,8 +67,12 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
                 } catch (IOException e) {
                     throw new ClassNotFoundException("Could not read class file for " + name, e);
                 }
+                
+                throw new ClassNotFoundException(name);
             }
-            throw new ClassNotFoundException(name);
+            
+            // For all other classes, use the normal parent-first delegation
+            return super.loadClass(name);
         }
     }
     
