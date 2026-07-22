@@ -16,6 +16,9 @@ public class GameObject {
     private int renderLayer = 0;
     private transient boolean renderLayerDirty = true; // Dirty flag for render sorting
     
+    /** Whether this GameObject is active. Inactive objects are skipped during update/render/pooling. */
+    private boolean active = true;
+    
     private transient GameObject parent = null; 
     private java.util.ArrayList<GameObject> children = new java.util.ArrayList<>();
     
@@ -297,6 +300,23 @@ public class GameObject {
         }
     }
     
+    /**
+     * Returns whether this GameObject is active.
+     * Inactive GameObjects are skipped during the update and render loops.
+     */
+    public boolean isActive() {
+        return active;
+    }
+
+    /**
+     * Sets whether this GameObject is active.
+     * Inactive objects are skipped during the game loop (update + render)
+     * and are candidates for object pooling.
+     */
+    public void setActive(boolean active) {
+        this.active = active;
+    }
+
     public int getRenderLayer() {
         return renderLayer;
     }

@@ -6,6 +6,7 @@ import components.UIShapeComponent;
 import engine.GameObject;
 import engine.InputManager;
 import engine.MathUtils;
+import engine.ScreenShake;
 import engine.ScriptObject;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -32,6 +33,8 @@ public class CoinCollector implements ScriptObject {
     public int speed = 5;
     public int score = 0;
     public String collectedMessage = "Coin Collected!";
+    public float screenShakeIntencity;
+    public float screenShakeDuration;
     public UILabelComponent scoreLabel;
     // ==========================================
     // RUNTIME STATE
@@ -161,6 +164,8 @@ public class CoinCollector implements ScriptObject {
 
         // Increment the score
         score++;
+
+        ScreenShake.shake(screenShakeIntencity, screenShakeDuration);
 
         // Update the score label
         if (scoreLabel != null) {

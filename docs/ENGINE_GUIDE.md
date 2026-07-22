@@ -1,0 +1,1007 @@
+# Rimach Engine Guide
+
+A comprehensive guide to building games with the **Rimach Game Engine** — a custom 2D game engine framework written in Java.
+
+---
+
+## Table of Contents
+
+1. [Engine Overview & Project Structure](#1-engine-overview--project-structure)
+2. [The GameObject & ScriptObject System](#2-the-gameobject--scriptobject-system)
+3. [Editor Workflow](#3-editor-workflow)
+4. [Native UI & Physics Components](#4-native-ui--physics-components)
+5. [Writing & Attaching Custom Scripts](#5-writing--attaching-custom-scripts)
+6. [Scene Management](#6-scene-management)
+7. [Play Mode Workflow](#7-play-mode-workflow)
+8. [Best Practices & Common Patterns](#8-best-practices--common-patterns)
+9. [Built-in Engine Utilities](#9-built-in-engine-utilities)
+
+---
+
+## 1. Engine Overview & Project Structure
+
+The engine follows a **modular editor shell** philosophy — core mathematical and logical systems are strictly separated from the visual Swing-based user interface.
+
+### Package Layout
+
+```
+src/
+├── engine/              # Core logic, data, and infrastructure
+│   ├── GameObject.java      # Entity with hierarchy, position, scripts
+│   ├── Scene.java           # Scene graph management & serialization
+│   ├── ScriptObject.java    # Interface contract for all behaviors
+│   ├── ScriptObjectAdapter.java  # Gson serializer with custom classloader
+│   ├── InputManager.java    # Keyboard/mouse polling singleton
+│   ├── MathUtils.java       # Lerp, clamp, distance, random utilities
+│   ├── BoundingBox.java     # AABB collision geometry
+│   ├── EasingFunctions.java # 25 easing curves (quad, bounce, elastic, etc.)
+│   ├── ScreenShake.java     # Camera shake with decaying offset
+│   ├── TimerManager.java    # Timer/coroutine system (delay, repeat, cancel)
+│   ├── ObjectPool.java      # Generic object pool with pre-allocation
+│   ├── Pathfinding.java     # Grid-based A* pathfinding
+│   ├── SceneListener.java   # Observer interface for hierarchy changes
+│   └── commands/            # Undo/Redo command pattern (9 commands)
+│       ├── Command.java
+│       ├── CommandManager.java
+│       ├── MoveObjectCommand.java
+│       ├── RenameObjectCommand.java
+│       ├── AddObjectCommand.java
+│       ├── DeleteObjectCommand.java
+│       ├── DuplicateObjectCommand.java
+│       ├── ChangeLayerCommand.java
+│       ├── ChangePropertyCommand.java
+│       ├── CutCommand.java
+│       └── PasteCommand.java
+├── components/          # Native built-in components
+│   ├── UIShapeComponent.java
+│   ├── UIButtonComponent.java
+│   ├── UIChatBoxComponent.java
+│   ├── UILabelComponent.java
+│   └── UIColliderComponent.java
+├── main/                # Editor panels and Swing UI
+│   ├── Main.java
+│   ├── GamePanel.java
+│   ├── EditorPanel.java
+│   ├── ObjectPanel.java
+│   ├── PropertiesWindowPanel.java
+│   ├── ConsolePanel.java
+│   ├── FileSystemPanel.java
+│   ├── SettingsManager.java
+│   ├── TextDisplay.java
+│   └── SimpleActionListener.java
+└── userScripts/         # User-authored runtime scripts
+    ├── CoinCollector.java
+    └── SampleScript.java
+```
+
+### Entry Point
+
+The application starts at `main.Main.main()`:
+
+```java
+public static void main(String[] args) {
+    SettingsManager.loadSettings();
+    SettingsManager.applySettings(...);
+    SwingUtilities.invokeLater(() -> {
+        initializeWindow();
+        initializePanels();
+        setupMenuBar();
+        finalizeWindow();
+    });
+}
+```
+
+It loads persisted settings, then builds the editor window with four main panels arranged around a central tabbed viewport:
+- **Left** — `ObjectPanel` (hierarchy tree)
+- **Center** — Tabbed viewport (`EditorPanel`, `GamePanel`, `ConsolePanel`)
+- **Right** — `PropertiesWindowPanel` (inspector)
+- **Bottom** — `FileSystemPanel` (file browser)
+
+### Static Access Points
+
+Key static references are available for quick access from any script:
+
+| Field | Type | Purpose |
+|---|---|---|
+| `Main.activeScene` | `Scene` | The currently loaded/active scene |
+| `Main.objpl` | `ObjectPanel` | The hierarchy tree panel |
+| `Main.pwp` | `PropertiesWindowPanel` | The inspector panel |
+| `Main.editorPanel` | `EditorPanel` | The scene editor canvas |
+| `InputManager.getCurrent()` | `InputManager` | Active input polling instance |
+| `ConsolePanel` | (static API) | `writeLine()`, `write()`, `clear()` |
+
+---
+
+## 2. The GameObject & ScriptObject System
+
+### GameObject
+
+A `GameObject` is the fundamental entity in the engine. It represents a single object in the scene with:
+
+- **Position** — integer X/Y coordinates (world space)
+- **Name** — unique identifier (duplicate names are automatically indexed)
+- **Render Layer** — Z-index for draw order
+- **Parent-Child Hierarchy** — tree structure with parent pointer and children list
+- **Scripts** — list of attached `ScriptObject` behaviors
+
+```java
+// Creating a GameObject
+GameObject player = new GameObject(100, 200, "Player");
+
+// Adding it to the active scene
+Main.activeScene.Add_GameObjects(player);
+
+// Or as a child of another object
+GameObject parent = Main.activeScene.findGameObject("ParentObject");
+Main.activeScene.Add_GameObjects(player, parent);
+```
+
+### ScriptObject Lifecycle
+
+`ScriptObject` is the interface all behaviors must implement. It defines five execution phases that run in a fixed order each frame:
+
+```
+EarlyUpdate → Update → LateUpdate → FixedUpdate → Render (sorted)
+```
+
+| Phase | Default Priority | Purpose |
+|---|---|---|
+| `EarlyUpdate` | 0 | Input polling, camera setup, state resets |
+| `Update` | 0 | Main gameplay logic (movement, collision, AI) |
+| `LateUpdate` | 0 | Camera follow, UI updates, post-movement logic |
+| `FixedUpdate` | 0 | Physics (currently runs once per frame) |
+| `Render` | 0 | Custom drawing via `Graphics2D` |
+
+```java
+public class MyScript implements ScriptObject {
+
+    @Override
+    public void EarlyUpdate(GameObject parent) {
+        // Runs first each frame
+    }
+
+    @Override
+    public void Update(GameObject parent) {
+        // Main gameplay logic
+        int x = parent.getGameObject_XPos();
+        parent.setGameObject_XPos(x + 1);
+    }
+
+    @Override
+    public void LateUpdate(GameObject parent) {
+        // Camera follow, UI
+    }
+
+    @Override
+    public void FixedUpdate(GameObject parent) {
+        // Physics
+    }
+
+    @Override
+    public void Render(Graphics2D g2, GameObject parent) {
+        g2.setColor(Color.GREEN);
+        g2.drawString("Hello", parent.getGameObject_XPos(), parent.getGameObject_YPos());
+    }
+}
+```
+
+### Execution & Render Order
+
+Override `getExecutionOrder()` and `getRenderOrder()` to control when scripts run:
+
+```java
+@Override
+public int getExecutionOrder() { return -10; }  // Runs before most scripts
+
+@Override
+public int getRenderOrder() { return 5; }        // Renders after most scripts
+```
+
+Lower values execute/render first. Negative values are earlier, positive are later. Scripts with equal order maintain insertion order (stable sort).
+
+### Component Lookup API
+
+These methods are available on every `GameObject`:
+
+| Method | Returns | Description |
+|---|---|---|
+| `GetComponent(Class<T>)` | `T` or `null` | Find a single component by type |
+| `GetComponents(Class<T>)` | `ArrayList<T>` | Find all components of a type |
+| `getGameObjectScripts()` | `ArrayList<ScriptObject>` | All scripts attached |
+
+```java
+// Get a single collider
+UIColliderComponent col = parent.GetComponent(UIColliderComponent.class);
+
+// Get all scripts of any type
+ArrayList<ScriptObject> all = parent.GetComponents(ScriptObject.class);
+
+// Get all renderable shapes
+ArrayList<UIShapeComponent> shapes = parent.GetComponents(UIShapeComponent.class);
+```
+
+### Static Find Helpers
+
+These static methods on `GameObject` mirror Unity's API:
+
+```java
+// Find any object in the scene by name
+GameObject coin = GameObject.Find("Coin 1");
+
+// Find an object and get a component on it in one call
+UILabelComponent label = GameObject.FindComponent("Score Display", UILabelComponent.class);
+
+// Runtime reflection variant (class name from string)
+ScriptObject comp = GameObject.findComponent("Player", "userScripts.MyScript");
+```
+
+### SendMessage
+
+Broadcast a method call to all scripts on a GameObject:
+
+```java
+parent.SendMessage("OnCollect", score, "gold");
+// Calls OnCollect(int, String) on every attached script (silent if missing)
+```
+
+### Script Attachment
+
+Scripts are attached via `Add_Script()`. Native components (in the `components` package) enforce uniqueness — only one instance per component type per GameObject:
+
+```java
+player.Add_Script(new UILabelComponent());     // OK
+player.Add_Script(new UILabelComponent());     // Blocked — already attached
+player.Add_Script(new UIShapeComponent());     // OK — different type
+```
+
+User scripts (`userScripts.*`) can be attached multiple times to the same object.
+
+---
+
+## 3. Editor Workflow
+
+### The Viewport Tabs
+
+The central area has three tabs:
+
+1. **🎨 Scene Editor** — `EditorPanel` with camera, grid, and gizmo controls
+2. **🎮 Game Preview** — `GamePanel` with the runtime game loop
+3. **📟 Console** — `ConsolePanel` with compiler output and debug logs
+
+### ObjectPanel (Left Panel)
+
+The hierarchy tree displays all GameObjects in a parent-child tree structure.
+
+**Actions:**
+- **Left-click** — select an object (shows in inspector)
+- **Right-click** — context menu with:
+  - Create New GameObject (prompts for name)
+  - Duplicate (Ctrl+D)
+  - Copy (Ctrl+C) / Cut (Ctrl+X)
+  - Paste as Child (Ctrl+V) / Paste as Sibling (Ctrl+Shift+V)
+  - Delete Selected Object (Delete key or right-click)
+  - Clear Selection
+- **Double-click scene file** in the bottom FileSystemPanel loads it
+
+### PropertiesWindowPanel (Right Panel — Inspector)
+
+The reflection-driven inspector shows:
+
+1. **Base Properties** — Name, Position X/Y, Render Layer (Z-index)
+2. **Attached Scripts List** — all scripts on the selected object
+3. **Component Properties** — dynamic fields for the selected script
+
+**Editing Fields:**
+- Change any public field — values commit on Enter or focus loss
+- Hex color fields use `#RRGGBB` format (e.g., `#FF0000` for red)
+- Layer field controls Z-index (higher = rendered in front)
+- Double-click a script name in the list to open it in your system's default IDE
+
+**Adding Components:**
+- **Add Component** — attach native engine components (UIShape, UILabel, UIButton, UIChatBox, UICollider)
+- **Add User Script** — create a new script from template or pick an existing `.java` file
+- **Remove** — detach the selected script
+
+### EditorPanel (Center — Scene Editor)
+
+The visual workspace with:
+
+- **Infinite Background Grid** — 40px spacing for alignment
+- **Camera Controls**:
+  - Middle-mouse drag to pan
+  - Scroll wheel to zoom (0.2×–5.0× range)
+- **Selection Gizmos** (when an object is selected):
+  - **Green arrow** — drag Y axis (vertical movement)
+  - **Red arrow** — drag X axis (horizontal movement)
+  - **White box** — free 2D movement
+- Objects render as blue squares with their name above them
+- All attached script `Render()` calls are drawn in layer order
+
+### ConsolePanel
+
+Captures compiler output and runtime messages. Use the static API from any code:
+
+```java
+ConsolePanel.writeLine("Player scored!");    // Append with newline
+ConsolePanel.write("Loading...");            // Append without newline
+ConsolePanel.clear();                        // Clear all text
+```
+
+The console auto-clears each time Play Mode is entered.
+
+---
+
+## 4. Native UI & Physics Components
+
+### UIShapeComponent
+
+Renders a colored shape at the GameObject's position.
+
+| Public Field | Type | Default | Description |
+|---|---|---|---|
+| `width` | `int` | 50 | Shape width |
+| `height` | `int` | 50 | Shape height |
+| `offsetX` | `int` | 0 | Horizontal offset |
+| `offsetY` | `int` | 0 | Vertical offset |
+| `hexColor` | `String` | `#FF0000` | Fill color (hex) |
+| `isOval` | `boolean` | false | `true`=oval, `false`=rectangle |
+
+### UILabelComponent
+
+Displays text with a typewriter animation effect in Play Mode.
+
+| Public Field | Type | Default | Description |
+|---|---|---|---|
+| `targetText` | `String` | `"Hello Engine!"` | The full text to display |
+| `fontSize` | `int` | 16 | Font size |
+| `offsetX` | `int` | 0 | Horizontal offset |
+| `offsetY` | `int` | 0 | Vertical offset |
+| `fontName` | `String` | `"Monospaced"` | Font family name |
+| `hexColor` | `String` | `#FFFF00` | Text color (hex) |
+
+**Runtime field:** `text` (transient) — holds the current animated text.
+
+### UIButtonComponent
+
+Interactive button with hover/press states and click callbacks.
+
+| Public Field | Type | Default | Description |
+|---|---|---|---|
+| `text` | `String` | `"Click Me"` | Button label |
+| `width` | `int` | 120 | Button width |
+| `height` | `int` | 40 | Button height |
+| `offsetX` | `int` | 0 | Horizontal offset |
+| `offsetY` | `int` | 0 | Vertical offset |
+| `bgHexColor` | `String` | `#444444` | Background color (hex) |
+| `textHexColor` | `String` | `#FFFFFF` | Text color (hex) |
+| `fontSize` | `int` | 14 | Font size |
+
+**Runtime fields:** `isHovered` (transient), `isPressed` (transient).
+
+The `onClick()` method is called when the button is pressed. Override it or extend the component for custom behavior.
+
+### UIChatBoxComponent
+
+Scrollable text box with word wrapping and typewriter effect.
+
+| Public Field | Type | Default | Description |
+|---|---|---|---|
+| `fullText` | `String` | `"Welcome..."` | The full chat message |
+| `width` | `int` | 250 | Box width |
+| `height` | `int` | 100 | Box height |
+| `offsetX` | `int` | 0 | Horizontal offset |
+| `offsetY` | `int` | 0 | Vertical offset |
+| `padding` | `int` | 15 | Internal padding |
+| `bgHexColor` | `String` | `#000080` | Background color (hex) |
+| `textHexColor` | `String` | `#FFFFFF` | Text color (hex) |
+| `fontSize` | `int` | 14 | Font size |
+
+**Runtime field:** `currentText` (transient) — animated text buffer.
+
+### UIColliderComponent
+
+Defines a rectangular collision boundary for AABB overlap detection.
+
+| Public Field | Type | Default | Description |
+|---|---|---|---|
+| `width` | `int` | 50 | Collider width |
+| `height` | `int` | 50 | Collider height |
+| `offsetX` | `int` | 0 | Horizontal offset |
+| `offsetY` | `int` | 0 | Vertical offset |
+| `showDebug` | `boolean` | true | Draw debug outline in Play Mode |
+
+**Public API:**
+
+```java
+// Get the world-space bounding box
+BoundingBox box = collider.getBoundingBox(parent);
+
+// Check overlap with another object's collider
+boolean hit = collider.isOverlapping(parent, otherObject);
+
+// Check if a point is inside the collider
+boolean inside = collider.containsPoint(parent, mouseX, mouseY);
+```
+
+### BoundingBox (Geometry Class)
+
+Pure value object for AABB calculations:
+
+```java
+BoundingBox box = new BoundingBox(10, 20, 50, 30);
+box.overlaps(otherBox);          // Intersection test
+box.containsPoint(25, 35);       // Point containment
+box.movedBy(5, -10);             // Creates shifted copy (immutable)
+box.getRight();                  // x + width
+box.getBottom();                 // y + height
+```
+
+---
+
+## 5. Writing & Attaching Custom Scripts
+
+### Creating a New Script
+
+1. Right-click in the ObjectPanel → **Create New GameObject**
+2. Select the new object → In the Inspector, click **Add User Script**
+3. Choose **"Create New Script"** and enter a class name
+4. The engine generates a boilerplate `.java` file in `src/userScripts/`
+5. Double-click the script name in the inspector list to open it in your IDE
+
+### Boilerplate Template
+
+Every new script starts with this structure:
+
+```java
+package userScripts;
+
+import engine.GameObject;
+import engine.ScriptObject;
+import java.awt.Graphics2D;
+
+public class MyScript implements ScriptObject {
+
+    // Public fields appear in the inspector automatically!
+    public float speed = 5.0f;
+
+    @Override
+    public int getExecutionOrder() { return 0; }
+    @Override
+    public int getRenderOrder() { return 0; }
+
+    @Override
+    public void EarlyUpdate(GameObject parent) { }
+    @Override
+    public void Update(GameObject parent) { }
+    @Override
+    public void LateUpdate(GameObject parent) { }
+    @Override
+    public void FixedUpdate(GameObject parent) { }
+    @Override
+    public void Render(Graphics2D g2, GameObject parent) { }
+}
+```
+
+### Inspector Fields
+
+Any `public` non-transient, non-static, non-final field automatically appears in the Inspector. Supported types:
+
+- `int` / `Integer`
+- `float` / `Float`
+- `double` / `Double`
+- `boolean` / `Boolean`
+- `String`
+- `GameObject` (dropdown of all objects in scene)
+- `ScriptObject` subtypes (dropdown of all matching components in scene)
+
+Mark fields as `transient` to exclude them from both serialization and the inspector:
+
+```java
+public transient boolean isJumping = false;  // Runtime only — hidden from inspector
+```
+
+### Real-World Reference: CoinCollector
+
+The `CoinCollector` demo script (`src/userScripts/CoinCollector.java`) demonstrates the full scripting API. Here's how it works:
+
+```java
+public class CoinCollector implements ScriptObject {
+
+    // Inspector-visible fields
+    public int speed = 5;
+    public int score = 0;
+    public String collectedMessage = "Coin Collected!";
+    public UILabelComponent scoreLabel;   // Reference to another object's label
+
+    @Override
+    public void Update(GameObject parent) {
+        // 1. Get self-components
+        UIColliderComponent collider = parent.GetComponent(UIColliderComponent.class);
+
+        // 2. Movement with collision checking (X then Y)
+        InputManager input = InputManager.getCurrent();
+        int dx = 0, dy = 0;
+        if (input.isKeyDown(KeyEvent.VK_LEFT) || input.isKeyDown(KeyEvent.VK_A)) dx = -speed;
+        if (input.isKeyDown(KeyEvent.VK_RIGHT) || input.isKeyDown(KeyEvent.VK_D)) dx = speed;
+        if (input.isKeyDown(KeyEvent.VK_UP) || input.isKeyDown(KeyEvent.VK_W)) dy = -speed;
+        if (input.isKeyDown(KeyEvent.VK_DOWN) || input.isKeyDown(KeyEvent.VK_S)) dy = speed;
+
+        // Try X movement, revert if blocked
+        int origX = parent.getGameObject_XPos();
+        int origY = parent.getGameObject_YPos();
+        parent.setGameObject_XPos(origX + dx);
+        for (GameObject other : Main.activeScene.GetGameObjects()) {
+            if (other == parent) continue;
+            if (collider.isOverlapping(parent, other)) {
+                if (other.Get_GameObjectName().startsWith("Coin ")) {
+                    collectCoin(other);   // Collect on overlap
+                }
+                parent.setGameObject_XPos(origX); // Block X
+            }
+        }
+        // Same for Y movement...
+    }
+
+    private void collectCoin(GameObject coin) {
+        coin.setGameObject_XPos(MathUtils.randomRangeInt(100, 600));
+        coin.setGameObject_YPos(MathUtils.randomRangeInt(80, 450));
+        score++;
+        if (scoreLabel != null) scoreLabel.targetText = "Score: " + score;
+        ConsolePanel.writeLine(collectedMessage + " → Score is now " + score);
+    }
+
+    @Override
+    public int getExecutionOrder() { return -10; }   // Runs early
+    @Override
+    public int getRenderOrder() { return 5; }         // Renders on top
+}
+```
+
+### Key Patterns from CoinCollector
+
+1. **Component retrieval** — `parent.GetComponent(UIColliderComponent.class)`
+2. **Scene object lookup** — `GameObject.Find("Coin 1")`
+3. **Cross-object component access** — `GameObject.FindComponent("Score Display", UILabelComponent.class)`
+4. **Collision detection** — `collider.isOverlapping(parent, other)`
+5. **Console logging** — `ConsolePanel.writeLine("message")`
+6. **Random utilities** — `MathUtils.randomRangeInt(min, max)`
+7. **Input polling** — `InputManager.getCurrent().isKeyDown(KeyEvent.VK_LEFT)`
+8. **Public field references** — `public UILabelComponent scoreLabel;` — set in the inspector
+
+### Attaching an Existing Script
+
+When you click **Add User Script** → **"Add Existing Script"**, the engine:
+1. Compiles the selected `.java` file via `javax.tools.JavaCompiler`
+2. Loads the resulting `.class` using a dedicated `URLClassLoader`
+3. Instantiates the script and attaches it to the selected GameObject
+4. Refreshes the Inspector to show any public fields
+
+---
+
+## 6. Scene Management
+
+### Scene Structure
+
+A `Scene` contains:
+- A list of root `GameObjects` (each with children forming a hierarchy)
+- A `name` (derived from the filename)
+- A `filePath` (where it was saved/loaded)
+- A `dirty` flag (unsaved changes)
+- Registered `SceneListener` instances (for UI sync)
+
+### Saving a Scene
+
+```java
+// Via menu: File → Save Scene (Ctrl+S) or Save Scene As...
+Main.activeScene.saveScene("scenes/my_scene.json");
+
+// The engine automatically:
+// 1. Appends "_scene.json" if missing
+// 2. Resolves the scene name from the filename
+// 3. Serializes all GameObjects, scripts, and hierarchy to JSON
+// 4. Clears the dirty flag
+```
+
+### Loading a Scene
+
+```java
+// Via menu: File → Open Scene (Ctrl+O)
+// Or double-click a _scene.json file in the FileSystemPanel
+Scene loadedScene = Scene.loadScene("scenes/my_scene.json");
+Main.activeScene = loadedScene;
+
+// The loading process:
+// 1. Deserializes the JSON back into Scene + GameObject instances
+// 2. Calls restoreParents() to re-link parent-child pointers
+// 3. Calls resolveScriptCrossReferences() to fix detached script references
+// 4. Clears undo/redo history
+// 5. Refreshes the hierarchy tree and inspector
+// 6. Marks the editor panel for re-sort
+```
+
+### JSON Serialization with ScriptObjectAdapter
+
+The engine uses Gson with a custom `ScriptObjectAdapter` that:
+
+1. **Serializes** each script with its class name so it can be reconstructed:
+   ```json
+   {
+     "className": "components.UIShapeComponent",
+     "data": {
+       "width": 50,
+       "height": 50,
+       "hexColor": "#FF0000",
+       "isOval": false
+     }
+   }
+   ```
+
+2. **Deserializes** using a custom `ScriptClassLoader` that:
+   - Bypasses the JVM's application class loader for script packages (`userScripts.*`)
+   - Reads fresh `.class` files from disk every time
+   - Enables hot-reloading of user scripts without restarting the engine
+
+3. **Transient fields** are excluded from JSON. Use this for runtime-only data:
+   ```java
+   public transient String currentText = "";
+   public transient boolean isPressed = false;
+   ```
+
+### Dirty Flag & Unsaved Changes
+
+```java
+Main.activeScene.isDirty();       // Check for unsaved changes
+Main.activeScene.markDirty();     // Mark as modified
+Main.activeScene.clearDirty();    // Clear after save
+```
+
+The engine checks for unsaved changes when:
+- Closing the application
+- Entering Play Mode
+- Opening a new scene
+
+### Scene Listener
+
+Register a listener to react to hierarchy changes:
+
+```java
+Main.activeScene.addListener(new SceneListener() {
+    @Override
+    public void onHierarchyChanged() {
+        objpl.RefreshList();           // Update tree
+        editorPanel.markDirty();       // Rebuild flat list
+        editorPanel.repaint();         // Redraw
+    }
+});
+```
+
+---
+
+## 7. Play Mode Workflow
+
+### Entering Play Mode
+
+Press the **▶ Play** button in the toolbar:
+
+1. **Check for unsaved changes** — prompts to save if dirty
+2. **Create backup** — auto-saves the current scene to `play_backup_scene.json`
+3. **Compile all scripts** — runs `javac` on every `.java` file in `src/userScripts/`
+4. **Reload the scene** — deserializes the backup, injecting freshly compiled classes
+5. **Discard old classloaders** — prevents Metaspace leaks (both `URLClassLoader` and `ScriptObjectAdapter.ScriptClassLoader` are refreshed)
+6. **Switch to Game Preview tab** — viewport shows the runtime rendering
+7. **Start the game loop** — a dedicated thread runs at ~60 FPS
+
+### The Game Loop
+
+The game loop runs on a separate thread (not the EDT) using `System.nanoTime()` delta timing:
+
+```
+while (isRunning) {
+    delta += (now - lastTime) / ns;      // Accumulate time
+    while (delta >= 1) {
+        updateEachObject();              // Run all EarlyUpdate → FixedUpdate
+        delta--;
+    }
+    SwingUtilities.invokeLater(repaint); // Schedule render on EDT
+    Thread.sleep(2);                     // Yield CPU
+}
+```
+
+During each tick, the engine:
+1. Recursively traverses the entire hierarchy (root objects → children → grandchildren)
+2. For each object, runs all scripts in order: EarlyUpdate → Update → LateUpdate → FixedUpdate
+3. During `Repaint`, scripts are sorted by render layer (Z-index) then by `getRenderOrder()`, and `Render()` is called on each
+
+### Pausing & Stopping
+
+- **⏸ Pause** — stops the game loop thread (scripts no longer update, but the scene remains loaded)
+- **⏹ Stop** — stops the game loop and **reloads the original scene** from disk, discarding any runtime changes
+
+### Hot-Reloading
+
+The engine supports hot-reloading of script changes made during development:
+
+1. Edit a script file in an external IDE
+2. Save the file
+3. Click **Play** — the engine recompiles all scripts and loads fresh classes
+4. The new behavior takes effect immediately
+
+The `ScriptObjectAdapter.ScriptClassLoader` forces the JVM to read `.class` files from disk on every deserialization, ensuring stale cached classes are never used.
+
+### Compilation Output
+
+All compiler messages appear in the **📟 Console** tab:
+
+```
+Compiling all scripts...
+OK: CoinCollector.java
+OK: SampleScript.java
+Compilation finished.
+```
+
+On failure, error details are displayed:
+
+```
+FAILED: BrokenScript.java
+src/userScripts/BrokenScript.java:12: error: ';' expected
+    public int speed = 5
+                          ^
+1 error
+```
+
+---
+
+## 8. Best Practices & Common Patterns
+
+### Command Pattern (Undo/Redo)
+
+All editor operations that modify scene state should use the Command pattern for undo/redo support:
+
+```java
+// Each command stores enough state to reverse itself
+CommandManager.getInstance().executeCommand(
+    new MoveObjectCommand(obj, oldX, oldY, newX, newY));
+CommandManager.getInstance().executeCommand(
+    new RenameObjectCommand(obj, "OldName", "NewName"));
+CommandManager.getInstance().executeCommand(
+    new ChangeLayerCommand(obj, oldLayer, newLayer));
+
+// Undo/Redo
+CommandManager.getInstance().undo();   // Ctrl+Z
+CommandManager.getInstance().redo();   // Ctrl+Y
+CommandManager.getInstance().clear();  // On scene load
+```
+
+The redo stack is cleared whenever a new command is executed (creating a new branch in history).
+
+### Collision Handling
+
+Always separate X and Y movement to allow sliding along walls:
+
+```java
+UIColliderComponent collider = parent.GetComponent(UIColliderComponent.class);
+if (collider == null) return;
+
+int origX = parent.getGameObject_XPos();
+int origY = parent.getGameObject_YPos();
+
+// Try X movement
+parent.setGameObject_XPos(origX + dx);
+for (GameObject other : Main.activeScene.GetGameObjects()) {
+    if (other == parent) continue;
+    if (collider.isOverlapping(parent, other)) {
+        parent.setGameObject_XPos(origX); // Revert X
+        break;
+    }
+}
+
+// Try Y movement
+parent.setGameObject_YPos(origY + dy);
+for (GameObject other : Main.activeScene.GetGameObjects()) {
+    if (other == parent) continue;
+    if (collider.isOverlapping(parent, other)) {
+        parent.setGameObject_YPos(origY); // Revert Y
+        break;
+    }
+}
+```
+
+### Naming Conventions
+
+- **GameObjects** — use descriptive names like `Player`, `Coin 1`, `Score Display`
+- **Script files** — PascalCase, matching the class name (`CoinCollector.java`)
+- **Component fields** — camelCase (`hexColor`, `fontSize`, `isOval`)
+- **Scene files** — must end with `_scene.json` to be recognized by the file browser
+
+### Performance Tips
+
+1. **Cache `GetComponent` results** — calling it every frame is fine (it's a linear scan), but store the reference if you use it multiple times per frame
+2. **Minimize `GameObject.Find` calls** — it traverses the entire hierarchy. Cache results when objects persist:
+   ```java
+   private GameObject cachedCoin = null;
+   // Call Find once, then reuse
+   if (cachedCoin == null) cachedCoin = GameObject.Find("Coin 1");
+   ```
+3. **Use render layers wisely** — objects are sorted by layer each frame when any layer changes. Changing layers frequently triggers re-sorts
+4. **Transient for runtime state** — mark fields `transient` to reduce JSON file size and prevent serialization of derived values
+5. **Directory-specific scripts** — the `ScriptClassLoader` only hot-reloads packages starting with `userScripts.` or `playerScripts.`. Keep custom code in these packages
+
+### Script Organization
+
+```
+src/userScripts/
+├── PlayerController.java     // Player input and movement
+├── EnemyAI.java              // Enemy behavior
+├── CoinCollector.java         // Collection mechanics
+└── ScoreManager.java          // Scoring system
+```
+
+### Common Gotchas
+
+| Issue | Cause | Fix |
+|---|---|---|
+| Component not found | Script runs before collider is attached | Check for `null` from `GetComponent()` |
+| GameObject not found | Typo in name or object doesn't exist | Check `GameObject.Find()` returns non-null |
+| Undo/redo corruption | Exception during command execution | `CommandManager` auto-clears both stacks on failure |
+| ClassCastException at runtime | Stale class loader cached old bytecode | Reload class loader before deserializing (automatic in Play Mode) |
+| Inspector field not showing | Field is `private`, `static`, `final`, or `transient` | Make it `public` and non-transient |
+| Duplicate name warning | Name already exists in scene | Engine auto-appends `[index]` suffix |
+| Script won't compile | JDK not available | Ensure engine runs on JDK 17+, not a JRE |
+
+---
+
+> **Ready to build?** Start by creating a new GameObject, attach a `UIShapeComponent` to give it a visual, then write a custom script to add behavior. Use the `CoinCollector.java` demo as a reference for movement, collision, and cross-object communication.
+
+---
+
+## 9. Built-in Engine Utilities
+
+The engine ships with five ready-to-use utility systems in the `engine` package that can be called from any script without boilerplate.
+
+### 9.1 EasingFunctions — 25 Interpolation Curves
+
+`EasingFunctions` provides static methods for common easing curves. Each takes a normalized time `t` in [0, 1] and returns the eased value.
+
+**Categories:**
+
+| Category | Functions |
+|---|---|
+| Quadratic | `easeInQuad`, `easeOutQuad`, `easeInOutQuad` |
+| Cubic | `easeInCubic`, `easeOutCubic`, `easeInOutCubic` |
+| Quartic | `easeInQuart`, `easeOutQuart` |
+| Quintic | `easeInQuint`, `easeOutQuint` |
+| Sine | `easeInSine`, `easeOutSine`, `easeInOutSine` |
+| Exponential | `easeInExpo`, `easeOutExpo` |
+| Bounce | `easeInBounce`, `easeOutBounce`, `easeInOutBounce` |
+| Elastic | `easeInElastic`, `easeOutElastic`, `easeInOutElastic` |
+| Back (overshoot) | `easeInBack`, `easeOutBack`, `easeInOutBack` |
+
+**Usage:**
+
+```java
+float t = 0.5f;
+float eased = EasingFunctions.easeOutBounce(t);
+float x = MathUtils.lerp(0f, 100f, eased);
+```
+
+### 9.2 ScreenShake — Camera Shake Effect
+
+`ScreenShake` applies a decaying random offset to the scene camera. Call it from any script to add impact feedback.
+
+**API:**
+
+| Method | Description |
+|---|---|
+| `shake(float intensity, float duration)` | Trigger a shake. If one is already active, the stronger intensity wins and duration extends. |
+| `stop()` | Immediately cancels any active shake |
+| `isShaking()` | Returns true while shake is active |
+
+**Usage in a script:**
+
+```java
+// Trigger a shake with 5px intensity lasting 0.3 seconds
+ScreenShake.shake(5.0f, 0.3f);
+```
+
+**Integration:** The shake offset is automatically applied to both the Scene Editor and Game Preview viewports. No additional setup is needed.
+
+### 9.3 TimerManager — Timer & Coroutine System
+
+`TimerManager` schedules delayed or repeating callbacks that execute on the game thread. Timers are thread-safe and cancelled automatically when the game stops.
+
+**API:**
+
+| Method | Returns | Description |
+|---|---|---|
+| `delay(float seconds, Runnable callback)` | `int` handle | One-shot timer after `seconds` |
+| `repeat(float interval, Runnable callback)` | `int` handle | Repeating timer every `interval` |
+| `cancel(int handle)` | — | Cancel a timer by handle |
+| `cancelAll()` | — | Cancel all pending timers |
+| `activeCount()` | `int` | Number of active timers |
+
+**Usage:**
+
+```java
+// One-shot: print "Boom!" after 1.5 seconds
+TimerManager.delay(1.5f, () -> ConsolePanel.writeLine("Boom!"));
+
+// Repeating: respawn enemy every 0.5 seconds
+int handle = TimerManager.repeat(0.5f, () -> enemy.respawn());
+
+// Cancel the repeating timer later
+TimerManager.cancel(handle);
+```
+
+### 9.4 ObjectPool — Generic GameObject Pooling
+
+`ObjectPool<T>` reuses GameObjects to avoid allocation overhead. Objects are deactivated when returned and reactivated on request.
+
+**API:**
+
+| Method | Returns | Description |
+|---|---|---|
+| `ObjectPool(Supplier<T> factory, int capacity)` | — | Create pool with pre-allocated objects |
+| `ObjectPool(Supplier<T> factory)` | — | Create pool without pre-allocation |
+| `request()` | `T` | Get an active object (creates one if pool is empty) |
+| `returnObject(T obj)` | — | Deactivate and return to pool |
+| `availableCount()` | `int` | Number of idle objects in pool |
+| `preAllocateMore(int count)` | — | Add more objects to the pool |
+| `clear()` | — | Discard all pooled objects |
+
+**Usage:**
+
+```java
+// Create a pool of Bullet objects (Bullet must extend GameObject)
+ObjectPool<Bullet> bulletPool = new ObjectPool<>(Bullet::new, 10);
+
+// Request a bullet
+Bullet b = bulletPool.request();
+b.setGameObject_XPos(playerX);
+b.setGameObject_YPos(playerY);
+
+// When the bullet is done:
+bulletPool.returnObject(b);
+
+// Check pool status
+int available = bulletPool.availableCount();
+```
+
+### 9.5 Pathfinding — Grid-Based A* Pathfinding
+
+`Pathfinding` finds a path on a 2D boolean grid (true = walkable, false = blocked) using the A* algorithm with Manhattan heuristic and 4-directional movement.
+
+**API:**
+
+| Method | Returns | Description |
+|---|---|---|
+| `findPath(int sx, int sy, int ex, int ey, boolean[][] grid)` | `List<Point>` | Grid-cell path from start to end |
+| `findPath(GameObject start, GameObject end, boolean[][] grid, int cellSize)` | `List<Point>` | World-space path between two GameObjects |
+
+**`Pathfinding.Point`** inner class — holds `int x, y` with proper `equals()`, `hashCode()`, and `toString()`.
+
+**Usage:**
+
+```java
+// Build a walkability grid (true = walkable)
+boolean[][] grid = new boolean[20][15];
+// ... fill grid ...
+
+// Find a path in grid-cell coordinates
+List<Pathfinding.Point> path = Pathfinding.findPath(1, 1, 18, 13, grid);
+for (Pathfinding.Point p : path) {
+    // Move toward each waypoint
+    ConsolePanel.writeLine("Step: " + p);
+}
+
+// Or find a path between two GameObjects (converts world pos → grid cells)
+List<Pathfinding.Point> worldPath = Pathfinding.findPath(player, target, grid, 40);
+```
+
+### GameObject.active Property
+
+The `active` field on `GameObject` (`boolean`, default `true`) is used by `ObjectPool` to enable/disable objects. When an object is returned to a pool, it is deactivated via `setActive(false)`. When requested, it is reactivated via `setActive(true)`.
+
+```java
+obj.setActive(false);   // Mark as inactive (pooled)
+obj.isActive();         // Check if active
+```

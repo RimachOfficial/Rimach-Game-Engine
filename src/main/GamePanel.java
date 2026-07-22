@@ -15,6 +15,8 @@ import javax.swing.SwingUtilities;
 
 import engine.GameObject;
 import engine.InputManager;
+import engine.TimerManager;
+import engine.ScreenShake;
 
 public class GamePanel extends JPanel{
 	
@@ -187,6 +189,7 @@ public class GamePanel extends JPanel{
 
 	public void stopGame() {
 	    isRunning = false;
+	    TimerManager.cancelAll();
 	}
 	
 	private void GameLoop() {
@@ -205,9 +208,12 @@ public class GamePanel extends JPanel{
             lastTime = now;
 
             boolean shouldRender = false;
+            float deltaSec = (float) (ns / 1000000000.0);
 
             while (delta >= 1) {
                 updateEachObject();
+                TimerManager.update(deltaSec);
+                ScreenShake.update(deltaSec);
                 delta--;
                 shouldRender = true; 
             }
@@ -326,6 +332,9 @@ public class GamePanel extends JPanel{
         if (main.Main.activeScene == null || main.Main.activeScene.GetGameObjects() == null) return;
 
         java.awt.Graphics2D g2 = (java.awt.Graphics2D) g;
+
+        // Apply screen shake offset during gameplay
+        g2.translate(ScreenShake.getOffsetX(), ScreenShake.getOffsetY());
 
         flatList.clear(); 
         flattenHierarchy(main.Main.activeScene.GetGameObjects(), flatList);

@@ -1,6 +1,7 @@
 package main;
 
 import engine.GameObject;
+import engine.ScreenShake;
 import engine.commands.CommandManager;
 import engine.commands.MoveObjectCommand;
 import java.awt.BasicStroke;
@@ -270,7 +271,7 @@ public class EditorPanel extends JPanel {
         AffineTransform originalTransform = g2.getTransform();
 
         // --- APPLY CAMERA TRANSFORMATIONS ---
-        g2.translate(cameraX, cameraY);
+        g2.translate(cameraX + ScreenShake.getOffsetX(), cameraY + ScreenShake.getOffsetY());
         g2.scale(zoomFactor, zoomFactor);
 
         // --- 1. Draw Infinite Background Grid ---
