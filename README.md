@@ -28,19 +28,19 @@ Rimach Engine is a **custom-built 2D game engine** written entirely in Java. It 
 ## 🖼️ Quick Preview
 
 ```
-┌─────────────────────────────────────────────────────┐
-│  File  Edit                                            │
-├──────────┬──────────────────────────────┬──────────────┤
-│          │ [🎨Scene│🎮Game│📟Console]  │              │
-│  Object  │  ┌───┐                       │  Inspector   │
-│  Panel   │  │   │  ██  (grid/canvas)    │  ┌──────┐   │
-│  ─────   │  └───┘                       │  │Name  │   │
-│  Scene   │                               │  │X: 100│   │
-│  ├Player │  (EditorPanel with            │  │Y: 200│   │
-│  ├Coin 1 │   camera, zoom, gizmos)      │  └──────┘   │
-│  └Coin 2 │                               │             │
-├──────────┴──────────────────────────────┴──────────────┤
-│  [Up]  [New File]   /home/user/project/scenes/         │
+┌─────────────────────────────────────────────────────────┐
+│  File  Edit                                             │
+├──────────┬──────────────────────────────┬───────────────┤
+|          |     [Scene│Game│Console]     |               |
+│  Object  │  ┌───┐                       │  Inspector    │
+│  Panel   │  │   │  ██  (grid/canvas)    │  ┌──────┐     │
+│  ─────   │  └───┘                       │  │Name  │     │
+│  Scene   │                              │  │X: 100│     │
+│  ├Player │  (EditorPanel with           │  │Y: 200│     │
+│  ├Coin 1 │   camera, zoom, gizmos)      │  └──────┘     │
+│  └Coin 2 │                              │               │
+├──────────┴──────────────────────────────┴───────────────┤
+│  [Up]  [New File]   /home/user/project/scenes/          │
 └─────────────────────────────────────────────────────────┘
 ```
 *The editor is organized into four panels: Hierarchy Tree (left), Viewport (center), Inspector (right), and File Browser (bottom).*
