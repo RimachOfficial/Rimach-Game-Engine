@@ -1,8 +1,8 @@
 # Contributing to Rimach Game Engine
 
-First off, thank you for considering contributing! 🎉
+The Rimach Game Engine is **proprietary, closed-source software**. Public contributions are not accepted at this time.
 
-The following is a set of guidelines for contributing to the Rimach Game Engine. These are mostly guidelines, not rules. Use your best judgment, and feel free to propose changes to this document in a pull request.
+If you have been granted explicit permission by the copyright holder to contribute, please follow the guidelines below.
 
 ---
 
@@ -27,7 +27,7 @@ This project and everyone participating in it is governed by the [Code of Conduc
 
 ---
 
-## How Can I Contribute?
+## How Can I Report Issues?
 
 ### Reporting Bugs
 
@@ -47,26 +47,6 @@ This project and everyone participating in it is governed by the [Code of Conduc
 Feature suggestions are welcome! When suggesting:
 - **Explain why** the feature would be useful to the engine.
 - **Describe how** it might work, with code examples if possible.
-- If it's a new component or utility, consider outlining the API.
-
-### Improving Documentation
-
-Good documentation is critical. You can help by:
-- Fixing typos or unclear explanations.
-- Adding missing Javadoc comments.
-- Writing examples or tutorials.
-- Translating documentation.
-
-### Submitting Code Changes
-
-We accept contributions via GitHub Pull Requests. Here's the process:
-
-1. Fork the repository.
-2. Create a new branch (`git checkout -b feature/your-feature-name`).
-3. Make your changes following the [Coding Conventions](#coding-conventions).
-4. Test your changes locally.
-5. Commit with a descriptive message (see [guidelines](#commit-message-guidelines)).
-6. Push to your fork and open a Pull Request.
 
 ---
 
@@ -181,5 +161,3 @@ Use the [pull request template](.github/PULL_REQUEST_TEMPLATE.md) when creating 
 ## Questions?
 
 If you have questions, feel free to open a [discussion](https://github.com/RimachOfficial/Rimach-Game-Engine/discussions) or ask in an issue.
-
-Thank you for helping make Rimach Engine better! 🚀
