@@ -1,69 +1,215 @@
-# Rimach Game Engine
+<div align="center">
 
-**Rimach Game Engine** is a custom 2D game engine framework written in Java. Originally conceived for text-based RPG systems, it has evolved to feature a multi-threaded 2D visual rendering viewport and a highly dynamic editor shell.
+# 🎮 Rimach Game Engine
 
-The primary design philosophy is a **modular editor shell** that strictly separates the engine's core mathematical and logical systems from the visual user interface.
+**A lightweight, modular 2D game engine framework written in Java — with a visual editor, hot-reloadable scripts, and a complete runtime loop.**
 
----
+[![Java Version](https://img.shields.io/badge/Java-17%2B-blue?logo=java)](https://openjdk.org/projects/jdk/17/)
+[![License](https://img.shields.io/badge/License-GPL%20v3-blue.svg)](LICENSE)
+[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
+[![GitHub stars](https://img.shields.io/github/stars/RimachOfficial/Rimach-Game-Engine?style=social)](https://github.com/RimachOfficial/Rimach-Game-Engine)
 
-## 🏗️ Current Project Architecture
-
-The codebase is split into two major packages to keep the game's core systems decoupled from the editor's Swing UI.
-
-- **`engine/` (Core Logic & Data):**
-  - `GameObject.java`: Holds coordinates, scripts, Z-index layers, and hierarchical parent-child relationships.
-  - `Scene.java`: Manages the active hierarchy, recursive object hunting, and GSON serialization workflows.
-  - `ScriptObject.java`: Interface requiring an `Update()` loop and optional `Render()` hook.
-  - `ScriptObjectAdapter.java`: Custom ClassLoader-backed GSON serializer ensuring fresh class bytes bypass standard JVM caching during hot-reloads.
-  - `InputManager.java`: Centralized singleton providing raw polling queries for keyboard inputs and real-time mouse vectors/interaction states.
-  - `MathUtils.java`: Math utility class providing static helper methods for lerping, clamping, remapping, and distance evaluations.
-  - `BoundingBox.java`: Axis-aligned rectangle geometry for collision detection — supports overlap tests, point containment, and positional translation.
-
-- **`components/` (Native Script Components):**
-  - `UIShapeComponent.java`: Renders a colored rectangle or oval at the object's position.
-  - `UIButtonComponent.java`: Interactive button with hover/press states and click callbacks.
-  - `UIChatBoxComponent.java`: Scrollable chat log display.
-  - `UILabelComponent.java`: Text label rendering.
-  - `UIColliderComponent.java`: Defines a configurable rectangular collider with debug visualization and overlap querying against other colliders.
-
-- **`main/` (Editor & User Interface):**
-  - `Main.java`: Entry point; sets up scalable layouts, active project context menus, and global app settings.
-  - `GamePanel.java`: Decoupled runtime viewport executing a dedicated `Thread` loop using high-precision `System.nanoTime()` delta timing to safeguard the EDT.
-  - `EditorPanel.java`: Workspace canvas utilizing structural flattening arrays to process mouse drag gizmos, viewport zoom states, and layer sorting.
-  - `FileSystemPanel.java`: Basic workspace file system explorer supporting quick file creation and directory navigation.
-  - `ObjectPanel.java`: Visual tree view managing hierarchy states, parent-child nesting, and entity cleanup.
-  - `PropertiesWindowPanel.java`: Reflection-driven inspector displaying primitive transforms and dynamic script configurations.
-  - `ConsolePanel.java`: In-editor console tab displaying compiler output, runtime logs, and debug messages with auto-scroll.
+</div>
 
 ---
 
-## ✨ Key Features
+## ✨ What is Rimach Engine?
 
-- **Multi-Threaded Runtime Workspace:** The game loop runs entirely on an isolated worker thread rather than standard Swing Timers, freeing up the Event Dispatch Thread (EDT) for responsive interface painting.
-- **Dynamic Class Loader Re-Loading:** Hot-reloads custom user scripts on the fly by forcing the JVM to dump cached references and compile fresh source files directly into execution memory when entering Play Mode.
-- **Reflection-Driven Inspector:** Automatically parses public fields in customized `ScriptObjects` to instantiate matching property fields in the Inspector panel instantly.
-- **Direct External Editor Hook:** Double-clicking any attached script class name in the inspector list launches the file instantly inside the host machine's preferred default system IDE.
-- **Built-In Console Panel:** Compilation results, syntax errors, and runtime messages are displayed in a dedicated Console tab within the editor — no need to monitor an external terminal.
-- **AABB Collision Detection:** The `BoundingBox` geometry class and `UIColliderComponent` provide overlap and point-containment checks for easy object interaction logic.
-- **Z-Index Layer Sorting:** A global component rendering layer property allows components to be layered explicitly, preventing overlapping UI glitches.
-- **Automatic Duplicate Naming Guard:** Both creation templates and real-time inspector edits enforce naming safety by modifying matching tokens to a `Name[index]` style.
-- **Complete Graph Serialization:** Scene structures are written out to readable JSON, relying on `transient` parent bindings to prevent loop failure during storage.
+Rimach Engine is a **custom-built 2D game engine** written entirely in Java. It combines a visual editor interface with a runtime game loop, enabling rapid prototyping and iteration.
+
+**Key differentiators:**
+- **🖥️ Visual Editor** — Scene hierarchy, drag-and-drop positioning, zoom/pan camera, gizmo controls
+- **⚡ Hot-Reload Scripts** — Edit code in your IDE, press Play, and see changes instantly — no restart needed
+- **🔍 Reflection-Driven Inspector** — Public fields in your scripts automatically become editable properties in the UI
+- **🧩 Component-Based Architecture** — Attach behaviors (scripts), shapes, labels, buttons, colliders to any GameObject
+- **📜 Full Scene Serialization** — Save/load entire scenes (including hierarchy and script state) as readable JSON
 
 ---
 
-## 🚀 How to Build and Run
+## 🖼️ Quick Preview
 
-**Prerequisites:** Java Development Kit (JDK) 17+ and the Google Gson Library.
+```
+┌─────────────────────────────────────────────────────┐
+│  File  Edit                                            │
+├──────────┬──────────────────────────────┬──────────────┤
+│          │ [🎨Scene│🎮Game│📟Console]  │              │
+│  Object  │  ┌───┐                       │  Inspector   │
+│  Panel   │  │   │  ██  (grid/canvas)    │  ┌──────┐   │
+│  ─────   │  └───┘                       │  │Name  │   │
+│  Scene   │                               │  │X: 100│   │
+│  ├Player │  (EditorPanel with            │  │Y: 200│   │
+│  ├Coin 1 │   camera, zoom, gizmos)      │  └──────┘   │
+│  └Coin 2 │                               │             │
+├──────────┴──────────────────────────────┴──────────────┤
+│  [Up]  [New File]   /home/user/project/scenes/         │
+└─────────────────────────────────────────────────────────┘
+```
+*The editor is organized into four panels: Hierarchy Tree (left), Viewport (center), Inspector (right), and File Browser (bottom).*
+
+---
+
+## 🚀 Getting Started
+
+### Prerequisites
+
+- **JDK 17+** (the engine needs `javax.tools.JavaCompiler` for runtime script compilation)
+- **Google Gson** library (included at `lib/gson-2.14.0.jar`)
+
+### Build & Run
 
 ```bash
-# Compile the Source Code (Linux / macOS)
+# Clone the repository
+git clone https://github.com/RimachOfficial/Rimach-Game-Engine.git
+cd Rimach-Game-Engine
+
+# Compile
 javac -cp "lib/gson-2.14.0.jar:src" -d bin src/main/Main.java
 
-# Execute the Launcher (Linux / macOS)
+# Run
 java -cp "lib/gson-2.14.0.jar:bin" main.Main
+```
 
-# Compile the Source Code (Windows)
-javac -cp "lib/gson-2.14.0.jar;src" -d bin src/main/Main.java
+> **Windows users:** Replace `:` with `;` in classpath separators.
 
-# Execute the Launcher (Windows)
-java -cp "lib/gson-2.14.0.jar;bin" main.Main
+---
+
+## 🏗️ Architecture Overview
+
+```
+src/
+├── engine/              # Core logic — no GUI dependencies
+│   ├── GameObject.java      # Entity with position, hierarchy, scripts
+│   ├── Scene.java           # Scene graph + JSON serialization
+│   ├── ScriptObject.java    # Interface for all behaviors
+│   ├── ScriptObjectAdapter.java  # Custom classloader for hot-reloads
+│   ├── InputManager.java    # Keyboard/mouse polling
+│   ├── MathUtils.java       # Lerp, clamp, distance, random
+│   ├── BoundingBox.java     # AABB collision geometry
+│   ├── EasingFunctions.java # 25 easing curves
+│   ├── ScreenShake.java     # Camera shake effect
+│   ├── TimerManager.java    # Timer / coroutine system
+│   ├── ObjectPool.java      # Generic object pooling
+│   ├── Pathfinding.java     # Grid-based A* pathfinding
+│   └── commands/            # Undo/redo command pattern (9 commands)
+├── components/          # Native built-in components
+│   ├── UIShapeComponent.java     # Rectangle/oval rendering
+│   ├── UILabelComponent.java     # Text with typewriter effect
+│   ├── UIButtonComponent.java    # Interactive button
+│   ├── UIChatBoxComponent.java   # Scrollable chat box
+│   └── UIColliderComponent.java  # AABB collider with debug viz
+├── main/                # Editor UI (Swing)
+│   ├── Main.java               # Entry point
+│   ├── EditorPanel.java        # Camera, grid, gizmos
+│   ├── GamePanel.java          # Game loop thread
+│   ├── ObjectPanel.java        # Hierarchy tree
+│   ├── PropertiesWindowPanel.java # Reflection inspector
+│   ├── ConsolePanel.java       # In-editor logging
+│   ├── FileSystemPanel.java    # File browser
+│   └── SettingsManager.java    # Persisted settings
+└── userScripts/         # User-authored scripts
+    ├── CoinCollector.java      # Full demo (movement, collision, scoring)
+    └── SampleScript.java       # Boilerplate template
+```
+
+### Design Philosophy
+
+> **Modular editor shell** — The engine's core mathematical and logical systems (`engine/`) are completely decoupled from the visual Swing user interface (`main/`). This means you can use the engine's features (pathfinding, timers, easing, etc.) from scripts without any GUI dependency.
+
+---
+
+## 🎯 Core Concepts
+
+### GameObject & ScriptObject
+
+Every entity in the scene is a **GameObject**. Behaviors are attached as **ScriptObject** implementations:
+
+```java
+public class MyScript implements ScriptObject {
+    public float speed = 5.0f;  // Shows up in the Inspector!
+
+    @Override
+    public void Update(GameObject parent) {
+        // Move right
+        parent.setGameObject_XPos(parent.getGameObject_XPos() + (int) speed);
+    }
+
+    @Override
+    public void Render(Graphics2D g2, GameObject parent) {
+        g2.setColor(Color.GREEN);
+        g2.fillRect(parent.getGameObject_XPos(), parent.getGameObject_YPos(), 32, 32);
+    }
+}
+```
+
+### Script Lifecycle (executed every frame)
+
+```
+EarlyUpdate → Update → LateUpdate → FixedUpdate → Render (sorted)
+```
+
+### Component Lookup
+
+```java
+// Find a single component
+UIColliderComponent col = parent.GetComponent(UIColliderComponent.class);
+
+// Find an object by name anywhere in the scene
+GameObject coin = GameObject.Find("Coin 1");
+
+// Find an object and get a component in one call
+UILabelComponent label = GameObject.FindComponent("Score Display", UILabelComponent.class);
+```
+
+---
+
+## 📚 Full Documentation
+
+See the **[Engine Guide](docs/ENGINE_GUIDE.md)** for comprehensive documentation covering:
+
+- ✅ GameObject & ScriptObject system
+- ✅ Editor workflow (hierarchy, inspector, scene editor)
+- ✅ All 5 native components with field references
+- ✅ Writing & attaching custom scripts (with `CoinCollector` walkthrough)
+- ✅ Scene management & JSON serialization
+- ✅ Play mode workflow & hot-reloading
+- ✅ Best practices & common pitfalls
+- ✅ Built-in utilities (easing, screen shake, timers, object pooling, pathfinding)
+
+---
+
+## 🧩 Built-In Utilities
+
+| System | Description |
+|---|---|
+| **EasingFunctions** | 25 easing curves (quad, cubic, bounce, elastic, back, etc.) |
+| **ScreenShake** | Decaying camera shake with `shake(intensity, duration)` |
+| **TimerManager** | `delay()` and `repeat()` callbacks with cancel support |
+| **ObjectPool** | Generic pool for reusing GameObjects (`request()` / `returnObject()`) |
+| **Pathfinding** | Grid-based A* pathfinding with 4-directional movement |
+
+---
+
+## 🛠️ Contributing
+
+Contributions are welcome! Please read:
+- [Contributing Guidelines](CONTRIBUTING.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
+
+**Quick start for contributors:**
+```bash
+git clone https://github.com/RimachOfficial/Rimach-Game-Engine.git
+cd Rimach-Game-Engine
+# Open in your favorite IDE and hack away!
+```
+
+---
+
+## 📄 License
+
+This project is licensed under the **GNU General Public License v3.0** — see the [LICENSE](LICENSE) file for details.
+
+---
+
+<div align="center">
+  <sub>Built with ❤️ using Java & Swing</sub>
+</div>
