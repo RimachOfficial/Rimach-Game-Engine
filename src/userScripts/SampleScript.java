@@ -78,7 +78,7 @@ public class SampleScript implements ScriptObject {
      */
     private java.util.List<GameObject> getSceneObjects(GameObject parent) {
         if (main.Main.activeScene != null) {
-            return main.Main.activeScene.GetGameObjects();
+            return main.Main.activeScene.getAllGameObjectsFlat();
         }
         return new java.util.ArrayList<>();
     }

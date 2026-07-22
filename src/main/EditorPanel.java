@@ -25,6 +25,7 @@ public class EditorPanel extends JPanel {
     private Timer idleTimer;
     
     /** Tracks whether the user is currently interacting (panning, dragging, zooming). */
+    @SuppressWarnings("unused")
     private boolean isInteracting = false;
 
     private double cameraX = 0;

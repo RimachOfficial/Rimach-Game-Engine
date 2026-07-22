@@ -154,6 +154,20 @@ The engine utilizes a **Component-Based Architecture** driven by a master game l
     4. Replaces the detached reference with the real component instance via `field.set()`.
 *   **Result:** Cross-references between user scripts survive save/load cycles transparently. The `CoinCollector` demo script's `scoreLabel` field, for instance, correctly re-links to the `UILabelComponent` on the score display object after scene reload.
 
+### 17. Example Scripts & Learning Resources
+*   **The Problem:** The engine only had two demo scripts (`CoinCollector`, `SampleScript`). Users had no examples for AI, health/damage, projectiles, menus, or scene transitions — making the learning curve steep.
+*   **The Solution:** Created six new well-documented `userScripts` examples, each demonstrating a common game pattern:
+    *   **`PlayerController.java`** — Full player movement (WASD/arrows) with separate X/Y collision resolution, sprint modifier (Shift key), and enemy contact damage via `SendMessage("TakeDamage", n)`.
+    *   **`EnemyAI.java`** — Patrol waypoints, chase mode with detection radius, dynamic A* pathfinding grid (`Pathfinding`), and contact damage over time.
+    *   **`HealthSystem.java`** — Reusable health component controlled via `SendMessage`: `TakeDamage(int)`, `Heal(int)`, `isAlive()`. Features invincibility frames with visual flash effect and a health bar rendered above the parent object.
+    *   **`BulletController.java`** — Projectile with `ObjectPool` integration. Moves in a fixed direction, auto-returns to pool after lifetime expiry or collision, and deals damage to tagged targets.
+    *   **`MenuController.java`** — Main menu / pause menu demo using `UIButtonComponent` and `UILabelComponent`. Escape key toggle, Start/Resume/Quit state machine, overlay rendering.
+    *   **`SceneSwitcher.java`** — Level transition via collision trigger or programmatic call. Auto-saves the current scene, loads a new scene via `Scene.loadScene()`, and refreshes editor panels.
+*   **Documentation:** Updated `ENGINE_GUIDE.md` with:
+    *   Updated Package Layout tree listing all 8 user scripts.
+    *   "Example Scripts Quick Reference" table mapping each script to its patterns.
+    *   "Getting Started Flow" — a 5-step recommended learning path.
+
 ---
 
 ## ✅ Resolved Limitations

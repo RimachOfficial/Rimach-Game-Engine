@@ -70,8 +70,14 @@ src/
 │   ├── TextDisplay.java
 │   └── SimpleActionListener.java
 └── userScripts/         # User-authored runtime scripts
-    ├── CoinCollector.java
-    └── SampleScript.java
+    ├── SampleScript.java         // Basic template & collision-aware movement
+    ├── CoinCollector.java        // Coin collection demo (movement, collision, score)
+    ├── PlayerController.java     // Full player controller (sprint, health integration)
+    ├── EnemyAI.java              // Patrol + chase AI with A* pathfinding
+    ├── HealthSystem.java         // Reusable health & damage via SendMessage
+    ├── BulletController.java     // ObjectPool projectile with lifetime + collision
+    ├── MenuController.java       // Pause/main menu with UIButtonComponent
+    └── SceneSwitcher.java        // Level transitions (collision-triggered scene loading)
 ```
 
 ### Entry Point
@@ -830,10 +836,14 @@ for (GameObject other : Main.activeScene.GetGameObjects()) {
 
 ```
 src/userScripts/
-├── PlayerController.java     // Player input and movement
-├── EnemyAI.java              // Enemy behavior
-├── CoinCollector.java         // Collection mechanics
-└── ScoreManager.java          // Scoring system
+├── SampleScript.java          // Basic template & collision-aware movement
+├── CoinCollector.java         // Coin collection demo (movement, collision, score)
+├── PlayerController.java      // Full player controller (sprint, health, enemies)
+├── EnemyAI.java               // Patrol + chase AI with A* pathfinding
+├── HealthSystem.java          // Reusable health & damage via SendMessage
+├── BulletController.java      // ObjectPool projectile with lifetime + collision
+├── MenuController.java        // Pause/main menu with UIButtonComponent
+└── SceneSwitcher.java         // Level transitions (collision-triggered scene loading)
 ```
 
 ### Common Gotchas
@@ -850,7 +860,30 @@ src/userScripts/
 
 ---
 
-> **Ready to build?** Start by creating a new GameObject, attach a `UIShapeComponent` to give it a visual, then write a custom script to add behavior. Use the `CoinCollector.java` demo as a reference for movement, collision, and cross-object communication.
+> **Ready to build?** Start by creating a new GameObject, attach a `UIShapeComponent` to give it a visual, then write a custom script to add behavior. Use the `CoinCollector.java` demo as a reference for movement, collision, and cross-object communication. For complete game patterns (health, AI, menus, scene switching), see the example scripts listed in §8's Script Organization table.
+
+### Example Scripts Quick Reference
+
+Each script in `src/userScripts/` demonstrates specific game patterns. Here is what each one teaches:
+
+| Script | Patterns Demonstrated |
+|--------|----------------------|
+| `SampleScript.java` | Basic script template, collision-aware movement |
+| `CoinCollector.java` | Component lookup, `GameObject.Find()`, collision detection, score tracking, `ScreenShake`, `ConsolePanel` |
+| `PlayerController.java` | WASD/arrow movement with separate X/Y collision, sprint modifier, enemy contact damage via `SendMessage`, `TimerManager.delay()` |
+| `EnemyAI.java` | Patrol waypoints, chase mode with detection radius, A* pathfinding (`Pathfinding`), contact damage over time, visual state indicators |
+| `HealthSystem.java` | Reusable health component via `SendMessage` (`TakeDamage`, `Heal`), invincibility frames, health bar rendering, death callback |
+| `BulletController.java` | Projectile movement, `ObjectPool` workflow, lifetime-based auto-return, collision damage to tagged targets, out-of-bounds cleanup |
+| `MenuController.java` | `UIButtonComponent` click callbacks, `UILabelComponent` animation, pause state management, Escape key toggle, overlay rendering |
+| `SceneSwitcher.java` | `Scene.loadScene()` / `saveScene()`, collision-triggered level transitions, auto-save before switching, portal visual effect |
+
+**Getting Started Flow:**
+
+1. **Player movement** → `PlayerController.java` + `CoinCollector.java`
+2. **Enemy AI** → `EnemyAI.java` + `HealthSystem.java` (attached to enemies)
+3. **Combat** → `BulletController.java` with an `ObjectPool<GameObject>`
+4. **UI and menus** → `MenuController.java` with `UIButtonComponent`
+5. **Level progression** → `SceneSwitcher.java` at exit points
 
 ---
 

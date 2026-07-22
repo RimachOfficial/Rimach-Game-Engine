@@ -1,6 +1,6 @@
 package engine;
 import java.util.ArrayList;
-import com.google.gson.Gson;
+import com.google.gson.*;
 import com.google.gson.GsonBuilder;
 
 import java.io.FileWriter;
@@ -111,6 +111,24 @@ public class Scene {
 	public  ArrayList<GameObject> GetGameObjects()
 	{
 		return this.gameObjects;
+	}
+	
+	/**
+	 * Returns a flat list of ALL GameObjects in the scene hierarchy,
+	 * including both root objects and their nested children (recursively).
+	 * Use this for collision queries so nested child objects are not invisible.
+	 */
+	public ArrayList<GameObject> getAllGameObjectsFlat() {
+	    ArrayList<GameObject> flat = new ArrayList<>();
+	    flattenRecursive(this.gameObjects, flat);
+	    return flat;
+	}
+
+	private void flattenRecursive(ArrayList<GameObject> source, ArrayList<GameObject> out) {
+	    for (GameObject obj : source) {
+	        out.add(obj);
+	        flattenRecursive(obj.getChildren(), out);
+	    }
 	}
 	
 	public void saveScene(String filePathwWithFileName) {
