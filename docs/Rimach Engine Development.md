@@ -1,0 +1,181 @@
+# Rimach Engine: Development Log
+
+## 🚀 Project Overview
+**Rimach Engine** is a custom-built game engine written in Java. The primary design philosophy is a **modular editor shell** that strictly separates the engine's core mathematical and logical systems from the visual user interface.
+
+## 🏗️ Core Architecture 
+The engine utilizes a **Component-Based Architecture** driven by a master game loop.
+
+*   **The Interface (`ScriptObject`):** Defines a "contract" for all custom behaviors. Any class implementing `ScriptObject` must contain an `Update()` method, standardizing all behaviors.
+*   **The Entity (`GameObject`):** The central container for scene logic and hierarchy. Holds integer grid coordinates, a unique `Name`, and maintains an array of attached scripts. Features a recursive parent-child node system utilizing an array of children and a parent pointer.
+*   **Scene Management (`Scene.java`):** Maintains the root list of `GameObjects` and handles recursive searches (e.g., `findGameObject()`). Automatically appends indexing if a duplicate GameObject name is detected.
+
+---
+
+## 🛠️ Technical Milestones & Fixes
+
+### 1. JSON Serialization & Scene Graph Reconstruction
+*   **The Problem:** Saving parent-child objects to JSON caused infinite recursion (StackOverflow) because the parent references the child, and the child references the parent.
+*   **The Fix:** Marked the `parent` pointer as `transient` so Gson ignores it during saving.
+*   **The Restoration:** Implemented `restoreParents()` during the load phase to recursively traverse the loaded tree and re-link all child-to-parent pointers in memory.
+
+### 2. Runtime Compilation & Reflection Inspector
+*   **Dynamic Loading:** Integrated `javax.tools.JavaCompiler` to compile user scripts from `.java` to `.class` without restarting the engine.
+*   **UI Script Management:** Upgraded the `PropertiesWindowPanel` to visually add, view, and remove scripts via a graphical UI. 
+*   **Reflection:** The Inspector now scans user scripts via reflection to automatically generate variable input fields.
+*   **OS Integration Hook:** Added a mouse listener shortcut where double-clicking any attached script in the inspector automatically opens it in the operating system's default IDE or text editor.
+
+### 3. Robust UI Architecture & Re-entrancy Guards
+*   **Event Cascade Prevention:** Added an `isApplying` boolean mutex lock to the Inspector. This prevents `NullPointerExceptions` caused when a modal dialog steals focus and triggers a secondary `focusLost` event mid-execution.
+*   **Smart Renaming:** The Inspector utilizes `findGameObject()` to automatically resolve duplicate names, throwing a warning instead of breaking tree logic.
+*   **Clean Deselection:** Clicking empty space in the `ObjectPanel` accurately calculates pixel paths to wipe the active selection.
+
+### 4. 2D Visual Rendering Pipeline & Recursive Hierarchy Fixes
+*   **Camera System:** Implemented full panning, zooming, and background grid rendering in the `EditorPanel` using an `AffineTransform` state.
+*   **[RESOLVED] Deep Component Traversal:** Refactored `updateEachObject()` and the rendering loops to recursively process the entire hierarchy using `flattenHierarchy()` arrays. Child objects now successfully execute their updates and draw relative to their render layers.
+*   **Render Layers (Z-Index):** Exposed a dedicated render layer integer in the inspector to cleanly sort visual components before drawing them to the screen.
+
+### 5. Engine Console & Compilation Error Visibility
+*   **The Problem:** Compilation errors from `compileAllScripts()` were silently written to `System.err`, invisible to users working inside the graphical editor.
+*   **The Fix:** Created `ConsolePanel.java` — a singleton panel with a monospaced, scrollable text area that captures compiler output and displays it in a dedicated "📟 Console" tab within the viewport.
+*   **Clear on Play:** The console automatically clears each time the Play button is pressed, ensuring fresh output per run.
+*   **Separation of Concerns:** The console is an independent component with a static API (`writeLine`, `write`, `clear`), reusable for any future logging or debug output.
+
+### 6. Native 2D Box Collider Component
+*   **The Problem:** The engine had no collision detection system — `MathUtils` only provided point-to-point distance checks, with no AABB or spatial overlap support.
+*   **The Solution:** Two new classes:
+    *   `BoundingBox.java` (engine package): A pure geometry value object representing an axis-aligned rectangle. Provides `overlaps()`, `containsPoint()`, and `movedBy()` methods with no dependencies on game components.
+    *   `UIColliderComponent.java` (components package): A `ScriptObject` with configurable `width` and `height` fields, debug rendering (semi-transparent green outline), and a public API for overlap queries (`isOverlapping()`, `containsPoint()`).
+*   **Usage:** User scripts can call `parent.GetComponent(UIColliderComponent.class)` and use `isOverlapping(parent, otherObject)` to detect collisions.
+
+### 7. Undo/Redo System (Command Pattern)
+*   **The Problem:** All editor actions (move, rename, delete, layer change) were irreversible — there was no way to recover from mistakes without reloading the scene.
+*   **The Solution:** Implemented the **Command Design Pattern** with a dedicated `CommandManager` singleton:
+    *   **`Command` Interface:** Defines `execute()`, `undo()`, and `getDescription()`.
+    *   **`CommandManager`:** Maintains two stacks (undo and redo), each capped at 100 entries. Provides `executeCommand()`, `undo()`, `redo()` with synchronized thread safety.
+    *   **10 Concrete Commands:** `AddObjectCommand`, `DeleteObjectCommand`, `MoveObjectCommand`, `RenameObjectCommand`, `ChangeLayerCommand`, `ChangePropertyCommand`, `DuplicateObjectCommand`, `CutCommand`, `PasteCommand`.
+    *   **Global Shortcuts:** Ctrl+Z (Undo), Ctrl+Y (Redo) via `KeyboardFocusManager` key event dispatcher.
+    *   **Logging:** The manager exposes a `CommandLogCallback` wired to `ConsolePanel.writeLine()` for visible feedback on each undo/redo.
+*   **Edge Cases:** Failed undo/redo operations clear both stacks to prevent corruption. Delete objects store full JSON snapshots for faithful restoration.
+
+### 8. Enhanced ScriptObject Lifecycle
+*   **The Problem:** The original `ScriptObject` interface only had a single `Update()` method. There was no support for ordering, rendering, or lifecycle phases.
+*   **The Solution:** Extended the interface with a full Unity-inspired lifecycle:
+    *   **4 Execution Phases** (in order, stable-sorted by `getExecutionOrder()`):
+        1. `EarlyUpdate(GameObject)` — input polling, camera pre-updates
+        2. `Update(GameObject)` — main gameplay logic
+        3. `LateUpdate(GameObject)` — camera follow, UI positioning
+        4. `FixedUpdate(GameObject)` — physics (called once per frame, can move to fixed timestep later)
+    *   **`Render(Graphics2D, GameObject)`** — custom drawing, sorted by `getRenderOrder()`
+    *   **Default Methods:** All phases except `Update()` have empty default implementations, so existing scripts require zero changes.
+    *   **Stable Sorting:** Scripts with equal priority maintain insertion order via `Comparator.comparingInt(...)`.
+*   **New APIs on GameObject:**
+    *   `GetComponents<T>(Class<T>)` — returns an `ArrayList` of all matching scripts (plural).
+    *   `SendMessage(methodName, args...)` — reflection-based messaging to all attached scripts, silently skipping methods that don't exist.
+*   **New Static Helpers on GameObject:**
+    *   `GameObject.Find(name)` — Unity-style global lookup in `Main.activeScene`.
+    *   `GameObject.FindComponent(name, type)` — find an object by name and retrieve a specific component.
+    *   `GameObject.findComponent(name, className)` — reflection-based variant for runtime-determined class names.
+
+### 9. Input Manager & Screen Shake
+*   **The Problem:** Keyboard and mouse input was scattered across panels with no centralized polling API for game scripts. There was also no visual feedback system for impacts or explosions.
+*   **The Solutions:**
+    *   **`InputManager`** — A centralized listener implementing `KeyListener`, `MouseListener`, and `MouseMotionListener`. Maintains `HashSet`-based pressed key/button state and tracks mouse position. Uses a `static volatile current` instance pattern so game scripts can poll input from any context via `InputManager.getCurrent()`.
+    *   **`ScreenShake`** — A static utility that accumulates a decaying random offset. `shake(intensity, duration)` triggers the effect, `update(deltaSec)` decays it each frame, and `getOffsetX()`/`getOffsetY()` feed into the render pipeline. Integrated into both `EditorPanel` and `GamePanel` via `AffineTransform` translation.
+*   **Integration:** `GamePanel` sets `InputManager.setCurrent(this.inputManager)` before each script update loop, ensuring the correct panel's input state is active during gameplay.
+
+### 10. Math Utilities, Easing Functions & Pathfinding
+*   **The Problem:** The engine lacked a comprehensive math library — only basic distance checks existed. Animations required manual interpolation, and there was no navigation system.
+*   **The Solutions:**
+    *   **`MathUtils`:** Static class providing `lerp()`, `clamp()`/`clamp01()`, `remap()`, `distance()` (point-point and GameObject-overloaded), `randomRange()`/`randomRangeInt()` with a reusable `Random` instance.
+    *   **`EasingFunctions`:** 30+ easing curves across 9 categories: **Quadratic**, **Cubic**, **Quartic**, **Quintic**, **Sine**, **Exponential**, **Elastic** (overshoots), **Bounce** (simulated physics), and **Back** (overshoots with configurable constant). All accept a normalized `t` in [0,1] and return the eased value.
+    *   **`Pathfinding`:** Grid-based **A\*** implementation with Manhattan heuristic and 4-directional movement. `findPath(startX, startY, endX, endY, boolean[][] grid)` returns an ordered list of `Point` waypoints (or empty list if blocked). A convenience overload accepts two `GameObject`s and a `cellSize` for world-space pathfinding.
+*   **Usage Example:** `float easedX = MathUtils.lerp(0f, 100f, EasingFunctions.easeOutBounce(t));`
+
+### 11. Timer Manager (Delayed & Repeating Callbacks)
+*   **The Problem:** Scripts needing delayed or timed actions had to manage their own `Thread` or `Timer` objects, creating complexity and thread-safety risks.
+*   **The Solution:** Created `TimerManager` — a lightweight coroutine system processed on the game thread:
+    *   **`delay(seconds, callback)`** — one-shot timer returning an integer handle.
+    *   **`repeat(seconds, callback)`** — repeating timer returning an integer handle.
+    *   **`cancel(handle)`** — cancels a pending timer safely.
+    *   **`cancelAll()`** — clears all timers (called automatically on game stop).
+    *   **Thread Safety:** Uses `ConcurrentLinkedQueue` so timers can be added/cancelled from any thread. All callbacks fire on the game thread via `TimerManager.update(deltaSec)` called from the main game loop.
+*   **Error Handling:** Exceptions thrown by callbacks are caught and logged individually without breaking the timer loop.
+
+### 12. Object Pooling System
+*   **The Problem:** Frequently spawned/destroyed GameObjects (bullets, particles, collectibles) caused allocation pressure and GC pauses.
+*   **The Solution:** Created `ObjectPool<T extends GameObject>` — a generic, reusable object pool:
+    *   **Factory Pattern:** Constructor accepts a `Supplier<T>` for creating new instances and an optional `initialCapacity` for pre-allocation.
+    *   **`request()`** — retrieves an inactive object (or creates one if the pool is empty) and sets it active.
+    *   **`returnObject(obj)`** — deactivates and returns an object to the pool.
+    *   **`availableCount()`** — query how many objects are ready.
+    *   **`preAllocateMore(count)`** — top up the pool at any time.
+    *   **`clear()`** — discard all pooled objects.
+*   **Usage Example:** `ObjectPool<Bullet> bulletPool = new ObjectPool<>(Bullet::new, 20);`
+
+### 13. Enhanced Scene Management & Dirty Tracking
+*   **The Problem:** The original `Scene` had no way to track unsaved changes, no listener system for UI updates, and no cross-reference resolution for deserialized scripts.
+*   **The Solutions:**
+    *   **Dirty Flag:** `isDirty()` / `markDirty()` / `clearDirty()` — methods for unsaved-changes tracking. The close handler and Play button both prompt to save if dirty.
+    *   **Scene Listeners:** `SceneListener` interface with `onHierarchyChanged()`. The `ObjectPanel` and `EditorPanel` register listeners to auto-refresh the tree and repaint.
+    *   **`clearListeners()`:** Removes all listeners (called when hot-reloading the scene) to prevent duplicate callback registrations.
+    *   **Render Layer Dirty Optimization:** `GameObject` has a `renderLayerDirty` flag. The `EditorPanel` only rebuilds and sorts its flat render list when at least one object's layer has changed.
+    *   **Cross-Reference Resolution:** `resolveScriptCrossReferences()` — post-deserialization step that scans all script fields for `ScriptObject`-typed references (e.g. `UILabelComponent scoreLabel`). Detached copies produced by Gson are matched to real component instances by comparing public field values across all scene objects.
+
+### 14. Clipboard, Duplicate & Edit Menu
+*   **The Problem:** The editor had no copy/cut/paste or duplication workflow — users had to manually recreate objects.
+*   **The Solution:** Full clipboard system integrated with the Command Pattern:
+    *   **Clipboard Storage:** `Main.clipboardJson` (serialized JSON), `Main.clipboardObject` (reference), `Main.clipboardIsCut` (cut vs copy flag).
+    *   **Copy (Ctrl+C):** Serializes the selected object to JSON.
+    *   **Cut (Ctrl+X):** Uses `CutCommand` — serializes, stores in clipboard, removes from scene, undoable.
+    *   **Paste as Child (Ctrl+V):** Uses `PasteCommand` — deserializes at +50/+50 offset, adds as child of selected object.
+    *   **Paste as Sibling (Ctrl+Shift+V):** Uses `PasteCommand` — adds at same hierarchy level as selected object.
+    *   **Duplicate (Ctrl+D):** Uses `DuplicateObjectCommand` — deep copy via Gson with automatic positional offset (+50,+50) and intelligent name resolution (appends " (Copy)" and "[N]" as needed).
+    *   **Edit Menu:** Full menu bar entries with accelerator keys for all operations.
+    *   **ObjectPanel Context Menu:** Right-click on the tree provides Create, Delete, Duplicate, Copy, Cut, Paste, and Clear Selection options.
+
+### 15. Settings Manager & Preferences Dialog
+*   **The Problem:** Window size, UI scale, and font size were hardcoded — users couldn't customize the editor layout.
+*   **The Solution:** Created `SettingsManager` with persistent preferences:
+    *   **Properties File:** `settings.properties` stores window width/height, global scale multiplier, base font size, and maximize flag.
+    *   **`loadSettings()`:** Called on startup; falls back to defaults (1280×720, 1.0 scale, 12pt font) if no file exists.
+    *   **`saveSettings()`:** Called on window close and whenever settings are applied.
+    *   **`applySettings()`:** Updates all static fields, auto-saves, and propagates changes to the JFrame (including optional auto-scale that fits the base resolution to the screen while respecting the custom multiplier).
+    *   **Recursive Font Scaling:** Traverses the entire component tree and applies a scaled `FontUIResource` to all Swing components via `UIManager` defaults.
+    *   **Preferences Dialog:** Accessible from File → Preferences, provides fields for width, height, UI scale, font size, and a "Maximize & Auto-scale" checkbox.
+    *   **Close Behavior:** Window closing triggers a save confirmation dialog if the scene has unsaved changes, then persists settings before exiting.
+
+### 16. Script Cross-Reference Resolution
+*   **The Problem:** When a user script has a `ScriptObject`-typed field (e.g. `public UILabelComponent scoreLabel;`), Gson serializes it as nested JSON during save. On load, Gson creates a **detached copy** — the field points to a new object with matching data, rather than the actual component instance in the scene. This breaks runtime references.
+*   **The Fix:** Implemented `Scene.resolveScriptCrossReferences()`, called automatically after every scene load:
+    1. Scans every `ScriptObject` on every `GameObject` in the scene.
+    2. For each `ScriptObject`-typed field, retrieves the detached copy's class and field values.
+    3. Searches the entire scene hierarchy for a real component whose public (non-transient) field values match the detached copy.
+    4. Replaces the detached reference with the real component instance via `field.set()`.
+*   **Result:** Cross-references between user scripts survive save/load cycles transparently. The `CoinCollector` demo script's `scoreLabel` field, for instance, correctly re-links to the `UILabelComponent` on the score display object after scene reload.
+
+---
+
+## ✅ Resolved Limitations
+
+The following items from the original backlog have been addressed:
+
+1. ~~**Blind Script Failures:** The runtime compiler silently fails on syntax compilation errors; users must monitor external system terminals to notice if user script builds break.~~ → **Resolved in Milestone 5:** Compiler output is now captured and displayed in the in-editor Console tab.
+
+2. ~~**Missing Physics/Collision Context:** While `MathUtils` offers linear calculations and scalar vector distance checks, the engine lacks native AABB or spatial collider components out of the box.~~ → **Resolved in Milestone 6:** `BoundingBox` and `UIColliderComponent` provide full AABB collision detection.
+
+3. ~~**Irreversible Editor Actions:** Deleting, moving, or renaming objects had no undo capability.~~ → **Resolved in Milestone 7:** The Command Pattern system with 10 concrete commands provides full undo/redo across all editor operations.
+
+4. ~~**No Script Lifecycle Ordering:** All scripts ran in arbitrary order with no render phase, making coordinated behavior (e.g. camera follow after movement) impossible without fragile workarounds.~~ → **Resolved in Milestone 8:** The enhanced `ScriptObject` interface provides 4 ordered execution phases, separate render phase, and priority-based sorting.
+
+5. ~~**No Centralized Input System:** Game scripts had no way to poll keyboard or mouse state, limiting interactive gameplay to Swing event handlers.~~ → **Resolved in Milestone 9:** `InputManager` provides static key/mouse state polling accessible from any script.
+
+6. ~~**Missing Animation & Navigation Tools:** Developers had to write custom interpolation and pathfinding logic for every project.~~ → **Resolved in Milestone 10:** `EasingFunctions` (30+ curves), `Pathfinding` (A\*), and expanded `MathUtils` provide complete math/navigation support.
+
+7. ~~**No Timer/Coroutine System:** Delayed actions required manual threading or `javax.swing.Timer` management.~~ → **Resolved in Milestone 11:** `TimerManager` provides thread-safe delayed and repeating callbacks processed on the game thread.
+
+8. ~~**No Object Pooling:** Frequently spawned/destroyed GameObjects caused GC pressure.~~ → **Resolved in Milestone 12:** `ObjectPool<T>` provides generic reusable object allocation with pre-allocation support.
+
+9. ~~**No Copy/Cut/Paste/Duplicate Workflow:** Users had to recreate objects from scratch for every variation.~~ → **Resolved in Milestone 14:** Full clipboard system with undoable cut, copy, paste (as child/sibling), and duplicate commands.
+
+10. ~~**No Persistent Settings:** Window size and UI scale reset on every launch.~~ → **Resolved in Milestone 15:** `SettingsManager` with auto-save/load and a preferences dialog.
