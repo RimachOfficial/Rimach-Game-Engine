@@ -57,13 +57,26 @@ public class DuplicateObjectCommand implements Command {
         offsetAllObjects(copy, offsetX, offsetY);
 
         // Add to scene — Add_GameObjects automatically resolves name conflicts for the root
+        // and attaches FollowParentTransform to the root if it has a parent.
+        // For children deeper in the hierarchy, we attach FollowParentTransform manually.
         scene.Add_GameObjects(copy, parent);
+        attachFollowToAllChildren(copy);
 
         // Resolve name conflicts for all children in the hierarchy
         resolveChildNames(copy);
 
         // Select the newly created copy
         scene.setSelectedObject(copy);
+    }
+    
+    /**
+     * Recursively attaches FollowParentTransform to all children of the given object.
+     */
+    private void attachFollowToAllChildren(GameObject obj) {
+        for (GameObject child : obj.getChildren()) {
+            Scene.attachFollowParentTransform(child);
+            attachFollowToAllChildren(child);
+        }
     }
     
     /**

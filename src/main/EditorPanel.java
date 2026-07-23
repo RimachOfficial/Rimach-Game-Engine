@@ -205,19 +205,29 @@ public class EditorPanel extends JPanel {
                 int deltaX = (int) ((e.getX() - dragStartX) / zoomFactor);
                 int deltaY = (int) ((e.getY() - dragStartY) / zoomFactor);
 
+                // Calculate the delta that will be applied
+                int moveDx = 0, moveDy = 0;
                 if (draggingFree) {
+                    moveDx = originalObjX + deltaX - selected.getGameObject_XPos();
+                    moveDy = originalObjY + deltaY - selected.getGameObject_YPos();
                     selected.setGameObject_XPos(originalObjX + deltaX);
                     selected.setGameObject_YPos(originalObjY + deltaY);
                     setCursor(Cursor.getPredefinedCursor(Cursor.MOVE_CURSOR));
                 } else if (draggingX) {
+                    moveDx = originalObjX + deltaX - selected.getGameObject_XPos();
                     selected.setGameObject_XPos(originalObjX + deltaX);
                     setCursor(Cursor.getPredefinedCursor(Cursor.E_RESIZE_CURSOR));
                 } else if (draggingY) {
+                    moveDy = originalObjY + deltaY - selected.getGameObject_YPos();
                     selected.setGameObject_YPos(originalObjY + deltaY);
                     setCursor(Cursor.getPredefinedCursor(Cursor.N_RESIZE_CURSOR));
                 }
 
+                // Recursively move children by the same delta so they follow in the editor
                 if (draggingX || draggingY || draggingFree) {
+                    if (selected.getChildren() != null && (moveDx != 0 || moveDy != 0)) {
+                        moveChildrenBy(selected, moveDx, moveDy);
+                    }
                     // Mark scene as dirty since object position changed
                     if (Main.activeScene != null) {
                         Main.activeScene.markDirty();
@@ -402,6 +412,19 @@ public class EditorPanel extends JPanel {
         }
         
         g2.setTransform(originalTransform);
+    }
+
+    /**
+     * Recursively moves all children of the given GameObject by the specified delta.
+     * Used so that when a parent object is dragged in the editor, its children move with it.
+     */
+    private void moveChildrenBy(GameObject parent, int dx, int dy) {
+        if (parent.getChildren() == null) return;
+        for (GameObject child : parent.getChildren()) {
+            child.setGameObject_XPos(child.getGameObject_XPos() + dx);
+            child.setGameObject_YPos(child.getGameObject_YPos() + dy);
+            moveChildrenBy(child, dx, dy);
+        }
     }
 
     /**

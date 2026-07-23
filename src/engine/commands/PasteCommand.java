@@ -10,6 +10,16 @@ import main.Main;
 
 public class PasteCommand implements Command {
 
+    /**
+     * Recursively attaches FollowParentTransform to all children of the given obj.
+     */
+    private void attachFollowToAllChildren(GameObject obj) {
+        for (GameObject child : obj.getChildren()) {
+            Scene.attachFollowParentTransform(child);
+            attachFollowToAllChildren(child);
+        }
+    }
+
     private final Scene scene;
     private final GameObject parent;
     private final boolean asChild;
@@ -55,6 +65,7 @@ public class PasteCommand implements Command {
         }
 
         scene.Add_GameObjects(pasted, targetParent);
+        attachFollowToAllChildren(pasted);
         scene.setSelectedObject(pasted);
 
         // Store for undo

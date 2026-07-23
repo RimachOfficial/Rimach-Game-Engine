@@ -125,19 +125,11 @@ public class GamePreviewWindow extends JFrame {
         InputManager.setCurrent(inputManager);
         
         if (Main.activeScene != null && Main.activeScene.GetGameObjects() != null) {
-            java.util.ArrayList<GameObject> allObjects = new java.util.ArrayList<>();
-            flattenForUpdate(Main.activeScene.GetGameObjects(), allObjects);
-            for (GameObject obj : allObjects) {
+            // Iterate only root objects — UpdateEachScriptTheGameObjectHas() already
+            // recurses into children, so flattening would cause double-processing.
+            for (GameObject obj : Main.activeScene.GetGameObjects()) {
                 obj.UpdateEachScriptTheGameObjectHas();
             }
-        }
-    }
-    
-    private void flattenForUpdate(java.util.List<GameObject> source, java.util.List<GameObject> out) {
-        if (source == null) return;
-        for (GameObject obj : source) {
-            out.add(obj);
-            flattenForUpdate(obj.getChildren(), out);
         }
     }
     

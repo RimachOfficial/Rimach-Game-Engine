@@ -66,6 +66,8 @@ public class Scene {
         
         if (parent != null) {
             parent.addChild(obj);
+            // Auto-attach FollowParentTransform with the correct offset
+            attachFollowParentTransform(obj);
         } else {
             gameObjects.add(obj);
         }
@@ -76,6 +78,23 @@ public class Scene {
         if (main.Main.editorPanel != null) {
             main.Main.editorPanel.markDirty();
         }
+    }
+    
+    /**
+     * Attaches a {@code FollowParentTransform} component to the given GameObject
+     * with the offset calculated from its current world position relative to its parent.
+     */
+    public static void attachFollowParentTransform(GameObject obj) {
+        GameObject par = obj.getParent();
+        if (par == null) return;
+        
+        // Check if already has one
+        if (obj.GetComponent(components.FollowParentTransform.class) != null) return;
+        
+        components.FollowParentTransform follow = new components.FollowParentTransform();
+        follow.offsetX = obj.getGameObject_XPos() - par.getGameObject_XPos();
+        follow.offsetY = obj.getGameObject_YPos() - par.getGameObject_YPos();
+        obj.Add_Script(follow);
     }
 	
 	public String getName() {
@@ -247,6 +266,9 @@ public class Scene {
 	            
 	            child.setParent(currentParent);
 	            
+	            // Attach FollowParentTransform to children that don't already have it
+	            // (for backwards compatibility with scenes saved before this feature existed)
+	            attachFollowParentTransform(child);
 	            
 	            restoreParentsRecursive(child);
 	        }
