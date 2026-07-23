@@ -10,6 +10,11 @@ import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.Toolkit;
+import java.awt.datatransfer.Clipboard;
+import java.awt.datatransfer.DataFlavor;
+import java.awt.datatransfer.Transferable;
+import java.awt.datatransfer.UnsupportedFlavorException;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
@@ -399,6 +404,9 @@ public class FileSystemPanel extends JPanel {
 
         boolean hasSelection = getSelectedFile() != null;
 
+        // Check if paste is available from either internal clipboard or OS system clipboard
+        boolean canPaste = clipboardSource != null || hasFilesOnSystemClipboard();
+
         JMenuItem openItem = styleMenuItem("Open", hasSelection);
         if (hasSelection) openItem.addActionListener(e -> openSelected());
         menu.add(openItem);
@@ -413,7 +421,7 @@ public class FileSystemPanel extends JPanel {
         if (hasSelection) copyItem.addActionListener(e -> copySelected());
         menu.add(copyItem);
 
-        JMenuItem pasteItem = styleMenuItem("Paste", clipboardSource != null);
+        JMenuItem pasteItem = styleMenuItem("Paste", canPaste);
         pasteItem.addActionListener(e -> pasteFiles());
         menu.add(pasteItem);
 
@@ -546,42 +554,122 @@ public class FileSystemPanel extends JPanel {
         statusLabel.setText("Cut: " + file.getName());
     }
 
-    private void pasteFiles() {
-        if (clipboardSource == null) return;
-        if (!clipboardSource.exists()) {
-            clipboardSource = null;
-            statusLabel.setText("Clipboard source no longer exists");
-            return;
-        }
-
-        File dest = new File(currentDirectory, clipboardSource.getName());
-
-        if (dest.exists()) {
-            int choice = JOptionPane.showConfirmDialog(this,
-                "\"" + dest.getName() + "\" already exists. Overwrite?",
-                "Confirm Paste", JOptionPane.YES_NO_OPTION);
-            if (choice != JOptionPane.YES_OPTION) return;
-        }
-
+    /**
+     * Reads files from the OS system clipboard (e.g., from an external file manager).
+     * Returns a List of files, or null if no file data is available.
+     */
+    @SuppressWarnings("unchecked")
+    private java.util.List<File> getFilesFromSystemClipboard() {
         try {
-            if (clipboardIsCut) {
-                boolean ok = clipboardSource.renameTo(dest);
-                if (!ok) {
-                    Files.copy(clipboardSource.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                    Files.delete(clipboardSource.toPath());
+            Clipboard systemClipboard = Toolkit.getDefaultToolkit().getSystemClipboard();
+            Transferable contents = systemClipboard.getContents(this);
+            if (contents == null) return null;
+            if (contents.isDataFlavorSupported(DataFlavor.javaFileListFlavor)) {
+                Object data = contents.getTransferData(DataFlavor.javaFileListFlavor);
+                if (data instanceof java.util.List) {
+                    return (java.util.List<File>) data;
                 }
-                statusLabel.setText("Moved: " + clipboardSource.getName());
-                clipboardSource = null;
-            } else {
-                Files.copy(clipboardSource.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING);
-                statusLabel.setText("Copied: " + clipboardSource.getName());
             }
-            refreshList();
-        } catch (IOException ex) {
-            JOptionPane.showMessageDialog(this,
-                "Failed to paste: " + ex.getMessage(),
-                "Error", JOptionPane.ERROR_MESSAGE);
+        } catch (UnsupportedFlavorException | IOException | IllegalStateException e) {
+            // System clipboard may be busy or contain non-file data — silently fall through
         }
+        return null;
+    }
+
+    /**
+     * Quickly checks if the OS system clipboard currently contains file data.
+     * Used to enable/disable the Paste menu item.
+     */
+    private boolean hasFilesOnSystemClipboard() {
+        try {
+            Clipboard systemClipboard = Toolkit.getDefaultToolkit().getSystemClipboard();
+            Transferable contents = systemClipboard.getContents(this);
+            if (contents == null) return false;
+            return contents.isDataFlavorSupported(DataFlavor.javaFileListFlavor);
+        } catch (IllegalStateException e) {
+            // System clipboard may be busy — treat as no files
+            return false;
+        }
+    }
+
+    private void pasteFiles() {
+        File[] sources = null;
+        boolean isCut = false;
+
+        // 1. Try the internal clipboard first (files copied/cut within the app)
+        if (clipboardSource != null) {
+            if (!clipboardSource.exists()) {
+                clipboardSource = null;
+                statusLabel.setText("Clipboard source no longer exists");
+                return;
+            }
+            sources = new File[]{ clipboardSource };
+            isCut = clipboardIsCut;
+        } else {
+            // 2. Fall back to the OS system clipboard
+            java.util.List<File> systemFiles = getFilesFromSystemClipboard();
+            if (systemFiles != null && !systemFiles.isEmpty()) {
+                sources = systemFiles.toArray(new File[0]);
+            }
+        }
+
+        if (sources == null || sources.length == 0) return;
+
+        int pastedCount = 0;
+        int skippedCount = 0;
+
+        for (File source : sources) {
+            if (source == null || !source.exists()) {
+                skippedCount++;
+                continue;
+            }
+
+            File dest = new File(currentDirectory, source.getName());
+
+            if (dest.exists()) {
+                // Ask once for the first conflict; if the user says No, skip this file
+                int choice = JOptionPane.showConfirmDialog(this,
+                    "\"" + dest.getName() + "\" already exists. Overwrite?",
+                    "Confirm Paste", JOptionPane.YES_NO_OPTION);
+                if (choice != JOptionPane.YES_OPTION) {
+                    skippedCount++;
+                    continue;
+                }
+            }
+
+            try {
+                if (isCut) {
+                    boolean ok = source.renameTo(dest);
+                    if (!ok) {
+                        Files.copy(source.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                        Files.delete(source.toPath());
+                    }
+                } else {
+                    Files.copy(source.toPath(), dest.toPath(), StandardCopyOption.REPLACE_EXISTING);
+                }
+                pastedCount++;
+            } catch (IOException ex) {
+                JOptionPane.showMessageDialog(this,
+                    "Failed to paste \"" + source.getName() + "\": " + ex.getMessage(),
+                    "Error", JOptionPane.ERROR_MESSAGE);
+                skippedCount++;
+            }
+        }
+
+        // Clear internal clipboard only if we used it and the operation was a cut
+        if (clipboardSource != null && clipboardIsCut) {
+            clipboardSource = null;
+        }
+
+        String statusMsg;
+        if (pastedCount > 0) {
+            statusMsg = "Pasted " + pastedCount + " file(s)";
+            if (skippedCount > 0) statusMsg += " (" + skippedCount + " skipped)";
+        } else {
+            statusMsg = "No files were pasted";
+        }
+        statusLabel.setText(statusMsg);
+        refreshList();
     }
 
     // ==========================================
