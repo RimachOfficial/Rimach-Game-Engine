@@ -39,9 +39,8 @@ import javax.tools.ToolProvider;
  */
 public class PropertiesWindowPanel extends JPanel {
 
-    private final int SIZE_MULTIPLIER = 2;
-    private final int PANEL_WIDTH = 200 * SIZE_MULTIPLIER;
-    private final int PANEL_HEIGHT = 300 * SIZE_MULTIPLIER;
+    private final int PANEL_WIDTH = SettingsManager.getScaledSize(200);
+    private final int PANEL_HEIGHT = SettingsManager.getScaledSize(300);
 
     private JTextField layerField;
     private GameObject targetObject = null;
@@ -67,6 +66,7 @@ public class PropertiesWindowPanel extends JPanel {
 
     private void initializeUI() {
         this.setPreferredSize(new Dimension(PANEL_WIDTH, PANEL_HEIGHT));
+        this.setMinimumSize(new Dimension(SettingsManager.getScaledSize(100), PANEL_HEIGHT));
         this.setBackground(Color.DARK_GRAY);
         this.setBorder(BorderFactory.createTitledBorder(
             BorderFactory.createLineBorder(Color.GRAY), "Inspector", 0, 0, null, Color.WHITE
@@ -133,7 +133,7 @@ public class PropertiesWindowPanel extends JPanel {
 
         // Split the view: List on top, properties on bottom
         JSplitPane splitPane = new JSplitPane(JSplitPane.VERTICAL_SPLIT, listScrollPane, propertiesScrollPane);
-        splitPane.setDividerLocation(120); // Adjusted slightly to give both sections breathing room
+        splitPane.setDividerLocation(SettingsManager.getScaledSize(120));
         splitPane.setBackground(Color.DARK_GRAY);
         
         this.add(splitPane, BorderLayout.CENTER);

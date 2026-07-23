@@ -71,11 +71,13 @@ public class ConsolePanel extends JPanel {
 
     private ConsolePanel() {
         setLayout(new BorderLayout());
-        setPreferredSize(new Dimension(600, 200));
+        setPreferredSize(new Dimension(SettingsManager.getScaledSize(600), SettingsManager.getScaledSize(200)));
+        setMinimumSize(new Dimension(SettingsManager.getScaledSize(200), SettingsManager.getScaledSize(80)));
 
+        int scaledFontSize = Math.max(9, SettingsManager.getScaledSize(12));
         textArea = new JTextArea();
         textArea.setEditable(false);
-        textArea.setFont(new Font("Monospaced", Font.PLAIN, 12));
+        textArea.setFont(new Font("Monospaced", Font.PLAIN, scaledFontSize));
         textArea.setBackground(new Color(30, 30, 30));
         textArea.setForeground(new Color(220, 220, 220));
         textArea.setCaretColor(Color.WHITE);

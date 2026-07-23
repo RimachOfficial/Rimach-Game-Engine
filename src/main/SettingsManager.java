@@ -24,6 +24,18 @@ public class SettingsManager {
 
     private static final String SETTINGS_FILE = "settings.properties";
 
+    /**
+     * Returns a base size multiplied by the current global scale.
+     * All panel dimensions and UI measurements should use this method
+     * so they respond to the user's scale setting.
+     *
+     * @param base the unscaled size (design units)
+     * @return the scaled size (base * globalScale), minimum 1
+     */
+    public static int getScaledSize(int base) {
+        return Math.max(1, (int) (base * globalScale));
+    }
+
     // Load settings from file (Call this on app startup)
     public static void loadSettings() {
         Properties props = new Properties();

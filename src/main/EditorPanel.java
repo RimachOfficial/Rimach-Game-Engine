@@ -21,6 +21,27 @@ import javax.swing.Timer;
 
 public class EditorPanel extends JPanel {
 
+    // ---- Grid and gizmo constants scaled by globalScale ----
+    private static final int BASE_GRID_SPACING = 40;
+    private static final int BASE_GIZMO_SIZE = 44;     // selection box width/height
+    private static final int BASE_GIZMO_HALF = 22;     // half of gizmo size
+    private static final int BASE_ARROW_LENGTH = 40;   // length of arrows from center
+    private static final int BASE_ARROW_TIP = 12;      // arrowhead tip distance
+    private static final int BASE_ARROW_HEAD = 6;      // arrowhead half-width
+    private static final int BASE_HITBOX_WIDTH = 20;   // width of drag hitboxes
+    private static final int BASE_HITBOX_HEIGHT = 20;  // height of drag hitboxes
+    private static final int BASE_OBJECT_SIZE = 40;    // fill rect for objects in editor
+
+    private int gridSpacing()    { return SettingsManager.getScaledSize(BASE_GRID_SPACING); }
+    private int gizmoSize()      { return SettingsManager.getScaledSize(BASE_GIZMO_SIZE); }
+    private int gizmoHalf()      { return SettingsManager.getScaledSize(BASE_GIZMO_HALF); }
+    private int arrowLength()    { return SettingsManager.getScaledSize(BASE_ARROW_LENGTH); }
+    private int arrowTip()       { return SettingsManager.getScaledSize(BASE_ARROW_TIP); }
+    private int arrowHead()      { return SettingsManager.getScaledSize(BASE_ARROW_HEAD); }
+    private int hitboxWidth()    { return SettingsManager.getScaledSize(BASE_HITBOX_WIDTH); }
+    private int hitboxHeight()   { return SettingsManager.getScaledSize(BASE_HITBOX_HEIGHT); }
+    private int objectSize()     { return SettingsManager.getScaledSize(BASE_OBJECT_SIZE); }
+
     /** Idle timer that repaints at ~2 FPS when no user interaction is happening. */
     private Timer idleTimer;
     
@@ -275,7 +296,8 @@ public class EditorPanel extends JPanel {
         g2.translate(cameraX + ScreenShake.getOffsetX(), cameraY + ScreenShake.getOffsetY());
         g2.scale(zoomFactor, zoomFactor);
 
-        // --- 1. Draw Infinite Background Grid ---
+        // --- 1. Draw Infinite Background Grid (spacing scaled by globalScale) ---
+        int spacing = gridSpacing();
         
         int startX = (int) (-cameraX / zoomFactor);
         int startY = (int) (-cameraY / zoomFactor);
@@ -283,15 +305,15 @@ public class EditorPanel extends JPanel {
         int endY = startY + (int) (getHeight() / zoomFactor);
 
         
-        startX = (startX / 40) * 40 - 40;
-        startY = (startY / 40) * 40 - 40;
+        startX = (startX / spacing) * spacing - spacing;
+        startY = (startY / spacing) * spacing - spacing;
 
         g2.setColor(new Color(50, 55, 65));
-        for (int i = startX; i <= endX + 40; i += 40) {
-            g2.drawLine(i, startY, i, endY + 40);
+        for (int i = startX; i <= endX + spacing; i += spacing) {
+            g2.drawLine(i, startY, i, endY + spacing);
         }
-        for (int i = startY; i <= endY + 40; i += 40) {
-            g2.drawLine(startX, i, endX + 40, i);
+        for (int i = startY; i <= endY + spacing; i += spacing) {
+            g2.drawLine(startX, i, endX + spacing, i);
         }
 
         // --- 2. Draw ALL GameObjects ---
@@ -318,21 +340,21 @@ public class EditorPanel extends JPanel {
                 clearAllRenderLayerDirty(main.Main.activeScene.GetGameObjects());
             }
 
+            int objSize = objectSize();
             for (GameObject obj : flatList) {
                 int ox = obj.getGameObject_XPos();
                 int oy = obj.getGameObject_YPos();
                 
-                int size = 40; 
                 g2.setColor(new Color(100, 150, 240));
-                g2.fillRect(ox - (size / 2), oy - (size / 2), size, size);
+                g2.fillRect(ox - (objSize / 2), oy - (objSize / 2), objSize, objSize);
                 g2.setColor(Color.WHITE);
-                g2.drawString(obj.Get_GameObjectName(), ox - (size / 2), oy - (size / 2) - 5);
+                g2.drawString(obj.Get_GameObjectName(), ox - (objSize / 2), oy - (objSize / 2) - 5);
                 
                 obj.RenderEachScriptTheGameObjectHas(g2);
             }
         }
 
-        // --- 3. Draw Selected Object & Gizmos ---
+        // --- 3. Draw Selected Object & Gizmos (sizes scaled by globalScale) ---
         GameObject selected = Main.activeScene.getSelectedObject();
         if (selected != null) {
             g2.setStroke(new BasicStroke(2));
@@ -340,26 +362,39 @@ public class EditorPanel extends JPanel {
             int ox = selected.getGameObject_XPos();
             int oy = selected.getGameObject_YPos();
             
+            int gHalf = gizmoHalf();
+            int gSize = gizmoSize();
             g2.setColor(Color.YELLOW);
-            g2.drawRect(ox - 22, oy - 22, 44, 44);
+            g2.drawRect(ox - gHalf, oy - gHalf, gSize, gSize);
 
-            yArrowHitbox.setBounds(ox - 10, oy - 50, 20, 40);
-            xArrowHitbox.setBounds(ox + 10, oy - 10, 40, 20);
-            freeMoveHitbox.setBounds(ox - 10, oy - 10, 20, 20);
+            // Hitbox bounds use scaled sizes
+            int hw = hitboxWidth();
+            int hh = hitboxHeight();
+            int aLen = arrowLength();
+            int aTip = arrowTip();
+            int aHead = arrowHead();
+            int hwHalf = hw / 2;
+            int hhHalf = hh / 2;
+
+            yArrowHitbox.setBounds(ox - hwHalf, oy - aLen - hhHalf, hw, aLen);
+            xArrowHitbox.setBounds(ox + hhHalf, oy - hwHalf, aLen, hw);
+            freeMoveHitbox.setBounds(ox - hwHalf, oy - hhHalf, hw, hh);
             
+            // Green Y-axis arrow
             g2.setColor(Color.GREEN);
-            g2.drawLine(ox, oy - 10, ox, oy - 40);
-            g2.fillPolygon(new int[]{ox - 6, ox, ox + 6}, new int[]{oy - 40, oy - 52, oy - 40}, 3);
+            g2.drawLine(ox, oy - hhHalf, ox, oy - aLen);
+            g2.fillPolygon(new int[]{ox - aHead, ox, ox + aHead}, new int[]{oy - aLen, oy - aLen - aTip, oy - aLen}, 3);
             
+            // Red X-axis arrow
             g2.setColor(Color.RED);
-            g2.drawLine(ox + 10, oy, ox + 40, oy);
-            g2.fillPolygon(new int[]{ox + 40, ox + 52, ox + 40}, new int[]{oy - 6, oy, oy + 6}, 3);
+            g2.drawLine(ox + hhHalf, oy, ox + aLen, oy);
+            g2.fillPolygon(new int[]{ox + aLen, ox + aLen + aTip, ox + aLen}, new int[]{oy - aHead, oy, oy + aHead}, 3);
             
             // Draw free-move box at base of arrows (center of object)
             g2.setColor(Color.WHITE);
-            g2.fillRect(ox - 10, oy - 10, 20, 20);
+            g2.fillRect(ox - hwHalf, oy - hhHalf, hw, hh);
             g2.setColor(Color.BLACK);
-            g2.drawRect(ox - 10, oy - 10, 20, 20);
+            g2.drawRect(ox - hwHalf, oy - hhHalf, hw, hh);
         } else {
             xArrowHitbox.setBounds(0, 0, 0, 0);
             yArrowHitbox.setBounds(0, 0, 0, 0);

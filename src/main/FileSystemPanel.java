@@ -47,10 +47,10 @@ import javax.swing.table.DefaultTableCellRenderer;
 
 public class FileSystemPanel extends JPanel {
 
-    // ---- Size ----
-    final int size = 14;
-    final int panelWidth = 100 * size;
-    final int panelHeight = 20 * size;
+    // ---- Size (scaled by globalScale) ----
+    // Width is modest since the vertical split pane controls it; height is the key dimension.
+    final int panelWidth = SettingsManager.getScaledSize(600);
+    final int panelHeight = SettingsManager.getScaledSize(20 * 14);
 
     // ---- Core state ----
     private File currentDirectory;
@@ -104,6 +104,7 @@ public class FileSystemPanel extends JPanel {
 
     public FileSystemPanel() {
         this.setPreferredSize(new Dimension(panelWidth, panelHeight));
+        this.setMinimumSize(new Dimension(SettingsManager.getScaledSize(200), SettingsManager.getScaledSize(60)));
         this.setBackground(new Color(30, 30, 30));
         this.setDoubleBuffered(true);
         this.setLayout(new BorderLayout());
@@ -129,8 +130,8 @@ public class FileSystemPanel extends JPanel {
         iconList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         iconList.setLayoutOrientation(JList.HORIZONTAL_WRAP);
         iconList.setVisibleRowCount(-1);
-        iconList.setFixedCellWidth(100);
-        iconList.setFixedCellHeight(110);
+        iconList.setFixedCellWidth(SettingsManager.getScaledSize(100));
+        iconList.setFixedCellHeight(SettingsManager.getScaledSize(110));
         iconList.setCellRenderer(new FileIconRenderer());
         JScrollPane iconScroll = new JScrollPane(iconList);
         iconScroll.getViewport().setBackground(new Color(38, 38, 38));
@@ -144,19 +145,19 @@ public class FileSystemPanel extends JPanel {
         fileTable.setGridColor(new Color(60, 60, 60));
         fileTable.setSelectionBackground(new Color(75, 110, 175));
         fileTable.setSelectionForeground(Color.WHITE);
-        fileTable.setRowHeight(26);
+        fileTable.setRowHeight(SettingsManager.getScaledSize(26));
         fileTable.setShowGrid(true);
-        fileTable.setIntercellSpacing(new Dimension(1, 1));
+        fileTable.setIntercellSpacing(new Dimension(SettingsManager.getScaledSize(1), SettingsManager.getScaledSize(1)));
         fileTable.setFillsViewportHeight(true);
         fileTable.getTableHeader().setReorderingAllowed(false);
         fileTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         fileTable.setAutoCreateRowSorter(false); // we sort manually
 
         // Column widths
-        fileTable.getColumnModel().getColumn(0).setPreferredWidth(280);
-        fileTable.getColumnModel().getColumn(1).setPreferredWidth(80);
-        fileTable.getColumnModel().getColumn(2).setPreferredWidth(80);
-        fileTable.getColumnModel().getColumn(3).setPreferredWidth(140);
+        fileTable.getColumnModel().getColumn(0).setPreferredWidth(SettingsManager.getScaledSize(280));
+        fileTable.getColumnModel().getColumn(1).setPreferredWidth(SettingsManager.getScaledSize(80));
+        fileTable.getColumnModel().getColumn(2).setPreferredWidth(SettingsManager.getScaledSize(80));
+        fileTable.getColumnModel().getColumn(3).setPreferredWidth(SettingsManager.getScaledSize(140));
         fileTable.getColumnModel().getColumn(0).setCellRenderer(new FileNameRenderer());
         fileTable.setDefaultRenderer(String.class, new AlternatingRowRenderer());
 
@@ -194,10 +195,10 @@ public class FileSystemPanel extends JPanel {
         statusBar.setBorder(new EmptyBorder(2, 6, 2, 6));
         pathLabel = new JLabel(" ");
         pathLabel.setForeground(Color.LIGHT_GRAY);
-        pathLabel.setFont(pathLabel.getFont().deriveFont(11f));
+        pathLabel.setFont(pathLabel.getFont().deriveFont((float)SettingsManager.getScaledSize(11)));
         statusLabel = new JLabel(" ");
         statusLabel.setForeground(new Color(180, 180, 180));
-        statusLabel.setFont(statusLabel.getFont().deriveFont(11f));
+        statusLabel.setFont(statusLabel.getFont().deriveFont((float)SettingsManager.getScaledSize(11)));
         statusBar.add(pathLabel, BorderLayout.WEST);
         statusBar.add(statusLabel, BorderLayout.EAST);
         this.add(statusBar, BorderLayout.SOUTH);
@@ -269,7 +270,7 @@ public class FileSystemPanel extends JPanel {
     }
 
     private static void styleButton(JButton b) {
-        b.setFont(b.getFont().deriveFont(11f));
+        b.setFont(b.getFont().deriveFont((float)SettingsManager.getScaledSize(11)));
         b.setBackground(new Color(70, 70, 70));
         b.setForeground(Color.WHITE);
         b.setBorder(BorderFactory.createCompoundBorder(
@@ -451,7 +452,7 @@ public class FileSystemPanel extends JPanel {
         item.setBackground(new Color(50, 50, 50));
         item.setForeground(Color.WHITE);
         item.setBorder(new EmptyBorder(4, 12, 4, 12));
-        item.setFont(item.getFont().deriveFont(12f));
+        item.setFont(item.getFont().deriveFont((float)SettingsManager.getScaledSize(12)));
         return item;
     }
 
@@ -755,8 +756,8 @@ public class FileSystemPanel extends JPanel {
     // ==========================================
 
     private static class FileIconRenderer extends DefaultListCellRenderer {
-        private static final int ICON_SIZE = 56;
-        private static final int CELL_PAD = 8;
+        private static final int ICON_SIZE = SettingsManager.getScaledSize(56);
+        private static final int CELL_PAD = SettingsManager.getScaledSize(8);
 
         @Override
         public Component getListCellRendererComponent(JList<?> list, Object value,
@@ -770,8 +771,9 @@ public class FileSystemPanel extends JPanel {
             IconPanel iconPanel = new IconPanel(file, isSelected);
             String name = file.getName();
             // Truncate long names
-            if (name.length() > 18) {
-                name = name.substring(0, 15) + "...";
+            int maxNameLen = Math.max(10, SettingsManager.getScaledSize(18));
+            if (name.length() > maxNameLen) {
+                name = name.substring(0, maxNameLen - 1) + "...";
             }
             label.setToolTipText(file.getName());
 
@@ -784,8 +786,8 @@ public class FileSystemPanel extends JPanel {
 
             // Set the icon panel as the label's icon
             label.setIcon(new javax.swing.Icon() {
-                public int getIconWidth() { return 90; }
-                public int getIconHeight() { return ICON_SIZE + 4; }
+            	public int getIconWidth() { return SettingsManager.getScaledSize(90); }
+            	public int getIconHeight() { return ICON_SIZE + SettingsManager.getScaledSize(4); }
                 public void paintIcon(Component c, Graphics g, int x, int y) {
                     iconPanel.paintIcon(g, x, y);
                 }
@@ -793,7 +795,7 @@ public class FileSystemPanel extends JPanel {
 
             label.setBackground(isSelected ? new Color(75, 110, 175) : new Color(38, 38, 38));
             label.setForeground(isSelected ? Color.WHITE : Color.LIGHT_GRAY);
-            label.setFont(label.getFont().deriveFont(10f));
+            label.setFont(label.getFont().deriveFont((float)SettingsManager.getScaledSize(10)));
             label.setBorder(new EmptyBorder(2, 4, 4, 4));
 
             return label;
@@ -817,7 +819,7 @@ public class FileSystemPanel extends JPanel {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
             g2.translate(x, y);
 
-            int s = 56; // icon size
+            int s = SettingsManager.getScaledSize(56); // icon size
             if (file.isDirectory()) {
                 drawFolderIcon(g2, s);
             } else {
@@ -909,10 +911,10 @@ public class FileSystemPanel extends JPanel {
 
             if (f != null && f.isDirectory()) {
                 label.setText("\uD83D\uDCC1  " + value);
-                label.setFont(label.getFont().deriveFont(Font.BOLD, 12f));
+                label.setFont(label.getFont().deriveFont(Font.BOLD, (float)SettingsManager.getScaledSize(12)));
             } else {
                 label.setText("\uD83D\uDCC4  " + value);
-                label.setFont(label.getFont().deriveFont(Font.PLAIN, 12f));
+                label.setFont(label.getFont().deriveFont(Font.PLAIN, (float)SettingsManager.getScaledSize(12)));
             }
 
             if (!isSelected) {
@@ -928,7 +930,7 @@ public class FileSystemPanel extends JPanel {
                 boolean isSelected, boolean hasFocus, int row, int column) {
             JLabel label = (JLabel) super.getTableCellRendererComponent(
                 table, value, isSelected, hasFocus, row, column);
-            label.setFont(label.getFont().deriveFont(11f));
+            label.setFont(label.getFont().deriveFont((float)SettingsManager.getScaledSize(11)));
             if (!isSelected) {
                 label.setBackground(row % 2 == 0 ? new Color(45, 45, 45) : new Color(40, 40, 40));
             }

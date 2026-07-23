@@ -42,6 +42,13 @@ public class Main {
     public static EditorPanel editorPanel;
     private static JTabbedPane viewportTabs;
     
+    /** The outer vertical split pane containing the viewport+side panels and the file system at bottom. */
+    private static JSplitPane verticalSplit;
+    /** The horizontal split pane containing the object panel and the center column. */
+    private static JSplitPane leftSplit;
+    /** The horizontal split pane containing the center column and the properties panel. */
+    private static JSplitPane rightSplit;
+    
     public static void main(String[] args) {
         SettingsManager.loadSettings();
         SettingsManager.applySettings(
@@ -123,12 +130,38 @@ public class Main {
 
         parentPanel = new JPanel();
         parentPanel.setLayout(new BorderLayout());
+
+        // --- BUILD RESIZABLE SPLIT PANE HIERARCHY ---
+        // Layout:
+        //   Outer = vertical split: [horizontal panel (left+center+right)]  |  [FileSystemPanel (bottom)]
+        //   Horizontal panel = horizontal split: [ObjectPanel]  |  [center = leftSplit + rightSplit]
+        //   Center = horizontal split: [viewportTabs]  |  [PropertiesWindowPanel]
+        //
+        // All dividers are set as percentages so they scale proportionally on resize.
+        // Side panels get ~16% of width each, file system gets ~25% of height.
         
-        parentPanel.add(getViewportTabs(), BorderLayout.CENTER); 
-        parentPanel.add(fspl, BorderLayout.SOUTH); 
-        parentPanel.add(objpl, BorderLayout.WEST); 
-        parentPanel.add(pwp, BorderLayout.EAST); 
+        // Center panel: viewport tabs + properties (right)
+        rightSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, getViewportTabs(), pwp);
+        rightSplit.setResizeWeight(1.0); // When resizing, viewport claims all extra space
+        rightSplit.setOneTouchExpandable(true);
+        rightSplit.setBorder(null);
+        rightSplit.setDividerSize(6);
         
+        // Left panel: object panel + rightSplit (center column)
+        leftSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, objpl, rightSplit);
+        leftSplit.setResizeWeight(0.0); // When resizing, left panel keeps its size, center column absorbs
+        leftSplit.setOneTouchExpandable(true);
+        leftSplit.setBorder(null);
+        leftSplit.setDividerSize(6);
+        
+        // Outer panel: horizontal panel (left+center+right) + file system (bottom)
+        verticalSplit = new JSplitPane(JSplitPane.VERTICAL_SPLIT, leftSplit, fspl);
+        verticalSplit.setResizeWeight(0.75); // 75% of extra height goes to top, 25% to bottom — preserves 75/25 ratio
+        verticalSplit.setOneTouchExpandable(true);
+        verticalSplit.setBorder(null);
+        verticalSplit.setDividerSize(6);
+        
+        parentPanel.add(verticalSplit, BorderLayout.CENTER);
         parentPanel.add(gp.getEditorToolbar(), BorderLayout.NORTH);
     }
     
@@ -291,6 +324,24 @@ public class Main {
             );
         
         window.pack();
+        
+        // Set initial split pane divider positions as proportions of the total size.
+        // Side panels (ObjectPanel + PropertiesPanel) each get ~16% of width.
+        // File system panel gets ~25% of height.
+        // The window.resizeWeight settings handle redistributing on subsequent resizes.
+        SwingUtilities.invokeLater(() -> {
+            leftSplit.setDividerLocation(0.16);  // ObjectPanel = 16% of total width
+            rightSplit.setDividerLocation(0.84);  // PropertiesPanel starts at 84% (16% from right edge)
+            verticalSplit.setDividerLocation(0.75); // 75% to viewports, 25% to file system
+        });
+        
+        // No ComponentListener needed — the resizeWeight settings on each split pane
+        // handle proportional redistribution automatically when the window is resized:
+        //   - leftSplit.resizeWeight=0.0 → ObjectPanel keeps its size, center absorbs
+        //   - rightSplit.resizeWeight=1.0 → PropertiesPanel keeps its size, viewport absorbs
+        //   - verticalSplit.resizeWeight=0.75 → 75% of extra height to viewports, 25% to file system
+        // Users can also manually drag dividers without the system fighting them.
+        
         window.setLocationRelativeTo(null);
         window.setVisible(true);
     }

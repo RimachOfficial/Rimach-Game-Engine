@@ -26,9 +26,8 @@ import engine.commands.PasteCommand;
 
 public class ObjectPanel extends JPanel {
     
-    final int size = 2;
-    final int panelWidth = 200 * size;
-    final int panelHeight = 300 * size;        
+    final int panelWidth = SettingsManager.getScaledSize(200);
+    final int panelHeight = SettingsManager.getScaledSize(300);        
     
     private JTree objectTree;
     private DefaultTreeModel treeModel;
@@ -54,6 +53,7 @@ public class ObjectPanel extends JPanel {
 
     private void initializeUI() {
         this.setPreferredSize(new Dimension(panelWidth, panelHeight));
+        this.setMinimumSize(new Dimension(SettingsManager.getScaledSize(100), panelHeight));
         this.setBackground(Color.darkGray);
         this.setDoubleBuffered(true);
         this.setLayout(new BorderLayout());
