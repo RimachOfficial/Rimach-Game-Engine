@@ -24,6 +24,7 @@ public final class ScreenShake {
 
     private static float remaining = 0f;
     private static float intensity = 0f;
+    private static float originalDuration = 0f;
     private static float offsetX = 0f;
     private static float offsetY = 0f;
 
@@ -44,6 +45,7 @@ public final class ScreenShake {
         } else {
             intensity = shakeIntensity;
             remaining = Math.max(remaining, duration);
+            originalDuration = remaining; // store total duration for proper decay ratio
         }
     }
 
@@ -61,12 +63,11 @@ public final class ScreenShake {
         remaining -= deltaSec;
         if (remaining < 0f) remaining = 0f;
 
-        // Random offset that decays as remaining approaches zero
-        float t = remaining / Math.max(intensity, 0.001f);
-        float falloff = Math.min(t, 1f);
+        // Normalized decay: 1.0 at start, 0.0 when remaining hits zero
+        float t = MathUtils.clamp01(remaining / Math.max(originalDuration, 0.001f));
 
-        offsetX = (float) (Math.random() * 2f - 1f) * intensity * falloff;
-        offsetY = (float) (Math.random() * 2f - 1f) * intensity * falloff;
+        offsetX = (float) (Math.random() * 2f - 1f) * intensity * t;
+        offsetY = (float) (Math.random() * 2f - 1f) * intensity * t;
 
         return remaining > 0f;
     }
@@ -85,6 +86,7 @@ public final class ScreenShake {
     public static void stop() {
         remaining = 0f;
         intensity = 0f;
+        originalDuration = 0f;
         offsetX = 0f;
         offsetY = 0f;
     }

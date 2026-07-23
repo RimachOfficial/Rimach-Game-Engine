@@ -15,6 +15,10 @@ import java.awt.Graphics2D;
  * <p>This component is automatically attached when creating or moving a GameObject
  * under a parent. It can be manually removed if you want independent positioning.</p>
  * 
+ * <p>The component automatically detects when a script manually moves the child
+ * via {@code setGameObject_XPos/setGameObject_YPos} and recalculates its offset
+ * to maintain the new relative position — no manual offset management needed.</p>
+ * 
  * <p>Inspector fields:</p>
  * <ul>
  *   <li><b>offsetX</b> — horizontal offset from the parent's X position</li>
@@ -51,6 +55,13 @@ public class FollowParentTransform implements ScriptObject {
         GameObject par = parent.getParent();
         if (par == null) return;
 
+        // If the child was manually moved (by a script), recalculate the offset
+        // so it stays at its new position relative to the parent.
+        if (parent.isPositionChanged()) {
+            recalculateOffset(parent);
+            parent.clearPositionChanged();
+        }
+
         parent.setGameObject_XPos(par.getGameObject_XPos() + offsetX);
         parent.setGameObject_YPos(par.getGameObject_YPos() + offsetY);
     }
@@ -62,6 +73,12 @@ public class FollowParentTransform implements ScriptObject {
         // so we sync here too.
         GameObject par = parent.getParent();
         if (par == null) return;
+
+        // Same auto-recalculation logic for editor mode
+        if (parent.isPositionChanged()) {
+            recalculateOffset(parent);
+            parent.clearPositionChanged();
+        }
 
         parent.setGameObject_XPos(par.getGameObject_XPos() + offsetX);
         parent.setGameObject_YPos(par.getGameObject_YPos() + offsetY);

@@ -19,6 +19,13 @@ public class GameObject {
     /** Whether this GameObject is active. Inactive objects are skipped during update/render/pooling. */
     private boolean active = true;
     
+    /**
+     * Tracks whether setGameObject_XPos/YPos was called externally since the last time
+     * FollowParentTransform checked it. Used by FollowParentTransform to automatically
+     * recalculate its offset when a script manually moves a child GameObject.
+     */
+    private transient boolean positionChanged = false;
+    
     private transient GameObject parent = null; 
     private java.util.ArrayList<GameObject> children = new java.util.ArrayList<>();
     
@@ -151,11 +158,33 @@ public class GameObject {
     }
     
     public void setGameObject_XPos(int posX) {
-        x = posX;       
+        if (x != posX) {
+            x = posX;
+            this.positionChanged = true;
+        }
     }
     
     public void setGameObject_YPos(int posY) {
-        y = posY;
+        if (y != posY) {
+            y = posY;
+            this.positionChanged = true;
+        }
+    }
+    
+    /**
+     * Returns true if the position was changed externally since the last clear.
+     * Used by FollowParentTransform to auto-recalculate its offset.
+     */
+    public boolean isPositionChanged() {
+        return positionChanged;
+    }
+    
+    /**
+     * Clears the position-changed flag. Called by FollowParentTransform after
+     * recalculating the offset.
+     */
+    public void clearPositionChanged() {
+        this.positionChanged = false;
     }
     
     /**
