@@ -27,7 +27,7 @@ public class SampleScript implements ScriptObject {
     public int speed = 10;
     
     // Variables marked as 'private' or 'transient' will NOT show up in the Inspector
-    private int internalTimer = 0;
+    //private int internalTimer = 0;
 
     // ==========================================
     // LIFECYCLE METHODS

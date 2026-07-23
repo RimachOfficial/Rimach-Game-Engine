@@ -7,7 +7,6 @@ import java.awt.Component;
 import java.awt.Desktop;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
@@ -757,7 +756,6 @@ public class FileSystemPanel extends JPanel {
 
     private static class FileIconRenderer extends DefaultListCellRenderer {
         private static final int ICON_SIZE = SettingsManager.getScaledSize(56);
-        private static final int CELL_PAD = SettingsManager.getScaledSize(8);
 
         @Override
         public Component getListCellRendererComponent(JList<?> list, Object value,

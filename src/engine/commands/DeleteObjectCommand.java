@@ -3,7 +3,6 @@ package engine.commands;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import engine.GameObject;
-import engine.Scene;
 import engine.ScriptObject;
 import engine.ScriptObjectAdapter;
 import main.Main;
@@ -16,6 +15,7 @@ public class DeleteObjectCommand implements Command {
 
     private final String objectJson;
     private final GameObject parent;
+    @SuppressWarnings("unused")
     private final int index;
     private final String objectName;
 

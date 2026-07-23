@@ -3,8 +3,6 @@ package engine.commands;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import engine.GameObject;
-import engine.ScriptObject;
-import engine.ScriptObjectAdapter;
 import main.Main;
 
 /**
@@ -15,6 +13,7 @@ public class CutCommand implements Command {
 
     private final GameObject original;
     private final GameObject parent;
+    @SuppressWarnings("unused")
     private final int index;
     private final String objectJson;
     private final String objectName;
@@ -57,6 +56,7 @@ public class CutCommand implements Command {
         if (Main.activeScene == null) return;
 
         // Deserialize and restore
+        @SuppressWarnings("unused")
         com.google.gson.Gson gson = new com.google.gson.GsonBuilder()
                 .registerTypeAdapter(engine.ScriptObject.class, new engine.ScriptObjectAdapter())
                 .create();

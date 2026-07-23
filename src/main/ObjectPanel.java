@@ -22,7 +22,6 @@ import engine.GameObject;
 import engine.commands.AddObjectCommand;
 import engine.commands.CommandManager;
 import engine.commands.DeleteObjectCommand;
-import engine.commands.PasteCommand;
 
 public class ObjectPanel extends JPanel {
     

@@ -1,8 +1,5 @@
 package main;
-
 import javax.swing.*;
-
-import components.UIChatBoxComponent;
 import components.UILabelComponent;
 
 public class TextDisplay {

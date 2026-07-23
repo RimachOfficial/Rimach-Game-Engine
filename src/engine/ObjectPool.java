@@ -22,6 +22,7 @@ public class ObjectPool<T extends GameObject> {
 
     private final Queue<T> pool = new LinkedList<>();
     private final Supplier<T> factory;
+    @SuppressWarnings("unused")
     private final int initialCapacity;
 
     /**
