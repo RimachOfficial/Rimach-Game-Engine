@@ -601,7 +601,8 @@ public class PropertiesWindowPanel extends JPanel {
             "UIShapeComponent",
             "UIColliderComponent",
             "CameraFollowComponent",
-            "SpriteComponent"
+            "SpriteComponent",
+            "AnimationComponent"
         };
         
         

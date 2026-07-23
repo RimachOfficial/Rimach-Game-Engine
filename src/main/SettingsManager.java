@@ -25,6 +25,9 @@ public class SettingsManager {
     /** Base directory for texture files (relative to project root). */
     public static String texturesDir = "assets/textures/";
 
+    /** Directory for sprite sheet slicing configuration JSON files. */
+    public static String slicingConfigsDir = "assets/slicing_configs/";
+
     private static final String SETTINGS_FILE = "settings.properties";
 
     /**

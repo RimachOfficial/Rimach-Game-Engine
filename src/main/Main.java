@@ -205,6 +205,18 @@ public class Main {
         
         menuBar.add(fileMenu);
         
+        // --- Tools Menu ---
+        JMenu toolsMenu = new JMenu("Tools");
+        
+        JMenuItem spriteSheetEditorItem = new JMenuItem("Sprite Sheet Editor...");
+        spriteSheetEditorItem.setAccelerator(javax.swing.KeyStroke.getKeyStroke(
+            java.awt.event.KeyEvent.VK_T, java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK));
+        spriteSheetEditorItem.addActionListener(e -> SpriteSheetEditorDialog.open(window));
+        
+        toolsMenu.add(spriteSheetEditorItem);
+        
+        menuBar.add(toolsMenu);
+        
         // --- Edit Menu ---
         JMenu editMenu = new JMenu("Edit");
         
