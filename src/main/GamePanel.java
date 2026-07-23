@@ -10,6 +10,7 @@ import java.io.PrintStream;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JCheckBox;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 
@@ -18,7 +19,7 @@ import engine.InputManager;
 import engine.TimerManager;
 import engine.ScreenShake;
 
-public class GamePanel extends JPanel{
+	public class GamePanel extends JPanel{
 	
 	final int originalTileSize = 16;
 	final int scaling_of_tiles = 3;
@@ -42,6 +43,9 @@ public class GamePanel extends JPanel{
 	private volatile boolean isRunning = false;
 	private Thread gameThread;
 	
+	/** Separate maximized game preview window (lazily created). */
+	private GamePreviewWindow gamePreviewWindow;
+	
     public GamePanel() 
     {
     	UI_Setup();
@@ -50,7 +54,7 @@ public class GamePanel extends JPanel{
     	InputManager.setCurrent(inputManager);
     }
 	
-	private void UI_Setup() {
+    private void UI_Setup() {
 	    this.setPreferredSize(new Dimension(screenWidth, screenHeight));
 	    this.setBackground(Color.BLACK);
 	    this.setDoubleBuffered(true);
@@ -62,6 +66,12 @@ public class GamePanel extends JPanel{
 	    javax.swing.JButton playBtn = new javax.swing.JButton("▶ Play");
 	    javax.swing.JButton pauseBtn = new javax.swing.JButton("⏸ Pause"); 
 	    javax.swing.JButton stopBtn = new javax.swing.JButton("⏹ Stop");
+	    
+	    JCheckBox maxWindowCheckBox = new JCheckBox("Maximized Window");
+	    maxWindowCheckBox.setBackground(Color.DARK_GRAY);
+	    maxWindowCheckBox.setForeground(Color.WHITE);
+	    maxWindowCheckBox.setFocusPainted(false);
+	    maxWindowCheckBox.setToolTipText("Auto-open a maximized game preview window when Play is pressed");
 	    
 	    pauseBtn.setEnabled(false);
 	    stopBtn.setEnabled(false);
@@ -104,15 +114,25 @@ public class GamePanel extends JPanel{
 	            }
 	        }
 	        
-	        startGame();
+	        // Open the maximized game preview window if the checkbox is checked
+	        if (maxWindowCheckBox.isSelected()) {
+	            // Use only the external maximized window — no in-tab game loop
+	            if (gamePreviewWindow == null) {
+	                gamePreviewWindow = new GamePreviewWindow();
+	            }
+	        } else {
+	            // Use the in-tab game loop (original behaviour)
+	            startGame();
+	            if (Main.getViewportTabs() != null) {
+	                Main.getViewportTabs().setSelectedIndex(1); 
+	            }
+	        }
+	        
 	        playBtn.setEnabled(false);
 	        pauseBtn.setEnabled(true);
 	        stopBtn.setEnabled(true);
 	        editorToolbar.setBackground(new Color(100, 40, 40)); 
 	        
-	        if (Main.getViewportTabs() != null) {
-	            Main.getViewportTabs().setSelectedIndex(1); 
-	        }
 	        // Request focus so keyboard input is captured immediately
 	        this.requestFocusInWindow();
 	    });
@@ -122,6 +142,9 @@ public class GamePanel extends JPanel{
 	        playBtn.setEnabled(true);
 	        pauseBtn.setEnabled(false);
 	        editorToolbar.setBackground(new Color(100, 100, 40));
+	        
+	        // Close the game window if open
+	        closeGamePreviewWindow();
 	    });
 
 	    stopBtn.addActionListener(e -> {
@@ -130,6 +153,9 @@ public class GamePanel extends JPanel{
 	        pauseBtn.setEnabled(false);
 	        stopBtn.setEnabled(false);
 	        editorToolbar.setBackground(Color.DARK_GRAY);
+	        
+	        // Close the game window if open
+	        closeGamePreviewWindow();
 	        
 	        // Full scene reload exactly like double-clicking a scene file
 	        if (prePlayScenePath != null) {
@@ -140,10 +166,12 @@ public class GamePanel extends JPanel{
 	            Main.getViewportTabs().setSelectedIndex(0); 
 	        }
 	    });
-
+	    
 	    editorToolbar.add(playBtn);
 	    editorToolbar.add(pauseBtn); 
 	    editorToolbar.add(stopBtn);
+	    editorToolbar.add(javax.swing.Box.createHorizontalStrut(10));
+	    editorToolbar.add(maxWindowCheckBox);
     editorToolbar.add(javax.swing.Box.createHorizontalStrut(20));
     
     fpsLabel = new javax.swing.JLabel("FPS: 0");
@@ -180,6 +208,13 @@ public class GamePanel extends JPanel{
 	    return this.editorToolbar;
 	}
 	
+	/** Updates the FPS label text on the editor toolbar (called from game loops). */
+	public void updateFpsLabel(int fps) {
+	    if (fpsLabel != null) {
+	        fpsLabel.setText("FPS: " + fps);
+	    }
+	}
+	
 	public void startGame() {
 	    if (isRunning) return;
 	    isRunning = true;
@@ -190,6 +225,14 @@ public class GamePanel extends JPanel{
 	public void stopGame() {
 	    isRunning = false;
 	    TimerManager.cancelAll();
+	}
+	
+	/** Closes the game preview window if it is open. */
+	private void closeGamePreviewWindow() {
+	    if (gamePreviewWindow != null) {
+	        gamePreviewWindow.dispose();
+	        gamePreviewWindow = null;
+	    }
 	}
 	
 	private void GameLoop() {
@@ -221,6 +264,10 @@ public class GamePanel extends JPanel{
             if (shouldRender) {
                 SwingUtilities.invokeLater(this::repaint);
                 frames++; // We requested a frame to be drawn!
+                // Signal the editor's 2FPS idle timer that cached data is stale
+                if (Main.editorPanel != null) {
+                    Main.editorPanel.markDirty();
+                }
             }
             
             // --- FPS COUNTER LOGIC ---
@@ -253,20 +300,24 @@ public class GamePanel extends JPanel{
     }
 	
     public void updateEachObject() {
-        // Only run gameplay scripts when the Game Preview tab is active.
-        // Otherwise the scripts would fight the editor's arrow gizmo dragging.
-        if (main.Main.getViewportTabs() != null && 
-            main.Main.getViewportTabs().getSelectedIndex() != 1) {
-            return;
-        }
-        
         // Ensure this panel's InputManager is active during script updates
         InputManager.setCurrent(inputManager);
         
         if (main.Main.activeScene != null && main.Main.activeScene.GetGameObjects() != null) {
-            for (GameObject obj : main.Main.activeScene.GetGameObjects()) {
+            // Flatten hierarchy so child objects' scripts also run
+            java.util.ArrayList<GameObject> allObjects = new java.util.ArrayList<>();
+            flattenForUpdate(main.Main.activeScene.GetGameObjects(), allObjects);
+            for (GameObject obj : allObjects) {
                 obj.UpdateEachScriptTheGameObjectHas();
             }
+        }
+    }
+    
+    private void flattenForUpdate(java.util.List<GameObject> source, java.util.List<GameObject> out) {
+        if (source == null) return;
+        for (GameObject obj : source) {
+            out.add(obj);
+            flattenForUpdate(obj.getChildren(), out);
         }
     }
 	
