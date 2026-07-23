@@ -112,7 +112,7 @@ public class AnimationComponent implements ScriptObject {
     // ==========================================
 
     /** All registered animation clips, keyed by name. */
-    private transient HashMap<String, AnimationClip> clips = new HashMap<>();
+    private HashMap<String, AnimationClip> clips = new HashMap<>();
 
     /** Index of the current frame within the active clip. */
     private transient int currentFrameIndex = 0;
@@ -139,6 +139,14 @@ public class AnimationComponent implements ScriptObject {
         if (clip == null || clip.name == null || clip.name.isEmpty()) return;
         if (clips == null) clips = new HashMap<>();
         clips.put(clip.name, clip);
+    }
+
+    /**
+     * Returns the clip with the given name, or null if it doesn't exist.
+     */
+    public AnimationClip getClip(String name) {
+        if (clips == null || name == null) return null;
+        return clips.get(name);
     }
 
     /**

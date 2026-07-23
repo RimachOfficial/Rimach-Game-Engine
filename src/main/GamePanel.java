@@ -210,6 +210,14 @@ public class GamePanel extends JPanel {
         this.addMouseListener(inputManager);
         this.addMouseMotionListener(inputManager);
 
+        // Request focus when the user clicks back into the game viewport
+        this.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent e) {
+                requestFocusInWindow();
+            }
+        });
+
         // Vital: The panel must be focusable to receive KeyEvents!
         this.setFocusable(true);
         this.requestFocusInWindow();

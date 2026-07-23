@@ -718,6 +718,7 @@ public class PropertiesWindowPanel extends JPanel {
             String[] clipNames = animComp.getClipNames();
             String[] comboItems = clipNames.length > 0 ? clipNames : new String[]{"(No clips)"};
             JComboBox<String> clipCombo = new JComboBox<>(comboItems);
+            clipCombo.setToolTipText("Select the animation clip to play during gameplay (toolbar ▶). Frame animates when the game loop is running.");
             String currClip = animComp.currentClip;
             if (currClip != null && !currClip.isEmpty()) {
                 clipCombo.setSelectedItem(currClip);
@@ -747,17 +748,46 @@ public class PropertiesWindowPanel extends JPanel {
             animButtonPanel.setBackground(Color.DARK_GRAY);
 
             JButton playBtn = new JButton("Play");
+            playBtn.setToolTipText("Resume animation playback. Frames advance during gameplay (toolbar ▶). In edit mode, snaps to frame 0 for preview.");
             playBtn.addActionListener(e -> {
                 String selected = (String) clipCombo.getSelectedItem();
                 if (selected != null && !selected.equals("(No clips)")) {
                     animComp.play(selected);
+                    // Immediately apply frame 0 to SpriteComponent so user sees the first frame
+                    components.AnimationComponent.AnimationClip clip = animComp.getClip(selected);
+                    if (clip != null && targetObject != null) {
+                        components.SpriteComponent sprite = targetObject.GetComponent(components.SpriteComponent.class);
+                        if (sprite != null && clip.frameX != null && clip.frameX.length > 0) {
+                            sprite.sourceX = clip.frameX[0];
+                            sprite.sourceY = clip.frameY[0];
+                            sprite.sourceWidth = clip.frameWidth;
+                            sprite.sourceHeight = clip.frameHeight;
+                        }
+                    }
+                    if (Main.editorPanel != null) Main.editorPanel.repaint();
                     if (Main.activeScene != null) Main.activeScene.markDirty();
                 }
             });
 
             JButton stopBtn = new JButton("Stop");
+            stopBtn.setToolTipText("Pause animation — freezes the current frame. Resume with Play. Only advances during gameplay (toolbar ▶).");
             stopBtn.addActionListener(e -> {
                 animComp.stop();
+                // Revert to frame 0 of the current clip so it shows the first frame
+                String current = animComp.currentClip;
+                if (current != null && !current.isEmpty()) {
+                    components.AnimationComponent.AnimationClip clip = animComp.getClip(current);
+                    if (clip != null && targetObject != null) {
+                        components.SpriteComponent sprite = targetObject.GetComponent(components.SpriteComponent.class);
+                        if (sprite != null && clip.frameX != null && clip.frameX.length > 0) {
+                            sprite.sourceX = clip.frameX[0];
+                            sprite.sourceY = clip.frameY[0];
+                            sprite.sourceWidth = clip.frameWidth;
+                            sprite.sourceHeight = clip.frameHeight;
+                        }
+                    }
+                }
+                if (Main.editorPanel != null) Main.editorPanel.repaint();
                 if (Main.activeScene != null) Main.activeScene.markDirty();
             });
 
