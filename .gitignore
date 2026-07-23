@@ -1,6 +1,9 @@
 # =========================================
 # Scene files & runtime data
 # =========================================
+assets/**/*.png
+assets/**/*.jpg
+assets/**/*.jpeg
 *_scene.json
 *.txt
 play_backup_scene.json
