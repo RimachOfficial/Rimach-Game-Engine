@@ -1,23 +1,34 @@
 # Contributing to Rimach Game Engine
 
-The Rimach Game Engine is **proprietary, closed-source software**. Public contributions are not accepted at this time.
-
-If you have been granted explicit permission by the copyright holder to contribute, please follow the guidelines below.
+The Rimach Game Engine is **proprietary, closed-source software**. By submitting a Pull Request, you agree to the terms outlined in this document.
 
 ---
 
 ## Table of Contents
 
-1. [Code of Conduct](#code-of-conduct)
-2. [How Can I Contribute?](#how-can-i-contribute)
+1. [Contributor License Agreement (CLA)](#contributor-license-agreement-cla)
+2. [Code of Conduct](#code-of-conduct)
+3. [How Can I Contribute?](#how-can-i-contribute)
    - [Reporting Bugs](#reporting-bugs)
    - [Suggesting Features](#suggesting-features)
    - [Improving Documentation](#improving-documentation)
    - [Submitting Code Changes](#submitting-code-changes)
-3. [Development Setup](#development-setup)
-4. [Coding Conventions](#coding-conventions)
-5. [Commit Message Guidelines](#commit-message-guidelines)
-6. [Pull Request Process](#pull-request-process)
+4. [Development Setup](#development-setup)
+5. [Coding Conventions](#coding-conventions)
+6. [Commit Message Guidelines](#commit-message-guidelines)
+7. [Pull Request Process](#pull-request-process)
+
+---
+
+## Contributor License Agreement (CLA)
+
+By submitting a Pull Request, you agree to the following:
+
+1. **Copyright Assignment.** You grant RimachOfficial full and exclusive copyright ownership of all code, documentation, and other materials you contribute. RimachOfficial may use, modify, and distribute your contributions as part of the project under its proprietary license without restriction or compensation.
+
+2. **Original Work.** You represent that your contributions are your original work and that you have the legal right to grant the rights described in this CLA.
+
+3. **No Implied License.** Nothing in this agreement grants you any license or right to use the project's code beyond what is explicitly stated in the project's license.
 
 ---
 

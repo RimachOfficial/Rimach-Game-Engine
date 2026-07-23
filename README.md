@@ -190,9 +190,11 @@ See the **[Engine Guide](docs/ENGINE_GUIDE.md)** for comprehensive documentation
 
 ## 🛠️ Contributing
 
-Contributions are welcome! Please read:
+Contributions are welcome! Before contributing, please read:
 - [Contributing Guidelines](CONTRIBUTING.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md)
+
+**Important:** By submitting a Pull Request, you agree to grant RimachOfficial full copyright ownership of your contributed code, or sign a Contributor License Agreement (CLA). See the [Contributing Guidelines](CONTRIBUTING.md) for details.
 
 **Quick start for contributors:**
 ```bash
