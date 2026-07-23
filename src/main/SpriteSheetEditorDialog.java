@@ -58,6 +58,7 @@ public class SpriteSheetEditorDialog extends JDialog {
     // Computed frame coordinates
     private final List<FrameRect> frames = new ArrayList<>();
     private int selectedFrameIndex = 0;
+    private final java.util.Set<Integer> multiSelectedIndices = new java.util.LinkedHashSet<>();
 
     // ==========================================
     // UI COMPONENTS
@@ -264,8 +265,13 @@ public class SpriteSheetEditorDialog extends JDialog {
         applyButton = new JButton("Apply to SpriteComponent");
         applyButton.setToolTipText("Apply current frame's source rect to the selected object's SpriteComponent");
 
+        JButton createClipButton = new JButton("Create Clip");
+        createClipButton.setToolTipText("Create an animation clip from selected frames (Ctrl+click to select multiple)");
+        createClipButton.addActionListener(e -> createAnimationClip());
+
         bottomPanel.add(frameSlider);
         bottomPanel.add(saveSlicingButton);
+        bottomPanel.add(createClipButton);
         bottomPanel.add(applyButton);
 
         JButton closeButton = new JButton("Close");
@@ -351,7 +357,7 @@ public class SpriteSheetEditorDialog extends JDialog {
         spritesheetPreviewPanel.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                handlePreviewClick(e.getX(), e.getY());
+                handlePreviewClick(e);
             }
         });
     }
@@ -410,9 +416,14 @@ public class SpriteSheetEditorDialog extends JDialog {
     /**
      * Converts a click on the spritesheet preview panel into a frame index
      * by reversing the draw transform, then sets the selection.
+     * Hold Ctrl (or Cmd) to multi-select frames — each Ctrl+click toggles
+     * the frame in/out of the multi-selection set.
      */
-    private void handlePreviewClick(int clickX, int clickY) {
+    private void handlePreviewClick(MouseEvent e) {
         if (textureImage == null || frames.isEmpty()) return;
+
+        int clickX = e.getX();
+        int clickY = e.getY();
 
         int w = spritesheetPreviewPanel.getWidth();
         int h = spritesheetPreviewPanel.getHeight();
@@ -431,12 +442,28 @@ public class SpriteSheetEditorDialog extends JDialog {
         float texX = (clickX - drawX) / scale;
         float texY = (clickY - drawY) / scale;
 
+        // Check the actual event for Ctrl (or Cmd on Mac)
+        boolean ctrlDown = e.isControlDown() || e.isMetaDown();
+
         // Find which frame contains this texture-space point
         for (int i = 0; i < frames.size(); i++) {
             FrameRect fr = frames.get(i);
             if (texX >= fr.x && texX <= fr.x + fr.width &&
                 texY >= fr.y && texY <= fr.y + fr.height) {
-                selectedFrameIndex = i;
+                if (ctrlDown) {
+                    // Toggle multi-selection for this frame
+                    if (multiSelectedIndices.contains(i)) {
+                        multiSelectedIndices.remove(i);
+                    } else {
+                        multiSelectedIndices.add(i);
+                    }
+                    // Ensure the primary selection follows the last clicked frame
+                    selectedFrameIndex = i;
+                } else {
+                    // Normal click: clear multi-selection, select single frame
+                    multiSelectedIndices.clear();
+                    selectedFrameIndex = i;
+                }
                 updateFrameNav();
                 refreshPreviews();
                 return;
@@ -685,7 +712,18 @@ public class SpriteSheetEditorDialog extends JDialog {
             float fw = fr.width * scale;
             float fh = fr.height * scale;
 
-            // Highlight selected frame
+            // Multi-selected frames (Ctrl+click) — blue highlight
+            if (multiSelectedIndices.contains(i)) {
+                g2.setColor(new Color(0, 100, 255, 100));
+                g2.fillRect((int) fx, (int) fy, (int) fw, (int) fh);
+                g2.setColor(Color.BLUE);
+                g2.setStroke(new BasicStroke(2.0f));
+                g2.drawRect((int) fx, (int) fy, (int) fw, (int) fh);
+                g2.setStroke(new BasicStroke(1.0f));
+                g2.setColor(new Color(255, 255, 0, 120));
+            }
+
+            // Primary (red) selected frame — drawn on top
             if (i == selectedFrameIndex) {
                 g2.setColor(new Color(255, 0, 0, 100));
                 g2.fillRect((int) fx, (int) fy, (int) fw, (int) fh);
@@ -694,7 +732,10 @@ public class SpriteSheetEditorDialog extends JDialog {
                 g2.drawRect((int) fx, (int) fy, (int) fw, (int) fh);
                 g2.setStroke(new BasicStroke(1.0f));
                 g2.setColor(new Color(255, 255, 0, 120));
-            } else {
+            }
+
+            // If neither multi nor primary — just draw the yellow outline
+            if (!multiSelectedIndices.contains(i) && i != selectedFrameIndex) {
                 g2.drawRect((int) fx, (int) fy, (int) fw, (int) fh);
             }
         }
@@ -910,6 +951,115 @@ public class SpriteSheetEditorDialog extends JDialog {
         } catch (IOException e) {
             // Silently ignore — sidecar config is optional
         }
+    }
+
+    // ==========================================
+    // CREATE ANIMATION CLIP
+    // ==========================================
+
+    /**
+     * Creates an AnimationClip from the currently selected frames and adds it
+     * to the AnimationComponent on the selected GameObject in the scene.
+     * <p>
+     * If frames have been multi-selected with Ctrl+click, those are used in
+     * the order they were selected. Otherwise, the single selected frame is used.
+     * </p>
+     */
+    private void createAnimationClip() {
+        if (Main.activeScene == null) {
+            JOptionPane.showMessageDialog(this, "No active scene.", "Error", JOptionPane.ERROR_MESSAGE);
+            return;
+        }
+
+        GameObject selected = Main.activeScene.getSelectedObject();
+        if (selected == null) {
+            JOptionPane.showMessageDialog(this, "No GameObject selected in the scene.",
+                    "No Selection", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        components.AnimationComponent animComp = selected.GetComponent(components.AnimationComponent.class);
+        if (animComp == null) {
+            JOptionPane.showMessageDialog(this,
+                    "Selected object has no AnimationComponent.\nAdd an AnimationComponent first.",
+                    "No AnimationComponent", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        if (frames.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "No frames available. Load a texture and configure the grid first.",
+                    "No Frames", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        // Determine which frames to use: multi-selected or single
+        java.util.List<Integer> selectedOrder = new java.util.ArrayList<>(multiSelectedIndices);
+        if (selectedOrder.isEmpty()) {
+            // Fall back to single selection
+            selectedOrder.add(selectedFrameIndex);
+        }
+
+        // Build frame arrays
+        int frameCount = selectedOrder.size();
+        int[] frameX = new int[frameCount];
+        int[] frameY = new int[frameCount];
+        for (int i = 0; i < frameCount; i++) {
+            FrameRect fr = frames.get(selectedOrder.get(i));
+            frameX[i] = fr.x;
+            frameY[i] = fr.y;
+        }
+
+        // Prompt: clip name
+        String clipName = JOptionPane.showInputDialog(this,
+                "Enter clip name (e.g. walk, attack, idle):",
+                "Clip Name", JOptionPane.PLAIN_MESSAGE);
+        if (clipName == null || clipName.trim().isEmpty()) return;
+        clipName = clipName.trim();
+
+        // Prompt: framerate
+        String fpsStr = JOptionPane.showInputDialog(this,
+                "Enter framerate (frames per second, e.g. 10):",
+                "Framerate", JOptionPane.PLAIN_MESSAGE);
+        if (fpsStr == null || fpsStr.trim().isEmpty()) return;
+        float fps = 10f;
+        try {
+            fps = Float.parseFloat(fpsStr.trim());
+            if (fps <= 0f) fps = 10f;
+        } catch (NumberFormatException ex) {
+            JOptionPane.showMessageDialog(this, "Invalid framerate. Using 10 FPS.", "Warning", JOptionPane.WARNING_MESSAGE);
+        }
+        float frameDuration = 1.0f / fps;
+
+        // Prompt: loop?
+        int loopChoice = JOptionPane.showConfirmDialog(this, "Loop this animation?", "Loop", JOptionPane.YES_NO_OPTION);
+        boolean loop = (loopChoice == JOptionPane.YES_OPTION);
+
+        // Create and add the clip
+        components.AnimationComponent.AnimationClip clip =
+                new components.AnimationComponent.AnimationClip(
+                        clipName, frameX, frameY,
+                        frameWidth, frameHeight,
+                        frameDuration, loop);
+        animComp.addClip(clip);
+        animComp.play(clipName);
+
+        // Also set the texture path on the SpriteComponent if not already set
+        components.SpriteComponent sprite = selected.GetComponent(components.SpriteComponent.class);
+        if (sprite != null && (sprite.texturePath == null || sprite.texturePath.isEmpty())) {
+            sprite.texturePath = texturePath;
+            sprite.sourceWidth = frameWidth;
+            sprite.sourceHeight = frameHeight;
+        }
+
+        if (Main.activeScene != null) Main.activeScene.markDirty();
+        // Refresh the inspector so the clip appears in the dropdown
+        Main.pwp.showObject(selected);
+
+        ConsolePanel.writeLine("SpriteSheetEditor: Created clip '" + clipName + "' (" + frameCount + " frames @ " + (int)fps + " FPS, loop=" + loop + ").");
+        JOptionPane.showMessageDialog(this,
+                String.format("Animation clip '%s' created (%d frames @ %.0f FPS, loop=%s).\nSelect the AnimationComponent in the Inspector to control it.",
+                        clipName, frameCount, fps, loop),
+                "Clip Created", JOptionPane.INFORMATION_MESSAGE);
     }
 
     // ==========================================

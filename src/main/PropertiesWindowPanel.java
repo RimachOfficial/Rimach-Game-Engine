@@ -55,8 +55,7 @@ public class PropertiesWindowPanel extends JPanel {
     private JButton attachScriptButton;
     private JButton removeScriptButton;
     private JButton addComponentButton;
-    private JPanel dynamicPropertiesPanel;
-
+        private JPanel dynamicPropertiesPanel;
 
     public PropertiesWindowPanel() {
         initializeUI();
@@ -706,6 +705,79 @@ public class PropertiesWindowPanel extends JPanel {
                     ex.printStackTrace();
                 }
             });
+
+        // ==========================================
+        // ANIMATION COMPONENT CONTROLS
+        // ==========================================
+        if (selectedScript instanceof components.AnimationComponent) {
+            components.AnimationComponent animComp = (components.AnimationComponent) selectedScript;
+
+            // Clip selector dropdown
+            JLabel clipLabel = new JLabel(" Animation Clip:", JLabel.LEFT);
+            clipLabel.setForeground(Color.WHITE);
+            String[] clipNames = animComp.getClipNames();
+            String[] comboItems = clipNames.length > 0 ? clipNames : new String[]{"(No clips)"};
+            JComboBox<String> clipCombo = new JComboBox<>(comboItems);
+            String currClip = animComp.currentClip;
+            if (currClip != null && !currClip.isEmpty()) {
+                clipCombo.setSelectedItem(currClip);
+            } else {
+                clipCombo.setSelectedIndex(0);
+            }
+            clipCombo.addActionListener(e -> {
+                String selected = (String) clipCombo.getSelectedItem();
+                if (selected != null && !selected.equals("(No clips)")) {
+                    animComp.play(selected);
+                    // Update the currentClip field text too
+                    try {
+                        java.lang.reflect.Field f = animComp.getClass().getField("currentClip");
+                        f.set(animComp, selected);
+                    } catch (Exception ex) {
+                        ex.printStackTrace();
+                    }
+                    if (Main.activeScene != null) Main.activeScene.markDirty();
+                    buildDynamicInspector();
+                }
+            });
+            dynamicPropertiesPanel.add(clipLabel);
+            dynamicPropertiesPanel.add(clipCombo);
+
+            // Play / Stop buttons row
+            JPanel animButtonPanel = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.CENTER, 4, 0));
+            animButtonPanel.setBackground(Color.DARK_GRAY);
+
+            JButton playBtn = new JButton("Play");
+            playBtn.addActionListener(e -> {
+                String selected = (String) clipCombo.getSelectedItem();
+                if (selected != null && !selected.equals("(No clips)")) {
+                    animComp.play(selected);
+                    if (Main.activeScene != null) Main.activeScene.markDirty();
+                }
+            });
+
+            JButton stopBtn = new JButton("Stop");
+            stopBtn.addActionListener(e -> {
+                animComp.stop();
+                if (Main.activeScene != null) Main.activeScene.markDirty();
+            });
+
+            JLabel frameInfoLabel = new JLabel("Frame: " + animComp.getCurrentFrameIndex());
+            frameInfoLabel.setForeground(Color.CYAN);
+
+            animButtonPanel.add(playBtn);
+            animButtonPanel.add(stopBtn);
+            animButtonPanel.add(frameInfoLabel);
+
+            // Use a wrapper panel that spans both columns
+            JPanel animControlsWrapper = new JPanel(new BorderLayout());
+            animControlsWrapper.setBackground(Color.DARK_GRAY);
+            animControlsWrapper.add(animButtonPanel, BorderLayout.CENTER);
+
+            // Add a blank label to fill the label column, then the wrapper on the right
+            dynamicPropertiesPanel.add(new JLabel(""));
+            dynamicPropertiesPanel.add(animControlsWrapper);
+
+        }
 
         // --- Regular public fields ---
         Field[] fields = selectedScript.getClass().getFields();
