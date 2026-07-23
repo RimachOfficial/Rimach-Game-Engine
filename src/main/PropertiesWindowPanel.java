@@ -600,7 +600,8 @@ public class PropertiesWindowPanel extends JPanel {
             "UIChatBoxComponent", 
             "UIShapeComponent",
             "UIColliderComponent",
-            "CameraFollowComponent"
+            "CameraFollowComponent",
+            "SpriteComponent"
         };
         
         
@@ -735,16 +736,67 @@ public class PropertiesWindowPanel extends JPanel {
                 dynamicPropertiesPanel.add(fieldLabel);
                 dynamicPropertiesPanel.add(combo);
             } else {
-                JTextField fieldInput = new JTextField();
-                try {
-                    Object value = field.get(selectedScript);
-                    fieldInput.setText(value != null ? value.toString() : "");
-                } catch (IllegalAccessException e) {
-                    continue;
+                // Special case: texturePath fields get a file-picker button
+                if (field.getName().equals("texturePath") && field.getType() == String.class) {
+                    JTextField fieldInput = new JTextField();
+                    try {
+                        Object value = field.get(selectedScript);
+                        fieldInput.setText(value != null ? value.toString() : "");
+                    } catch (IllegalAccessException e) {
+                        continue;
+                    }
+                    registerDynamicSubmitBehavior(fieldInput, field, selectedScript);
+                    
+                    JPanel filePickerPanel = new JPanel(new BorderLayout(4, 0));
+                    filePickerPanel.setBackground(Color.DARK_GRAY);
+                    filePickerPanel.add(fieldInput, BorderLayout.CENTER);
+                    
+                    JButton browseBtn = new JButton("Browse...");
+                    browseBtn.setFont(browseBtn.getFont().deriveFont((float)SettingsManager.getScaledSize(10)));
+                    browseBtn.addActionListener(evt -> {
+                        JFileChooser chooser = new JFileChooser(SettingsManager.texturesDir);
+                        chooser.setDialogTitle("Select Texture");
+                        chooser.setFileFilter(new FileNameExtensionFilter(
+                            "Image Files (PNG, JPG)", "png", "jpg", "jpeg"));
+                        if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+                            File selectedFile = chooser.getSelectedFile();
+                            // Compute relative path from the textures directory
+                            String absTexturesPath = new File(SettingsManager.texturesDir).getAbsolutePath();
+                            String absFilePath = selectedFile.getAbsolutePath();
+                            String relativePath;
+                            if (absFilePath.startsWith(absTexturesPath)) {
+                                relativePath = absFilePath.substring(absTexturesPath.length());
+                                if (relativePath.startsWith("/") || relativePath.startsWith("\\")) {
+                                    relativePath = relativePath.substring(1);
+                                }
+                            } else {
+                                relativePath = selectedFile.getName();
+                            }
+                            fieldInput.setText(relativePath);
+                            // Immediately commit the change
+                            try {
+                                field.set(selectedScript, relativePath);
+                            } catch (Exception ex) {
+                                ex.printStackTrace();
+                            }
+                        }
+                    });
+                    filePickerPanel.add(browseBtn, BorderLayout.EAST);
+                    
+                    dynamicPropertiesPanel.add(fieldLabel);
+                    dynamicPropertiesPanel.add(filePickerPanel);
+                } else {
+                    JTextField fieldInput = new JTextField();
+                    try {
+                        Object value = field.get(selectedScript);
+                        fieldInput.setText(value != null ? value.toString() : "");
+                    } catch (IllegalAccessException e) {
+                        continue;
+                    }
+                    registerDynamicSubmitBehavior(fieldInput, field, selectedScript);
+                    dynamicPropertiesPanel.add(fieldLabel);
+                    dynamicPropertiesPanel.add(fieldInput);
                 }
-                registerDynamicSubmitBehavior(fieldInput, field, selectedScript);
-                dynamicPropertiesPanel.add(fieldLabel);
-                dynamicPropertiesPanel.add(fieldInput);
             }
         }
 

@@ -22,6 +22,9 @@ public class SettingsManager {
     public static boolean isMaximized = false;
     public static Font uiFont = new Font("SansSerif", Font.PLAIN, baseFontSize);
 
+    /** Base directory for texture files (relative to project root). */
+    public static String texturesDir = "assets/textures/";
+
     private static final String SETTINGS_FILE = "settings.properties";
 
     /**
