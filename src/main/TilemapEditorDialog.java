@@ -89,7 +89,8 @@ public class TilemapEditorDialog extends JDialog {
 
     /**
      * Runtime layer data used by the editor. Each layer has its own tile grid,
-     * tileset image reference, and a layer-wide collision flag.
+     * tileset image reference, a layer-wide collision flag, and an optional
+     * per-tile collision grid.
      */
     private static class EditorLayer {
         String name;
@@ -97,7 +98,8 @@ public class TilemapEditorDialog extends JDialog {
         String tileSetTexturePath;    // path relative to textures dir
         BufferedImage tileSetImage;   // runtime tileset image (transient)
         int tileSetColumns;           // columns in the tileset spritesheet
-        boolean hasCollision;         // layer-wide collision flag
+        boolean hasCollision;         // layer-wide collision flag (fallback)
+        boolean[][] collision;        // per-tile collision grid [col][row], null = use hasCollision
 
         EditorLayer(String name, int mapW, int mapH) {
             this.name = name;
@@ -111,6 +113,61 @@ public class TilemapEditorDialog extends JDialog {
             this.tileSetImage = null;
             this.tileSetColumns = 4;
             this.hasCollision = false;
+            this.collision = null; // null = use layer-wide hasCollision
+        }
+
+        /** Returns whether the tile at (col, row) is blocked. */
+        boolean isTileBlocked(int col, int row) {
+            if (col < 0 || col >= tiles.length || row < 0 || row >= tiles[col].length) return false;
+            if (tiles[col][row] < 0) return false; // empty = not blocked
+            if (collision != null) {
+                // Per-tile grid takes precedence
+                if (col < collision.length && collision[col] != null && row < collision[col].length) {
+                    return collision[col][row];
+                }
+                return false;
+            }
+            // Layer-wide fallback
+            return hasCollision;
+        }
+
+        /** Toggles per-tile collision at (col, row). Returns the new state. */
+        boolean toggleTileCollision(int col, int row) {
+            if (col < 0 || col >= tiles.length || row < 0 || row >= tiles[col].length) return false;
+            if (tiles[col][row] < 0) return false; // empty tiles cannot have collision
+            if (collision == null) {
+                // Initialize per-tile grid from layer-wide flag
+                collision = new boolean[tiles.length][];
+                for (int c = 0; c < tiles.length; c++) {
+                    collision[c] = new boolean[tiles[c].length];
+                    if (hasCollision) {
+                        // Seed with current layer-wide state
+                        for (int r = 0; r < tiles[c].length; r++) {
+                            collision[c][r] = (tiles[c][r] >= 0);
+                        }
+                    }
+                }
+            }
+            collision[col][row] = !collision[col][row];
+            return collision[col][row];
+        }
+
+        /** Sets per-tile collision at (col, row) to the given state. */
+        void setTileCollision(int col, int row, boolean blocked) {
+            if (col < 0 || col >= tiles.length || row < 0 || row >= tiles[col].length) return;
+            if (tiles[col][row] < 0) return;
+            if (collision == null) {
+                collision = new boolean[tiles.length][];
+                for (int c = 0; c < tiles.length; c++) {
+                    collision[c] = new boolean[tiles[c].length];
+                    if (hasCollision) {
+                        for (int r = 0; r < tiles[c].length; r++) {
+                            collision[c][r] = (tiles[c][r] >= 0);
+                        }
+                    }
+                }
+            }
+            collision[col][row] = blocked;
         }
     }
 
@@ -796,17 +853,16 @@ public class TilemapEditorDialog extends JDialog {
                 }
             }
 
-            // Copy collision layer-wide: if ANY tile has collision in the old format,
-            // set the layer collision flag to true
+            // Copy per-tile collision grid from the old format
             if (data.collision != null) {
+                layer.collision = new boolean[mapWidth][mapHeight];
                 boolean anyCollision = false;
-                for (int col = 0; col < copyW && !anyCollision; col++) {
-                    for (int row = 0; row < copyH && !anyCollision; row++) {
-                        if (col < data.collision.length && row < data.collision[col].length) {
-                            if (data.collision[col][row]) {
-                                anyCollision = true;
-                            }
-                        }
+                for (int col = 0; col < mapWidth; col++) {
+                    for (int row = 0; row < mapHeight; row++) {
+                        boolean blocked = col < data.collision.length && row < data.collision[col].length
+                            && data.collision[col][row];
+                        layer.collision[col][row] = blocked;
+                        if (blocked) anyCollision = true;
                     }
                 }
                 layer.hasCollision = anyCollision;
@@ -913,6 +969,17 @@ public class TilemapEditorDialog extends JDialog {
                 editorLayer.tileSetTexturePath = srcLayer.tileSetTexturePath != null ? srcLayer.tileSetTexturePath : "";
                 editorLayer.tileSetColumns = Math.max(1, srcLayer.tileSetColumns);
                 editorLayer.hasCollision = srcLayer.hasCollision;
+                // Load per-tile collision grid if present
+                if (srcLayer.collision != null) {
+                    editorLayer.collision = new boolean[mapWidth][mapHeight];
+                    for (int c = 0; c < mapWidth && c < srcLayer.collision.length; c++) {
+                        if (srcLayer.collision[c] != null) {
+                            for (int r = 0; r < mapHeight && r < srcLayer.collision[c].length; r++) {
+                                editorLayer.collision[c][r] = srcLayer.collision[c][r];
+                            }
+                        }
+                    }
+                }
                 layers.add(editorLayer);
                 // Load tileset for this layer
                 loadTilesetForLayer(editorLayer);
@@ -971,6 +1038,19 @@ public class TilemapEditorDialog extends JDialog {
             destLayer.tileSetTexturePath = editorLayer.tileSetTexturePath;
             destLayer.tileSetColumns = editorLayer.tileSetColumns;
             destLayer.hasCollision = editorLayer.hasCollision;
+            // Export per-tile collision grid if it exists
+            if (editorLayer.collision != null) {
+                destLayer.collision = new boolean[mapWidth][mapHeight];
+                for (int c = 0; c < mapWidth; c++) {
+                    for (int r = 0; r < mapHeight; r++) {
+                        destLayer.collision[c][r] = c < editorLayer.collision.length
+                            && editorLayer.collision[c] != null && r < editorLayer.collision[c].length
+                            && editorLayer.collision[c][r];
+                    }
+                }
+            } else {
+                destLayer.collision = null;
+            }
             data.layers.add(destLayer);
         }
 
@@ -1277,9 +1357,8 @@ public class TilemapEditorDialog extends JDialog {
                     // Empty cells (-1): draw nothing — let underlying layers show through
                     // Grid lines and the active-layer collision overlay handle the rest.
 
-                    // Collision overlay: for the active layer, show red over painted tiles
-                    // only (not the entire layer). Collision only matters where tiles exist.
-                    if (isActiveLayer && layer.hasCollision && tileId >= 0) {
+                    // Collision overlay: for the active layer, show red over blocked tiles
+                    if (isActiveLayer && tileId >= 0 && layer.isTileBlocked(col, row)) {
                         g2.setColor(new Color(255, 0, 0, 80));
                         g2.fillRect(drawX, drawY, tw, th);
                     }

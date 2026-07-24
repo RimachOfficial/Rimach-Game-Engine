@@ -6,7 +6,7 @@ import java.util.List;
  * Pure-data container for a multi-layer tilemap loaded from an external JSON file.
  * <p>
  * This replaces the single-layer {@link TilemapData} format with support for
- * multiple named layers, each with its own tileset and a layer-wide collision flag.
+ * multiple named layers, each with its own tileset and per-tile collision grid.
  * All layers share the same tile dimensions and map dimensions.
  * </p>
  *
@@ -23,14 +23,16 @@ import java.util.List;
  *       "tiles": [[0,0,0,1,2,...], ...],
  *       "tileSetTexturePath": "terrain.png",
  *       "tileSetColumns": 8,
- *       "hasCollision": false
+ *       "hasCollision": false,
+ *       "collision": null
  *     },
  *     {
  *       "name": "Walls",
  *       "tiles": [[-1,-1,...], ...],
  *       "tileSetTexturePath": "walls.png",
  *       "tileSetColumns": 4,
- *       "hasCollision": true
+ *       "hasCollision": false,
+ *       "collision": [[false,false,true,true,...], ...]
  *     }
  *   ]
  * }
@@ -42,9 +44,11 @@ import java.util.List;
  *   <li>{@code 0} and above = index into the layer's tileset grid.</li>
  * </ul>
  *
- * <p><b>Collision:</b> Each layer has a single {@code hasCollision} boolean.
- * If true, the <b>entire</b> layer acts as collision. During pathfinding,
- * any tile that has at least one layer with {@code hasCollision=true} is blocked.</p>
+ * <p><b>Collision:</b> Each layer supports both a legacy {@code hasCollision}
+ * boolean flag (layer-wide, all painted tiles blocked) and a per-tile
+ * {@code collision} boolean grid {@code [col][row]}. If the per-tile grid is
+ * non-null, it takes precedence over the layer-wide flag. During pathfinding,
+ * a tile is blocked if <b>any</b> layer considers it blocked.</p>
  */
 public class TilemapLayeredData {
 
@@ -72,7 +76,7 @@ public class TilemapLayeredData {
     public List<Layer> layers;
 
     /**
-     * A single tilemap layer with its own tileset and collision flag.
+     * A single tilemap layer with its own tileset and collision data.
      */
     public static class Layer {
         /** Display name for this layer (e.g. "Ground", "Walls", "Objects"). */
@@ -94,10 +98,19 @@ public class TilemapLayeredData {
         public int tileSetColumns;
 
         /**
-         * Layer-wide collision flag.
-         * If true, the entire layer is considered blocked for pathfinding.
+         * Layer-wide collision flag (legacy).
+         * When true and {@link #collision} is null, all painted tiles on this
+         * layer are considered blocked.
          */
         public boolean hasCollision;
+
+        /**
+         * Per-tile collision grid {@code [col][row]}.
+         * <code>true</code> = blocked, <code>false</code> = passable.
+         * When non-null, this takes precedence over {@link #hasCollision}.
+         * When null, the layer-wide flag is used instead.
+         */
+        public boolean[][] collision;
     }
 
     // ==========================================

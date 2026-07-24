@@ -86,8 +86,8 @@ public class TilemapComponent implements ScriptObject {
     /** Cached tileset images for layered rendering: index in list matches layer index. */
     private transient BufferedImage[] layerTilesetImages = null;
 
-    /** Prevents repeated failed load attempts each frame. */
-    private transient boolean loadAttempted = false;
+    /** Tracks the last path we attempted to load, so we can detect changes and hot-reload. */
+    private transient String lastLoadedPath = null;
 
     // ==========================================
     // JSON LOADING
@@ -104,7 +104,7 @@ public class TilemapComponent implements ScriptObject {
      */
     public void loadTilemap(String filePath) {
         this.tilemapFilePath = filePath;
-        loadAttempted = false; // Allow retry
+        lastLoadedPath = null; // Force reload on next Update()/Render()
         internalLoad();
     }
 
@@ -122,8 +122,12 @@ public class TilemapComponent implements ScriptObject {
         layerTilesetImages = null;
 
         if (tilemapFilePath == null || tilemapFilePath.isEmpty()) {
+            lastLoadedPath = "";
             return;
         }
+
+        // Record this path as loaded (even if it fails, we don't retry until path changes)
+        lastLoadedPath = tilemapFilePath;
 
         Gson gson = new Gson();
         try (FileReader reader = new FileReader(tilemapFilePath)) {
@@ -177,11 +181,9 @@ public class TilemapComponent implements ScriptObject {
 
     @Override
     public void Update(GameObject parent) {
-        // Lazy-load the tilemap on the first update after the game starts.
-        // This keeps scene loading fast — the heavy JSON + texture I/O
-        // happens at runtime when Play is pressed.
-        if (tilemapData == null && tilemapLayeredData == null && !loadAttempted) {
-            loadAttempted = true;
+        // Hot-reload: if the path was changed externally (e.g. via the editor's
+        // property panel or a script), reload the tilemap automatically.
+        if (!java.util.Objects.equals(tilemapFilePath, lastLoadedPath)) {
             internalLoad();
         }
     }
@@ -231,9 +233,8 @@ public class TilemapComponent implements ScriptObject {
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
-        // Lazy-load on first render (works in editor view where Update() is never called)
-        if (tilemapData == null && tilemapLayeredData == null && !loadAttempted) {
-            loadAttempted = true;
+        // Hot-reload (also handles first load in editor view where Update() is never called)
+        if (!java.util.Objects.equals(tilemapFilePath, lastLoadedPath)) {
             internalLoad();
         }
 
@@ -382,9 +383,12 @@ public class TilemapComponent implements ScriptObject {
      * means the cell is blocked.
      * </p>
      * <p>
-     * For layered tilemaps, a cell is blocked if <b>any</b> layer has
-     * {@code hasCollision = true}. For single-layer tilemaps, the per-tile
-     * collision grid is returned (backward compatible).
+     * For layered tilemaps, a cell is blocked if <b>any</b> layer considers
+     * it blocked. Each layer checks first its per-tile {@code collision}
+     * grid if present, otherwise falls back to the layer-wide
+     * {@code hasCollision} flag (all painted tiles blocked).
+     * For single-layer tilemaps, the per-tile collision grid is returned
+     * (backward compatible).
      * </p>
      *
      * @return a merged collision boolean[][] derived from all layers,
@@ -397,23 +401,35 @@ public class TilemapComponent implements ScriptObject {
             return tilemapData.collision;
         }
 
-        // Layered format: merge all layers' collision — a cell is blocked
-        // if ANY layer has hasCollision=true AND that layer has a tile painted there.
+        // Layered format: merge all layers' collision
         if (tilemapLayeredData != null && tilemapLayeredData.layers != null) {
             int w = tilemapLayeredData.mapWidth;
             int h = tilemapLayeredData.mapHeight;
             boolean[][] merged = new boolean[w][h];
 
             for (TilemapLayeredData.Layer layer : tilemapLayeredData.layers) {
-                if (!layer.hasCollision) continue;
                 if (layer.tiles == null) continue;
-                // Mark cells as blocked only where this layer actually has tiles painted
-                for (int col = 0; col < w && col < layer.tiles.length; col++) {
-                    int[] tileColumn = layer.tiles[col];
-                    if (tileColumn == null) continue;
-                    for (int row = 0; row < h && row < tileColumn.length; row++) {
-                        if (tileColumn[row] >= 0) {
-                            merged[col][row] = true;
+                
+                if (layer.collision != null) {
+                    // Per-tile collision grid takes precedence
+                    for (int col = 0; col < w && col < layer.collision.length; col++) {
+                        boolean[] collColumn = layer.collision[col];
+                        if (collColumn == null) continue;
+                        for (int row = 0; row < h && row < collColumn.length; row++) {
+                            if (collColumn[row]) {
+                                merged[col][row] = true;
+                            }
+                        }
+                    }
+                } else if (layer.hasCollision) {
+                    // Layer-wide collision fallback: all painted tiles blocked
+                    for (int col = 0; col < w && col < layer.tiles.length; col++) {
+                        int[] tileColumn = layer.tiles[col];
+                        if (tileColumn == null) continue;
+                        for (int row = 0; row < h && row < tileColumn.length; row++) {
+                            if (tileColumn[row] >= 0) {
+                                merged[col][row] = true;
+                            }
                         }
                     }
                 }
@@ -425,22 +441,90 @@ public class TilemapComponent implements ScriptObject {
         return new boolean[][]{{false}};
     }
 
+    /**
+     * Returns whether the given world-space position is on a blocked tile.
+     * <p>
+     * If the position is outside the map bounds, it is considered blocked
+     * (returning {@code true}) to keep entities within the map.
+     * </p>
+     * <p>
+     * For layered tilemaps, a position is blocked if <b>any</b> layer
+     * considers it blocked. Each layer checks first its per-tile
+     * {@code collision} grid if present, otherwise falls back to the
+     * layer-wide {@code hasCollision} flag.
+     * For single-layer tilemaps, the per-tile collision grid is checked.
+     * </p>
+     *
+     * @param pixelX world-space X position
+     * @param pixelY world-space Y position
+     * @return true if the tile at this position is blocked or out of bounds
+     */
+    public boolean isBlocked(float pixelX, float pixelY) {
+        int tw = getTileWidth();
+        int th = getTileHeight();
+        int mw = getMapWidth();
+        int mh = getMapHeight();
+        if (tw <= 0 || th <= 0) return false;
+
+        int col = (int) (pixelX / tw);
+        int row = (int) (pixelY / th);
+        if (col < 0 || col >= mw) return true;
+        if (row < 0 || row >= mh) return true;
+
+        // Single-layer format
+        if (tilemapData != null && tilemapData.collision != null) {
+            if (col >= tilemapData.collision.length) return true;
+            boolean[] collisionColumn = tilemapData.collision[col];
+            if (collisionColumn == null || row >= collisionColumn.length) return true;
+            return collisionColumn[row];
+        }
+
+        // Layered format: a position is blocked if any layer considers it blocked
+        if (tilemapLayeredData != null && tilemapLayeredData.layers != null) {
+            for (TilemapLayeredData.Layer layer : tilemapLayeredData.layers) {
+                if (layer.tiles == null) continue;
+                // Check if this cell has a tile painted
+                boolean hasTile = col >= 0 && col < layer.tiles.length
+                    && layer.tiles[col] != null && row >= 0 && row < layer.tiles[col].length
+                    && layer.tiles[col][row] >= 0;
+                if (!hasTile) continue;
+
+                if (layer.collision != null) {
+                    // Per-tile collision grid takes precedence
+                    if (col < layer.collision.length && layer.collision[col] != null
+                        && row < layer.collision[col].length && layer.collision[col][row]) {
+                        return true;
+                    }
+                } else if (layer.hasCollision) {
+                    // Layer-wide flag fallback
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     // ==========================================
     // COORDINATE CONVERSION
     // ==========================================
 
-    /** Returns the tile width from whichever data format is loaded. */
+    /** Returns the tile width from whichever data format is loaded, factoring in scale. */
     private int getTileWidth() {
-        if (tilemapData != null) return tilemapData.tileWidth;
-        if (tilemapLayeredData != null) return tilemapLayeredData.tileWidth;
-        return 32;
+        int baseW;
+        if (tilemapData != null) baseW = tilemapData.tileWidth;
+        else if (tilemapLayeredData != null) baseW = tilemapLayeredData.tileWidth;
+        else baseW = 32;
+        return Math.max(1, Math.round(baseW * scale));
     }
 
-    /** Returns the tile height from whichever data format is loaded. */
+    /** Returns the tile height from whichever data format is loaded, factoring in scale. */
     private int getTileHeight() {
-        if (tilemapData != null) return tilemapData.tileHeight;
-        if (tilemapLayeredData != null) return tilemapLayeredData.tileHeight;
-        return 32;
+        int baseH;
+        if (tilemapData != null) baseH = tilemapData.tileHeight;
+        else if (tilemapLayeredData != null) baseH = tilemapLayeredData.tileHeight;
+        else baseH = 32;
+        return Math.max(1, Math.round(baseH * scale));
     }
 
     /** Returns the map width in tiles from whichever data format is loaded. */
@@ -553,61 +637,6 @@ public class TilemapComponent implements ScriptObject {
         }
 
         return -1;
-    }
-
-    /**
-     * Returns whether the given world-space position is on a blocked tile.
-     * <p>
-     * If the position is outside the map bounds, it is considered blocked
-     * (returning {@code true}) to keep entities within the map.
-     * </p>
-     * <p>
-     * For layered tilemaps, a position is blocked if <b>any</b> layer has
-     * {@code hasCollision = true}. For single-layer tilemaps, the per-tile
-     * collision grid is checked.
-     * </p>
-     *
-     * @param pixelX world-space X position
-     * @param pixelY world-space Y position
-     * @return true if the tile at this position is blocked or out of bounds
-     */
-    public boolean isBlocked(float pixelX, float pixelY) {
-        int tw = getTileWidth();
-        int th = getTileHeight();
-        int mw = getMapWidth();
-        int mh = getMapHeight();
-        if (tw <= 0 || th <= 0) return false;
-
-        int col = (int) (pixelX / tw);
-        int row = (int) (pixelY / th);
-        if (col < 0 || col >= mw) return true;
-        if (row < 0 || row >= mh) return true;
-
-        // Single-layer format
-        if (tilemapData != null && tilemapData.collision != null) {
-            if (col >= tilemapData.collision.length) return true;
-            boolean[] collisionColumn = tilemapData.collision[col];
-            if (collisionColumn == null || row >= collisionColumn.length) return true;
-            return collisionColumn[row];
-        }
-
-        // Layered format: a position is blocked if any collision layer has a tile there
-        if (tilemapLayeredData != null && tilemapLayeredData.layers != null) {
-            for (TilemapLayeredData.Layer layer : tilemapLayeredData.layers) {
-                if (!layer.hasCollision) continue;
-                if (layer.tiles == null) continue;
-                if (col >= 0 && col < layer.tiles.length) {
-                    int[] tileColumn = layer.tiles[col];
-                    if (tileColumn != null && row >= 0 && row < tileColumn.length) {
-                        if (tileColumn[row] >= 0) {
-                            return true;
-                        }
-                    }
-                }
-            }
-        }
-
-        return false;
     }
 
     // ==========================================
