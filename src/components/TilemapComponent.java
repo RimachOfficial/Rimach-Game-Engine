@@ -215,11 +215,7 @@ public class TilemapComponent implements ScriptObject {
             return null;
         }
 
-        // Relative path — try TextureManager (textures dir), then tilemaps dir
-        BufferedImage img = TextureManager.getOrLoadTexture(path);
-        if (img != null) return img;
-
-        // Fallback: try tilemaps dir
+        // Relative path — try tilemaps dir first (textures live alongside the tilemap config)
         File tilemapsFile = new File(SettingsManager.tilemapsDir + path);
         if (tilemapsFile.exists()) {
             try {
@@ -228,6 +224,11 @@ public class TilemapComponent implements ScriptObject {
                 main.ConsolePanel.writeLine("TilemapComponent: Failed to load tileset (tilemaps): " + path);
             }
         }
+
+        // Fallback: try TextureManager (assets/textures/ dir)
+        BufferedImage img = TextureManager.getOrLoadTexture(path);
+        if (img != null) return img;
+
         return null;
     }
 
@@ -510,7 +511,7 @@ public class TilemapComponent implements ScriptObject {
     // ==========================================
 
     /** Returns the tile width from whichever data format is loaded, factoring in scale. */
-    private int getTileWidth() {
+    public int getTileWidth() {
         int baseW;
         if (tilemapData != null) baseW = tilemapData.tileWidth;
         else if (tilemapLayeredData != null) baseW = tilemapLayeredData.tileWidth;
@@ -519,7 +520,7 @@ public class TilemapComponent implements ScriptObject {
     }
 
     /** Returns the tile height from whichever data format is loaded, factoring in scale. */
-    private int getTileHeight() {
+    public int getTileHeight() {
         int baseH;
         if (tilemapData != null) baseH = tilemapData.tileHeight;
         else if (tilemapLayeredData != null) baseH = tilemapLayeredData.tileHeight;
@@ -528,14 +529,14 @@ public class TilemapComponent implements ScriptObject {
     }
 
     /** Returns the map width in tiles from whichever data format is loaded. */
-    private int getMapWidth() {
+    public int getMapWidth() {
         if (tilemapData != null) return tilemapData.mapWidth;
         if (tilemapLayeredData != null) return tilemapLayeredData.mapWidth;
         return 0;
     }
 
     /** Returns the map height in tiles from whichever data format is loaded. */
-    private int getMapHeight() {
+    public int getMapHeight() {
         if (tilemapData != null) return tilemapData.mapHeight;
         if (tilemapLayeredData != null) return tilemapLayeredData.mapHeight;
         return 0;
