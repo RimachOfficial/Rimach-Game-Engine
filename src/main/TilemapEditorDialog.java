@@ -4,6 +4,8 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import engine.TextureManager;
 import engine.TilemapData;
+import engine.TilemapLayeredData;
+import java.awt.AlphaComposite;
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -24,16 +26,20 @@ import java.io.File;
 import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.Box;
 import javax.swing.BoxLayout;
+import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JDialog;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -42,23 +48,26 @@ import javax.swing.JSplitPane;
 import javax.swing.JTextField;
 import javax.swing.border.EmptyBorder;
 import javax.swing.border.LineBorder;
+import javax.swing.event.ListSelectionEvent;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
 /**
- * A visual tilemap editor that lets users paint tiles onto a grid,
- * toggle collision, and save/load in the {@link TilemapData} JSON format.
+ * A visual multi-layer tilemap editor that lets users paint tiles onto a grid
+ * across multiple layers, each with its own tileset and layer-wide collision flag.
  * <p>
- * Accessible from Tools &rarr; Tilemap Editor in the main menu.
+ * Accessible from Tools → Tilemap Editor in the main menu.
  * </p>
  *
  * <h3>Workflow</h3>
  * <ol>
- *   <li>Load a tileset texture via Browse / Load.</li>
- *   <li>Click a tile in the palette (right panel) to select it as the brush.</li>
- *   <li>Click or drag on the map canvas (left panel) to paint.</li>
- *   <li>Right-click to erase (set tile ID to -1).</li>
- *   <li>Use the collision checkbox to toggle collision overlay mode.</li>
- *   <li>Save the result as a {@code .json} file usable by TilemapComponent.</li>
+ *   <li>Use "Add Layer" to create a new layer, then load a tileset for it.</li>
+ *   <li>Select a layer from the list. Its tileset appears in the palette panel.</li>
+ *   <li>Click a tile in the palette to select the brush.</li>
+ *   <li>Click or drag on the map canvas to paint onto the active layer.</li>
+ *   <li>Right-click to erase on the active layer.</li>
+ *   <li>Toggle the layer collision checkbox to make the entire layer blocked.</li>
+ *   <li>"Import Config to Layer" loads an existing single-layer tilemap_configs JSON.</li>
+ *   <li>Save/Open uses the layered JSON format ({@link TilemapLayeredData}).</li>
  * </ol>
  */
 public class TilemapEditorDialog extends JDialog {
@@ -71,52 +80,95 @@ public class TilemapEditorDialog extends JDialog {
     private static final int PALETTE_TILE_SIZE = 48;
     private static final int DEFAULT_MAP_W = 20;
     private static final int DEFAULT_MAP_H = 15;
+    private static final String TEXTURES_DIR = SettingsManager.texturesDir;
+    private static final String TILEMAP_CONFIGS_DIR = SettingsManager.tilemapConfigsDir;
+
+    // ==========================================
+    // LAYER DATA CLASS
+    // ==========================================
+
+    /**
+     * Runtime layer data used by the editor. Each layer has its own tile grid,
+     * tileset image reference, and a layer-wide collision flag.
+     */
+    private static class EditorLayer {
+        String name;
+        int[][] tiles;               // [col][row], -1 = empty
+        String tileSetTexturePath;    // path relative to textures dir
+        BufferedImage tileSetImage;   // runtime tileset image (transient)
+        int tileSetColumns;           // columns in the tileset spritesheet
+        boolean hasCollision;         // layer-wide collision flag
+
+        EditorLayer(String name, int mapW, int mapH) {
+            this.name = name;
+            this.tiles = new int[mapW][mapH];
+            for (int col = 0; col < mapW; col++) {
+                for (int row = 0; row < mapH; row++) {
+                    this.tiles[col][row] = -1; // empty by default
+                }
+            }
+            this.tileSetTexturePath = "";
+            this.tileSetImage = null;
+            this.tileSetColumns = 4;
+            this.hasCollision = false;
+        }
+    }
 
     // ==========================================
     // DATA STATE
     // ==========================================
-    private String tileSetTexturePath = "";
-    private BufferedImage tileSetImage = null;
-    private int tileSetColumns = 4;
-
     private int tileWidth = 32;
     private int tileHeight = 32;
     private int mapWidth = DEFAULT_MAP_W;
     private int mapHeight = DEFAULT_MAP_H;
 
-    /** Tile ID grid: [col][row], -1 = empty. */
-    private int[][] tiles;
-    /** Collision grid: [col][row], true = blocked. */
-    private boolean[][] collision;
+    /** Ordered list of layers (index 0 = bottom/background). */
+    private final List<EditorLayer> layers = new ArrayList<>();
+
+    /** Index of the currently active (selected) layer. -1 if no layers. */
+    private int activeLayerIndex = -1;
 
     /** Currently selected tile ID in the palette (0-based). */
     private int brushTileId = 0;
 
-    /** Whether collision editing mode is active. */
-    private boolean collisionMode = false;
-
-    /** Whether a tilemap has been loaded or created. */
+    /** Whether a tilemap has unsaved changes. */
     private boolean hasUnsavedChanges = false;
 
     // ==========================================
     // UI COMPONENTS
     // ==========================================
-    private JTextField tilesetPathField;
     private JTextField mapWidthField;
     private JTextField mapHeightField;
     private JTextField tileWField;
     private JTextField tileHField;
     private JLabel brushPreviewLabel;
-    private JCheckBox collisionCheckBox;
+
+    /** Layer-wide collision checkbox — replaces per-tile collision. */
+    private JCheckBox layerCollisionCheckBox;
+
+    /** Layer name text field (edits the active layer's name). */
+    private JTextField layerNameField;
+
+    /** The tileset path field for the active layer. */
+    private JTextField tilesetPathField;
 
     private JPanel mapCanvas;
     private JPanel palettePanel;
 
+    /** Layer list UI. */
+    private JList<String> layerList;
+    private DefaultListModel<String> layerListModel;
+
     private JButton browseButton;
-    private JButton loadButton;
+    private JButton loadTilesetButton;
+    private JButton addLayerButton;
+    private JButton removeLayerButton;
+    private JButton importLayerButton;
+    private JButton moveLayerUpButton;
+    private JButton moveLayerDownButton;
     private JButton newButton;
-    private JButton saveButton;
     private JButton openButton;
+    private JButton saveButton;
     private JButton resizeButton;
     private JButton clearButton;
     private JButton fillButton;
@@ -135,8 +187,8 @@ public class TilemapEditorDialog extends JDialog {
     // ==========================================
 
     public TilemapEditorDialog(JFrame owner) {
-        super(owner, "Tilemap Editor", false);
-        setSize(SettingsManager.getScaledSize(950), SettingsManager.getScaledSize(650));
+        super(owner, "Tilemap Editor (Layered)", false);
+        setSize(SettingsManager.getScaledSize(1024), SettingsManager.getScaledSize(700));
         setLocationRelativeTo(owner);
         setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         setLayout(new BorderLayout(8, 8));
@@ -153,15 +205,26 @@ public class TilemapEditorDialog extends JDialog {
     // ==========================================
 
     private void initEmptyMap() {
-        tiles = new int[mapWidth][mapHeight];
-        collision = new boolean[mapWidth][mapHeight];
-        for (int col = 0; col < mapWidth; col++) {
-            for (int row = 0; row < mapHeight; row++) {
-                tiles[col][row] = 0; // fill with first tile by default
-                collision[col][row] = false;
-            }
-        }
+        layers.clear();
+        activeLayerIndex = -1;
+        // Start with one default layer
+        EditorLayer defaultLayer = new EditorLayer("Layer 1", mapWidth, mapHeight);
+        defaultLayer.tileSetTexturePath = "";
+        defaultLayer.tileSetImage = null;
+        defaultLayer.tileSetColumns = 4;
+        defaultLayer.hasCollision = false;
+        layers.add(defaultLayer);
+        activeLayerIndex = 0;
         hasUnsavedChanges = false;
+    }
+
+    // ==========================================
+    // ACTIVE LAYER GETTER
+    // ==========================================
+
+    private EditorLayer getActiveLayer() {
+        if (activeLayerIndex < 0 || activeLayerIndex >= layers.size()) return null;
+        return layers.get(activeLayerIndex);
     }
 
     // ==========================================
@@ -169,37 +232,106 @@ public class TilemapEditorDialog extends JDialog {
     // ==========================================
 
     private void initUI() {
-        // ---- TOP: Tileset path + New/Open/Save buttons ----
+        // ---- TOP: Toolbar with layer management + tileset loading + file operations ----
         JPanel topPanel = new JPanel(new BorderLayout(6, 0));
         topPanel.setBorder(new EmptyBorder(0, 0, 6, 0));
 
+        // Layer management row
+        JPanel layerRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+        layerRow.setOpaque(false);
+        JLabel layerLabel = new JLabel("Layers:");
+        layerLabel.setForeground(Color.WHITE);
+        layerRow.add(layerLabel);
+
+        DefaultListModel<String> defaultModel = new DefaultListModel<>();
+        layerList = new JList<>(defaultModel);
+        layerListModel = defaultModel;
+        layerList.setBackground(new Color(50, 50, 55));
+        layerList.setForeground(Color.WHITE);
+        layerList.setSelectionBackground(Color.GRAY);
+        layerList.setFixedCellWidth(SettingsManager.getScaledSize(140));
+        layerList.setVisibleRowCount(3);
+        JScrollPane layerScroll = new JScrollPane(layerList);
+        layerScroll.setPreferredSize(new Dimension(SettingsManager.getScaledSize(160), SettingsManager.getScaledSize(60)));
+        layerScroll.setBorder(BorderFactory.createLineBorder(Color.GRAY));
+        layerRow.add(layerScroll);
+
+        addLayerButton = new JButton("+");
+        addLayerButton.setToolTipText("Add a new empty layer");
+        layerRow.add(addLayerButton);
+
+        removeLayerButton = new JButton("-");
+        removeLayerButton.setToolTipText("Remove the selected layer");
+        layerRow.add(removeLayerButton);
+
+        moveLayerUpButton = new JButton("▲");
+        moveLayerUpButton.setToolTipText("Move layer up (renders on top)");
+        layerRow.add(moveLayerUpButton);
+
+        moveLayerDownButton = new JButton("▼");
+        moveLayerDownButton.setToolTipText("Move layer down (renders behind)");
+        layerRow.add(moveLayerDownButton);
+
+        importLayerButton = new JButton("Import Config to Layer");
+        importLayerButton.setToolTipText("Load an existing tilemap_configs .json into the selected layer");
+        layerRow.add(importLayerButton);
+
+        // Layer name + collision row
+        JPanel layerPropsRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
+        layerPropsRow.setOpaque(false);
+        JLabel nameLabel = new JLabel("Layer Name:");
+        nameLabel.setForeground(Color.WHITE);
+        layerPropsRow.add(nameLabel);
+
+        layerNameField = new JTextField();
+        layerNameField.setPreferredSize(new Dimension(SettingsManager.getScaledSize(120), 24));
+        layerNameField.setToolTipText("Rename the active layer");
+        layerPropsRow.add(layerNameField);
+
+        JLabel collLabel = new JLabel("Layer Collision:");
+        collLabel.setForeground(Color.WHITE);
+        layerPropsRow.add(collLabel);
+
+        layerCollisionCheckBox = new JCheckBox();
+        layerCollisionCheckBox.setOpaque(false);
+        layerCollisionCheckBox.setForeground(Color.WHITE);
+        layerCollisionCheckBox.setToolTipText("When checked, the ENTIRE layer is blocked (collision layer-wide)");
+        layerPropsRow.add(layerCollisionCheckBox);
+
+        // Tileset path row for the active layer
         JPanel pathRow = new JPanel(new BorderLayout(6, 0));
         pathRow.setOpaque(false);
-        JLabel pathLabel = new JLabel("Tileset (relative to textures dir):");
+        JLabel pathLabel = new JLabel("Tileset (for active layer):");
         pathLabel.setForeground(Color.WHITE);
         pathRow.add(pathLabel, BorderLayout.WEST);
 
         tilesetPathField = new JTextField();
-        tilesetPathField.setToolTipText("e.g. terrain.png");
+        tilesetPathField.setToolTipText("e.g. terrain.png (relative to textures dir)");
         pathRow.add(tilesetPathField, BorderLayout.CENTER);
 
         browseButton = new JButton("Browse...");
         pathRow.add(browseButton, BorderLayout.WEST);
 
-        loadButton = new JButton("Load Tileset");
-        pathRow.add(loadButton, BorderLayout.EAST);
-
-        topPanel.add(pathRow, BorderLayout.NORTH);
+        loadTilesetButton = new JButton("Load to Layer");
+        pathRow.add(loadTilesetButton, BorderLayout.EAST);
 
         // File action buttons row
         JPanel fileBtnRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
         fileBtnRow.setOpaque(false);
-        newButton = new JButton("New Map");
-        openButton = new JButton("Open...");
-        saveButton = new JButton("Save...");
+        newButton = new JButton("New");
+        openButton = new JButton("Open Layered...");
+        saveButton = new JButton("Save Layered...");
         fileBtnRow.add(newButton);
         fileBtnRow.add(openButton);
         fileBtnRow.add(saveButton);
+
+        JPanel topNorth = new JPanel(new BorderLayout(4, 2));
+        topNorth.setOpaque(false);
+        topNorth.add(layerRow, BorderLayout.NORTH);
+        topNorth.add(layerPropsRow, BorderLayout.SOUTH);
+
+        topPanel.add(topNorth, BorderLayout.NORTH);
+        topPanel.add(pathRow, BorderLayout.CENTER);
         topPanel.add(fileBtnRow, BorderLayout.SOUTH);
 
         add(topPanel, BorderLayout.NORTH);
@@ -240,7 +372,7 @@ public class TilemapEditorDialog extends JDialog {
         // Palette
         JPanel paletteWrapper = new JPanel(new BorderLayout());
         paletteWrapper.setBorder(BorderFactory.createTitledBorder(
-                new LineBorder(Color.GRAY), "Tileset Palette", 0, 0, null, Color.WHITE));
+                new LineBorder(Color.GRAY), "Tileset Palette (active layer)", 0, 0, null, Color.WHITE));
 
         palettePanel = new JPanel() {
             @Override
@@ -266,7 +398,7 @@ public class TilemapEditorDialog extends JDialog {
         settingsWrapper.setBorder(BorderFactory.createTitledBorder(
                 new LineBorder(Color.GRAY), "Map Settings", 0, 0, null, Color.WHITE));
 
-        JPanel settingsGrid = new JPanel(new GridLayout(6, 2, 4, 4));
+        JPanel settingsGrid = new JPanel(new GridLayout(5, 2, 4, 4));
         settingsGrid.setOpaque(false);
 
         tileWField = addSettingField(settingsGrid, "Tile W:", String.valueOf(tileWidth));
@@ -282,16 +414,6 @@ public class TilemapEditorDialog extends JDialog {
         settingsGrid.add(brushLabel);
         settingsGrid.add(brushPreviewLabel);
 
-        // Collision toggle
-        JLabel collLabel = new JLabel("Collision Mode:");
-        collLabel.setForeground(Color.WHITE);
-        collisionCheckBox = new JCheckBox();
-        collisionCheckBox.setOpaque(false);
-        collisionCheckBox.setForeground(Color.WHITE);
-        collisionCheckBox.setToolTipText("When checked, clicking tiles toggles collision on/off instead of painting");
-        settingsGrid.add(collLabel);
-        settingsGrid.add(collisionCheckBox);
-
         settingsWrapper.add(settingsGrid, BorderLayout.NORTH);
 
         // Action buttons
@@ -299,11 +421,11 @@ public class TilemapEditorDialog extends JDialog {
         actionPanel.setOpaque(false);
 
         resizeButton = new JButton("Resize");
-        resizeButton.setToolTipText("Resize map to new dimensions (preserves existing tiles)");
-        clearButton = new JButton("Clear");
-        clearButton.setToolTipText("Set all tiles to empty (-1)");
-        fillButton = new JButton("Fill");
-        fillButton.setToolTipText("Fill all empty tiles with the current brush tile");
+        resizeButton.setToolTipText("Resize map to new dimensions (preserves existing tiles across all layers)");
+        clearButton = new JButton("Clear Active Layer");
+        clearButton.setToolTipText("Set all tiles in the active layer to empty (-1)");
+        fillButton = new JButton("Fill Active Layer");
+        fillButton.setToolTipText("Fill all empty tiles in the active layer with the current brush tile");
 
         actionPanel.add(resizeButton);
         actionPanel.add(clearButton);
@@ -352,20 +474,42 @@ public class TilemapEditorDialog extends JDialog {
     // ==========================================
 
     private void initListeners() {
+        // Layer list selection
+        layerList.addListSelectionListener(this::onLayerSelected);
+
+        addLayerButton.addActionListener(e -> addLayer());
+        removeLayerButton.addActionListener(e -> removeLayer());
+        moveLayerUpButton.addActionListener(e -> moveLayerUp());
+        moveLayerDownButton.addActionListener(e -> moveLayerDown());
+        importLayerButton.addActionListener(e -> importConfigToLayer());
+
         browseButton.addActionListener(e -> browseTileset());
-        loadButton.addActionListener(e -> loadTileset());
+        loadTilesetButton.addActionListener(e -> loadTilesetToActiveLayer());
 
         newButton.addActionListener(e -> newMap());
-        openButton.addActionListener(e -> openTilemap());
-        saveButton.addActionListener(e -> saveTilemap());
+        openButton.addActionListener(e -> openLayeredTilemap());
+        saveButton.addActionListener(e -> saveLayeredTilemap());
 
         resizeButton.addActionListener(e -> resizeMap());
-        clearButton.addActionListener(e -> clearMap());
-        fillButton.addActionListener(e -> fillMap());
+        clearButton.addActionListener(e -> clearActiveLayer());
+        fillButton.addActionListener(e -> fillActiveLayer());
 
-        collisionCheckBox.addActionListener(e -> {
-            collisionMode = collisionCheckBox.isSelected();
-            mapCanvas.repaint();
+        layerCollisionCheckBox.addActionListener(e -> {
+            EditorLayer layer = getActiveLayer();
+            if (layer != null) {
+                layer.hasCollision = layerCollisionCheckBox.isSelected();
+                hasUnsavedChanges = true;
+                mapCanvas.repaint();
+            }
+        });
+
+        // Layer name field auto-apply
+        layerNameField.addActionListener(e -> applyLayerName());
+        layerNameField.addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override
+            public void focusLost(java.awt.event.FocusEvent evt) {
+                applyLayerName();
+            }
         });
 
         // --- Map canvas mouse listeners (paint, erase, pan) ---
@@ -380,7 +524,8 @@ public class TilemapEditorDialog extends JDialog {
                     return;
                 }
 
-                if (tileSetImage == null) return;
+                EditorLayer layer = getActiveLayer();
+                if (layer == null || layer.tileSetImage == null) return;
 
                 // Convert to tile coordinates
                 int col = screenToTileX(e.getX());
@@ -388,7 +533,7 @@ public class TilemapEditorDialog extends JDialog {
                 if (col < 0 || col >= mapWidth || row < 0 || row >= mapHeight) return;
 
                 if (e.getButton() == MouseEvent.BUTTON1) {
-                    // Left click: paint or toggle collision
+                    // Left click: paint
                     paintTile(col, row);
                 } else if (e.getButton() == MouseEvent.BUTTON3) {
                     // Right click: erase
@@ -416,7 +561,8 @@ public class TilemapEditorDialog extends JDialog {
                     return;
                 }
 
-                if (tileSetImage == null) return;
+                EditorLayer layer = getActiveLayer();
+                if (layer == null || layer.tileSetImage == null) return;
 
                 int col = screenToTileX(e.getX());
                 int row = screenToTileY(e.getY());
@@ -431,12 +577,11 @@ public class TilemapEditorDialog extends JDialog {
 
             @Override
             public void mouseMoved(MouseEvent e) {
-                // Update status bar / cursor info if desired (no-op for now)
+                // no-op
             }
         });
 
         mapCanvas.addMouseWheelListener(e -> {
-            double oldZoom = zoom;
             if (e.getWheelRotation() < 0) {
                 zoom *= 1.15;
             } else {
@@ -450,14 +595,16 @@ public class TilemapEditorDialog extends JDialog {
         palettePanel.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {
-                if (tileSetImage == null) return;
+                EditorLayer layer = getActiveLayer();
+                if (layer == null || layer.tileSetImage == null) return;
+
                 int palW = palettePanel.getWidth();
                 int colsInPalette = Math.max(1, palW / PALETTE_TILE_SIZE);
                 int col = e.getX() / PALETTE_TILE_SIZE;
                 int row = e.getY() / PALETTE_TILE_SIZE;
                 int index = row * colsInPalette + col;
-                int maxTile = (tileSetImage.getWidth() / tileWidth) *
-                              (tileSetImage.getHeight() / tileHeight);
+                int maxTile = (layer.tileSetImage.getWidth() / tileWidth) *
+                              (layer.tileSetImage.getHeight() / tileHeight);
                 if (index >= 0 && index < maxTile) {
                     brushTileId = index;
                     brushPreviewLabel.setText(String.valueOf(brushTileId));
@@ -482,23 +629,218 @@ public class TilemapEditorDialog extends JDialog {
         });
     }
 
+    /**
+     * Called when the user selects a different layer from the layer list.
+     */
+    private void onLayerSelected(ListSelectionEvent e) {
+        if (e.getValueIsAdjusting()) return;
+        int sel = layerList.getSelectedIndex();
+        if (sel >= 0 && sel < layers.size()) {
+            activeLayerIndex = sel;
+            syncLayerUI();
+            refreshAll();
+        }
+    }
+
+    /**
+     * Synchronises the UI controls (name field, collision checkbox, tileset path,
+     * palette) to reflect the current active layer's state.
+     */
+    private void syncLayerUI() {
+        EditorLayer layer = getActiveLayer();
+        if (layer != null) {
+            layerNameField.setText(layer.name);
+            layerCollisionCheckBox.setSelected(layer.hasCollision);
+            tilesetPathField.setText(layer.tileSetTexturePath);
+        } else {
+            layerNameField.setText("");
+            layerCollisionCheckBox.setSelected(false);
+            tilesetPathField.setText("");
+        }
+        layerNameField.setEnabled(layer != null);
+        layerCollisionCheckBox.setEnabled(layer != null);
+        tilesetPathField.setEnabled(layer != null);
+        browseButton.setEnabled(layer != null);
+        loadTilesetButton.setEnabled(layer != null);
+    }
+
+    /**
+     * Rebuilds the layer list model from the layers list and updates selection.
+     */
+    private void rebuildLayerList() {
+        layerListModel.clear();
+        for (EditorLayer layer : layers) {
+            layerListModel.addElement(layer.name);
+        }
+        if (activeLayerIndex >= 0 && activeLayerIndex < layers.size()) {
+            layerList.setSelectedIndex(activeLayerIndex);
+        } else if (!layers.isEmpty()) {
+            activeLayerIndex = 0;
+            layerList.setSelectedIndex(0);
+        } else {
+            activeLayerIndex = -1;
+        }
+        syncLayerUI();
+    }
+
+    private void applyLayerName() {
+        EditorLayer layer = getActiveLayer();
+        if (layer != null) {
+            String newName = layerNameField.getText().trim();
+            if (!newName.isEmpty() && !newName.equals(layer.name)) {
+                layer.name = newName;
+                hasUnsavedChanges = true;
+                rebuildLayerList();
+            }
+        }
+    }
+
+    // ==========================================
+    // LAYER MANAGEMENT
+    // ==========================================
+
+    private void addLayer() {
+        String name = JOptionPane.showInputDialog(this, "Enter layer name:", "New Layer", JOptionPane.PLAIN_MESSAGE);
+        if (name == null || name.trim().isEmpty()) {
+            name = "Layer " + (layers.size() + 1);
+        }
+        EditorLayer newLayer = new EditorLayer(name.trim(), mapWidth, mapHeight);
+        layers.add(newLayer);
+        activeLayerIndex = layers.size() - 1;
+        hasUnsavedChanges = true;
+        rebuildLayerList();
+        refreshAll();
+        ConsolePanel.writeLine("TilemapEditor: Added layer '" + newLayer.name + "'");
+    }
+
+    private void removeLayer() {
+        if (layers.size() <= 1) {
+            JOptionPane.showMessageDialog(this, "Cannot remove the last layer.", "Layer Error", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        EditorLayer layer = getActiveLayer();
+        if (layer == null) return;
+        int confirm = JOptionPane.showConfirmDialog(this,
+                "Remove layer '" + layer.name + "'? This cannot be undone.",
+                "Remove Layer", JOptionPane.YES_NO_OPTION);
+        if (confirm == JOptionPane.YES_OPTION) {
+            layers.remove(activeLayerIndex);
+            if (activeLayerIndex >= layers.size()) {
+                activeLayerIndex = layers.size() - 1;
+            }
+            hasUnsavedChanges = true;
+            rebuildLayerList();
+            refreshAll();
+            ConsolePanel.writeLine("TilemapEditor: Removed layer '" + layer.name + "'");
+        }
+    }
+
+    private void moveLayerUp() {
+        if (activeLayerIndex < layers.size() - 1) {
+            EditorLayer temp = layers.get(activeLayerIndex);
+            layers.set(activeLayerIndex, layers.get(activeLayerIndex + 1));
+            layers.set(activeLayerIndex + 1, temp);
+            activeLayerIndex++;
+            hasUnsavedChanges = true;
+            rebuildLayerList();
+            refreshAll();
+        }
+    }
+
+    private void moveLayerDown() {
+        if (activeLayerIndex > 0) {
+            EditorLayer temp = layers.get(activeLayerIndex);
+            layers.set(activeLayerIndex, layers.get(activeLayerIndex - 1));
+            layers.set(activeLayerIndex - 1, temp);
+            activeLayerIndex--;
+            hasUnsavedChanges = true;
+            rebuildLayerList();
+            refreshAll();
+        }
+    }
+
+    /**
+     * Imports a single-layer TilemapData JSON file into the active layer.
+     * The source tileset path and tile data are copied into the layer.
+     */
+    private void importConfigToLayer() {
+        EditorLayer layer = getActiveLayer();
+        if (layer == null) return;
+
+        JFileChooser chooser = new JFileChooser(TILEMAP_CONFIGS_DIR);
+        chooser.setDialogTitle("Import Tilemap Config to Layer");
+        chooser.setFileFilter(new FileNameExtensionFilter("Tilemap JSON (*.json)", "json"));
+        if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
+
+        File file = chooser.getSelectedFile();
+        try (FileReader reader = new FileReader(file)) {
+            Gson gson = new Gson();
+            TilemapData data = gson.fromJson(reader, TilemapData.class);
+            if (data == null || !data.isValid()) {
+                JOptionPane.showMessageDialog(this, "Invalid tilemap data.", "Error", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+
+            // Copy tileset info to the layer
+            layer.tileSetTexturePath = data.tileSetTexturePath != null ? data.tileSetTexturePath : "";
+            layer.tileSetColumns = Math.max(1, data.tileSetColumns);
+
+            // Copy tiles grid (resize if needed)
+            int copyW = Math.min(data.mapWidth, mapWidth);
+            int copyH = Math.min(data.mapHeight, mapHeight);
+            for (int col = 0; col < copyW; col++) {
+                for (int row = 0; row < copyH; row++) {
+                    if (col < data.tiles.length && row < data.tiles[col].length) {
+                        layer.tiles[col][row] = data.tiles[col][row];
+                    }
+                }
+            }
+
+            // Copy collision layer-wide: if ANY tile has collision in the old format,
+            // set the layer collision flag to true
+            if (data.collision != null) {
+                boolean anyCollision = false;
+                for (int col = 0; col < copyW && !anyCollision; col++) {
+                    for (int row = 0; row < copyH && !anyCollision; row++) {
+                        if (col < data.collision.length && row < data.collision[col].length) {
+                            if (data.collision[col][row]) {
+                                anyCollision = true;
+                            }
+                        }
+                    }
+                }
+                layer.hasCollision = anyCollision;
+            }
+
+            // Load the tileset image for this layer
+            loadTilesetForLayer(layer);
+
+            hasUnsavedChanges = true;
+            syncLayerUI();
+            refreshAll();
+            ConsolePanel.writeLine("TilemapEditor: Imported config from " + file.getName() + " into layer '" + layer.name + "'");
+        } catch (IOException ex) {
+            JOptionPane.showMessageDialog(this, "Failed to import file: " + ex.getMessage(),
+                    "Error", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
     // ==========================================
     // DATA ACTIONS
     // ==========================================
 
     private void paintTile(int col, int row) {
-        if (collisionMode) {
-            collision[col][row] = !collision[col][row];
-        } else {
-            tiles[col][row] = brushTileId;
-        }
+        EditorLayer layer = getActiveLayer();
+        if (layer == null) return;
+        layer.tiles[col][row] = brushTileId;
         hasUnsavedChanges = true;
         mapCanvas.repaint();
     }
 
     private void eraseTile(int col, int row) {
-        tiles[col][row] = -1;
-        collision[col][row] = false;
+        EditorLayer layer = getActiveLayer();
+        if (layer == null) return;
+        layer.tiles[col][row] = -1;
         hasUnsavedChanges = true;
         mapCanvas.repaint();
     }
@@ -520,9 +862,6 @@ public class TilemapEditorDialog extends JDialog {
     // ==========================================
 
     private void newMap() {
-        tileSetImage = null;
-        tileSetTexturePath = "";
-        tilesetPathField.setText("");
         mapWidth = DEFAULT_MAP_W;
         mapHeight = DEFAULT_MAP_H;
         mapWidthField.setText(String.valueOf(mapWidth));
@@ -533,80 +872,115 @@ public class TilemapEditorDialog extends JDialog {
         tileHField.setText("32");
         brushTileId = 0;
         brushPreviewLabel.setText("0");
-        collisionMode = false;
-        collisionCheckBox.setSelected(false);
         initEmptyMap();
+        rebuildLayerList();
         refreshAll();
     }
 
-    private void openTilemap() {
-        JFileChooser chooser = new JFileChooser(SettingsManager.tilemapConfigsDir);
-        chooser.setDialogTitle("Open Tilemap");
-        chooser.setFileFilter(new FileNameExtensionFilter("Tilemap JSON (*.json)", "json"));
+    /**
+     * Opens a layered tilemap JSON file (TilemapLayeredData format).
+     */
+    private void openLayeredTilemap() {
+        JFileChooser chooser = new JFileChooser(TILEMAP_CONFIGS_DIR);
+        chooser.setDialogTitle("Open Layered Tilemap");
+        chooser.setFileFilter(new FileNameExtensionFilter("Layered Tilemap JSON (*.json)", "json"));
         if (chooser.showOpenDialog(this) != JFileChooser.APPROVE_OPTION) return;
 
         File file = chooser.getSelectedFile();
         try (FileReader reader = new FileReader(file)) {
             Gson gson = new Gson();
-            TilemapData data = gson.fromJson(reader, TilemapData.class);
+            TilemapLayeredData data = gson.fromJson(reader, TilemapLayeredData.class);
             if (data == null || !data.isValid()) {
-                JOptionPane.showMessageDialog(this, "Invalid tilemap data.", "Error", JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(this, "Invalid layered tilemap data.", "Error", JOptionPane.ERROR_MESSAGE);
                 return;
             }
 
-            // Copy data
+            // Copy shared dimensions
             tileWidth = data.tileWidth;
             tileHeight = data.tileHeight;
             mapWidth = data.mapWidth;
             mapHeight = data.mapHeight;
-            tiles = data.tiles;
-            collision = data.collision;
-
-            // Update fields
             tileWField.setText(String.valueOf(tileWidth));
             tileHField.setText(String.valueOf(tileHeight));
             mapWidthField.setText(String.valueOf(mapWidth));
             mapHeightField.setText(String.valueOf(mapHeight));
 
-            // Load associated tileset
-            tileSetTexturePath = data.tileSetTexturePath != null ? data.tileSetTexturePath : "";
-            tilesetPathField.setText(tileSetTexturePath);
-            tileSetColumns = Math.max(1, data.tileSetColumns);
-            loadTilesetInternal();
+            // Rebuild layers
+            layers.clear();
+            for (TilemapLayeredData.Layer srcLayer : data.layers) {
+                EditorLayer editorLayer = new EditorLayer(srcLayer.name, mapWidth, mapHeight);
+                editorLayer.tiles = srcLayer.tiles;
+                editorLayer.tileSetTexturePath = srcLayer.tileSetTexturePath != null ? srcLayer.tileSetTexturePath : "";
+                editorLayer.tileSetColumns = Math.max(1, srcLayer.tileSetColumns);
+                editorLayer.hasCollision = srcLayer.hasCollision;
+                layers.add(editorLayer);
+                // Load tileset for this layer
+                loadTilesetForLayer(editorLayer);
+            }
+
+            if (!layers.isEmpty()) {
+                activeLayerIndex = 0;
+            } else {
+                activeLayerIndex = -1;
+            }
 
             hasUnsavedChanges = false;
-            ConsolePanel.writeLine("TilemapEditor: Loaded tilemap from " + file.getName());
+            rebuildLayerList();
             refreshAll();
+            ConsolePanel.writeLine("TilemapEditor: Opened layered tilemap from " + file.getName()
+                + " (" + layers.size() + " layers)");
         } catch (IOException e) {
             JOptionPane.showMessageDialog(this, "Failed to open file: " + e.getMessage(),
                     "Error", JOptionPane.ERROR_MESSAGE);
         }
     }
 
-    private void saveTilemap() {
-        if (tileSetImage == null && tileSetTexturePath.isEmpty()) {
-            JOptionPane.showMessageDialog(this, "Load a tileset first.", "No Tileset", JOptionPane.WARNING_MESSAGE);
+    /**
+     * Saves the current multi-layer state to a TilemapLayeredData JSON file.
+     */
+    private void saveLayeredTilemap() {
+        if (layers.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "No layers to save.", "No Data", JOptionPane.WARNING_MESSAGE);
             return;
         }
 
-        TilemapData data = new TilemapData();
+        // Check that at least one layer has a tileset
+        boolean hasTileset = false;
+        for (EditorLayer layer : layers) {
+            if (layer.tileSetImage != null || (!layer.tileSetTexturePath.isEmpty())) {
+                hasTileset = true;
+                break;
+            }
+        }
+        if (!hasTileset) {
+            JOptionPane.showMessageDialog(this, "Load a tileset for at least one layer first.", "No Tileset", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+
+        TilemapLayeredData data = new TilemapLayeredData();
         data.tileWidth = tileWidth;
         data.tileHeight = tileHeight;
         data.mapWidth = mapWidth;
         data.mapHeight = mapHeight;
-        data.tiles = tiles;
-        data.collision = collision;
-        data.tileSetTexturePath = tileSetTexturePath;
-        data.tileSetColumns = tileSetColumns;
+        data.layers = new ArrayList<>();
+
+        for (EditorLayer editorLayer : layers) {
+            TilemapLayeredData.Layer destLayer = new TilemapLayeredData.Layer();
+            destLayer.name = editorLayer.name;
+            destLayer.tiles = editorLayer.tiles;
+            destLayer.tileSetTexturePath = editorLayer.tileSetTexturePath;
+            destLayer.tileSetColumns = editorLayer.tileSetColumns;
+            destLayer.hasCollision = editorLayer.hasCollision;
+            data.layers.add(destLayer);
+        }
 
         // Ensure tilemaps directory exists
         new File(SettingsManager.tilemapsDir).mkdirs();
 
-        JFileChooser chooser = new JFileChooser(SettingsManager.tilemapConfigsDir);
-        chooser.setDialogTitle("Save Tilemap");
-        chooser.setFileFilter(new FileNameExtensionFilter("Tilemap JSON (*.json)", "json"));
-        // Default filename
-        String defaultName = "tilemap_" + mapWidth + "x" + mapHeight + ".json";
+        JFileChooser chooser = new JFileChooser(TILEMAP_CONFIGS_DIR);
+        chooser.setDialogTitle("Save Layered Tilemap");
+        chooser.setFileFilter(new FileNameExtensionFilter("Layered Tilemap JSON (*.json)", "json"));
+        String defaultName = "layered_tilemap_" + mapWidth + "x" + mapHeight + ".json";
         chooser.setSelectedFile(new File(defaultName));
 
         if (chooser.showSaveDialog(this) == JFileChooser.APPROVE_OPTION) {
@@ -622,9 +996,10 @@ public class TilemapEditorDialog extends JDialog {
                 gson.toJson(data, writer);
                 hasUnsavedChanges = false;
                 JOptionPane.showMessageDialog(this,
-                        "Tilemap saved to:\n" + file.getName(),
+                        "Layered tilemap saved to:\n" + file.getName(),
                         "Saved", JOptionPane.INFORMATION_MESSAGE);
-                ConsolePanel.writeLine("TilemapEditor: Saved tilemap to " + path);
+                ConsolePanel.writeLine("TilemapEditor: Saved layered tilemap to " + path
+                    + " (" + layers.size() + " layers)");
             } catch (IOException ex) {
                 JOptionPane.showMessageDialog(this,
                         "Failed to write file: " + ex.getMessage(),
@@ -642,25 +1017,22 @@ public class TilemapEditorDialog extends JDialog {
             int newW = Math.max(1, Integer.parseInt(mapWidthField.getText().trim()));
             int newH = Math.max(1, Integer.parseInt(mapHeightField.getText().trim()));
 
-            int[][] newTiles = new int[newW][newH];
-            boolean[][] newCollision = new boolean[newW][newH];
-
-            for (int col = 0; col < newW; col++) {
-                for (int row = 0; row < newH; row++) {
-                    if (col < mapWidth && row < mapHeight) {
-                        newTiles[col][row] = tiles[col][row];
-                        newCollision[col][row] = collision[col][row];
-                    } else {
-                        newTiles[col][row] = -1; // empty for new cells
-                        newCollision[col][row] = false;
+            for (EditorLayer layer : layers) {
+                int[][] newTiles = new int[newW][newH];
+                for (int col = 0; col < newW; col++) {
+                    for (int row = 0; row < newH; row++) {
+                        if (col < mapWidth && row < mapHeight && col < layer.tiles.length && row < layer.tiles[col].length) {
+                            newTiles[col][row] = layer.tiles[col][row];
+                        } else {
+                            newTiles[col][row] = -1;
+                        }
                     }
                 }
+                layer.tiles = newTiles;
             }
 
             mapWidth = newW;
             mapHeight = newH;
-            tiles = newTiles;
-            collision = newCollision;
             hasUnsavedChanges = true;
             refreshAll();
         } catch (NumberFormatException ex) {
@@ -668,22 +1040,25 @@ public class TilemapEditorDialog extends JDialog {
         }
     }
 
-    private void clearMap() {
+    private void clearActiveLayer() {
+        EditorLayer layer = getActiveLayer();
+        if (layer == null) return;
         for (int col = 0; col < mapWidth; col++) {
             for (int row = 0; row < mapHeight; row++) {
-                tiles[col][row] = -1;
-                collision[col][row] = false;
+                layer.tiles[col][row] = -1;
             }
         }
         hasUnsavedChanges = true;
         refreshAll();
     }
 
-    private void fillMap() {
+    private void fillActiveLayer() {
+        EditorLayer layer = getActiveLayer();
+        if (layer == null) return;
         for (int col = 0; col < mapWidth; col++) {
             for (int row = 0; row < mapHeight; row++) {
-                if (tiles[col][row] < 0) {
-                    tiles[col][row] = brushTileId;
+                if (layer.tiles[col][row] < 0) {
+                    layer.tiles[col][row] = brushTileId;
                 }
             }
         }
@@ -696,8 +1071,11 @@ public class TilemapEditorDialog extends JDialog {
     // ==========================================
 
     private void browseTileset() {
+        EditorLayer layer = getActiveLayer();
+        if (layer == null) return;
+
         JFileChooser chooser = new JFileChooser(SettingsManager.tilemapsDir);
-        chooser.setDialogTitle("Select Tileset");
+        chooser.setDialogTitle("Select Tileset for Active Layer");
         chooser.setFileFilter(new FileNameExtensionFilter(
                 "Image Files (PNG, JPG)", "png", "jpg", "jpeg"));
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
@@ -711,93 +1089,94 @@ public class TilemapEditorDialog extends JDialog {
                     relativePath = relativePath.substring(1);
                 }
             } else {
-                // File outside tilemaps dir — store the absolute path so it can be loaded directly
                 relativePath = selected.getAbsolutePath();
             }
             tilesetPathField.setText(relativePath);
         }
     }
 
-    private void loadTileset() {
+    private void loadTilesetToActiveLayer() {
+        EditorLayer layer = getActiveLayer();
+        if (layer == null) return;
+
         String path = tilesetPathField.getText().trim();
         if (path.isEmpty()) {
             JOptionPane.showMessageDialog(this, "Enter a tileset path or browse for one.",
                     "No Path", JOptionPane.WARNING_MESSAGE);
             return;
         }
-        tileSetTexturePath = path;
-        loadTilesetInternal();
+        layer.tileSetTexturePath = path;
+        loadTilesetForLayer(layer);
         refreshAll();
     }
 
-    private void loadTilesetInternal() {
-        if (tileSetTexturePath == null || tileSetTexturePath.isEmpty()) {
-            tileSetImage = null;
+    /**
+     * Loads the tileset image for the given layer using its tileSetTexturePath.
+     * Updated tileSetColumns automatically from image dimensions.
+     */
+    private void loadTilesetForLayer(EditorLayer layer) {
+        if (layer == null || layer.tileSetTexturePath == null || layer.tileSetTexturePath.isEmpty()) {
+            layer.tileSetImage = null;
             return;
         }
 
-        BufferedImage img = null;
+        BufferedImage img = loadImage(layer.tileSetTexturePath);
+        if (img == null) {
+            JOptionPane.showMessageDialog(this, "Failed to load tileset for layer '" + layer.name + "': " + layer.tileSetTexturePath,
+                    "Load Error", JOptionPane.ERROR_MESSAGE);
+            layer.tileSetImage = null;
+            return;
+        }
 
-        // If the path is absolute (starts with /), load directly
-        if (tileSetTexturePath.startsWith("/") || tileSetTexturePath.startsWith("\\")) {
-            File file = new File(tileSetTexturePath);
+        layer.tileSetImage = img;
+        layer.tileSetColumns = Math.max(1, layer.tileSetImage.getWidth() / tileWidth);
+        ConsolePanel.writeLine("TilemapEditor: Loaded tileset for layer '" + layer.name + "': " + layer.tileSetTexturePath);
+    }
+
+    /**
+     * Shared image loading logic (tries TextureManager, textures dir, tilemaps dir, and absolute paths).
+     */
+    private BufferedImage loadImage(String path) {
+        if (path == null || path.isEmpty()) return null;
+
+        // Absolute path
+        if (path.startsWith("/") || path.startsWith("\\")) {
+            File file = new File(path);
             if (file.exists()) {
                 try {
-                    img = ImageIO.read(file);
-                    if (img != null) {
-                        ConsolePanel.writeLine("TilemapEditor: Loaded tileset (absolute path): " + tileSetTexturePath);
-                    }
-                } catch (IOException ex) {
+                    return ImageIO.read(file);
+                } catch (IOException e) {
                     // fall through
                 }
             }
-        } else {
-            // Try TextureManager first (resolves relative to textures dir)
-            img = TextureManager.getOrLoadTexture(tileSetTexturePath);
-            if (img != null) {
-                ConsolePanel.writeLine("TilemapEditor: Loaded tileset: " + tileSetTexturePath);
-            } else {
-                // Fallback: try textures dir + path directly
-                String texturesFullPath = SettingsManager.texturesDir + tileSetTexturePath;
-                File file = new File(texturesFullPath);
-                if (file.exists()) {
-                    try {
-                        img = ImageIO.read(file);
-                        if (img != null) {
-                            ConsolePanel.writeLine("TilemapEditor: Loaded tileset (textures dir): " + texturesFullPath);
-                        }
-                    } catch (IOException ex) {
-                        // fall through
-                    }
-                }
-            }
-            // Fallback: try tilemaps dir + path directly (for tilesets stored in assets/tilemaps/)
-            if (img == null) {
-                String tilemapsFullPath = SettingsManager.tilemapsDir + tileSetTexturePath;
-                File tilemapsFile = new File(tilemapsFullPath);
-                if (tilemapsFile.exists()) {
-                    try {
-                        img = ImageIO.read(tilemapsFile);
-                        if (img != null) {
-                            ConsolePanel.writeLine("TilemapEditor: Loaded tileset (tilemaps dir): " + tilemapsFullPath);
-                        }
-                    } catch (IOException ex) {
-                        // fall through
-                    }
-                }
+            return null;
+        }
+
+        // Try TextureManager first
+        BufferedImage img = TextureManager.getOrLoadTexture(path);
+        if (img != null) return img;
+
+        // Fallback: textures dir + path
+        File texturesFile = new File(TEXTURES_DIR + path);
+        if (texturesFile.exists()) {
+            try {
+                return ImageIO.read(texturesFile);
+            } catch (IOException e) {
+                // fall through
             }
         }
 
-        if (img == null) {
-            JOptionPane.showMessageDialog(this, "Failed to load tileset: " + tileSetTexturePath,
-                    "Load Error", JOptionPane.ERROR_MESSAGE);
-            return;
+        // Fallback: tilemaps dir + path
+        File tilemapsFile = new File(SettingsManager.tilemapsDir + path);
+        if (tilemapsFile.exists()) {
+            try {
+                return ImageIO.read(tilemapsFile);
+            } catch (IOException e) {
+                // fall through
+            }
         }
 
-        tileSetImage = img;
-
-        // Auto-detect tileSetColumns from texture width
-        tileSetColumns = Math.max(1, tileSetImage.getWidth() / tileWidth);
+        return null;
     }
 
     // ==========================================
@@ -823,6 +1202,10 @@ public class TilemapEditorDialog extends JDialog {
         palettePanel.repaint();
     }
 
+    /**
+     * Draws all layers bottom-to-top on the map canvas.
+     * The active layer's collision is shown as a semi-transparent red overlay.
+     */
     private void drawMap(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -834,9 +1217,9 @@ public class TilemapEditorDialog extends JDialog {
         g2.setColor(new Color(40, 40, 40));
         g2.fillRect(0, 0, w, h);
 
-        if (tileSetImage == null) {
+        if (layers.isEmpty()) {
             g2.setColor(Color.GRAY);
-            g2.drawString("No tileset loaded. Browse and click Load Tileset.", 20, h / 2);
+            g2.drawString("No layers. Click '+' to add a layer.", 20, h / 2);
             g2.dispose();
             return;
         }
@@ -846,43 +1229,67 @@ public class TilemapEditorDialog extends JDialog {
         int totalH = (int) (mapHeight * tileHeight * zoom);
         int originX = (w - totalW) / 2 + panX;
         int originY = (h - totalH) / 2 + panY;
-
         int tw = (int) (tileWidth * zoom);
         int th = (int) (tileHeight * zoom);
 
-        // Draw each tile
-        for (int col = 0; col < mapWidth; col++) {
-            for (int row = 0; row < mapHeight; row++) {
-                int tileId = tiles[col][row];
-                int drawX = originX + col * tw;
-                int drawY = originY + row * th;
+        // Draw layers in correct Z-order (bottom to top).
+        // Non-active layers are rendered at reduced opacity (onion-skinning)
+        // so the user can see them as reference while editing the active layer.
+        // The active layer draws at full opacity on top of its proper position.
+        // Layers without a loaded tileset still iterate so their empty-cell
+        // backgrounds and grid context remain visible.
+        for (int layerIdx = 0; layerIdx < layers.size(); layerIdx++) {
+            EditorLayer layer = layers.get(layerIdx);
 
-                // Skip tiles off-screen
-                if (drawX + tw < 0 || drawX > w || drawY + th < 0 || drawY > h) continue;
+            boolean isActiveLayer = (layerIdx == activeLayerIndex);
 
-                if (tileId >= 0) {
-                    // Calculate source rect on tileset
-                    int srcX = (tileId % tileSetColumns) * tileWidth;
-                    int srcY = (tileId / tileSetColumns) * tileHeight;
-                    g2.drawImage(tileSetImage,
-                            drawX, drawY, drawX + tw, drawY + th,
-                            srcX, srcY, srcX + tileWidth, srcY + tileHeight,
-                            null);
-                } else {
-                    // Empty cell: draw a subtle crosshatch
-                    g2.setColor(new Color(50, 50, 55));
-                    g2.fillRect(drawX, drawY, tw, th);
-                }
+            // Onion-skin: dim non-active layers, draw active layer at full
+            if (isActiveLayer) {
+                g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 1.0f));
+            } else {
+                g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 0.30f));
+            }
 
-                // Collision overlay (semi-transparent red)
-                if (collision[col][row]) {
-                    g2.setColor(new Color(255, 0, 0, 80));
-                    g2.fillRect(drawX, drawY, tw, th);
+            for (int col = 0; col < mapWidth; col++) {
+                if (col >= layer.tiles.length) break;
+                int[] tileColumn = layer.tiles[col];
+                if (tileColumn == null) continue;
+
+                for (int row = 0; row < mapHeight; row++) {
+                    if (row >= tileColumn.length) break;
+
+                    int tileId = tileColumn[row];
+                    int drawX = originX + col * tw;
+                    int drawY = originY + row * th;
+
+                    // Skip tiles off-screen
+                    if (drawX + tw < 0 || drawX > w || drawY + th < 0 || drawY > h) continue;
+
+                    if (tileId >= 0 && layer.tileSetImage != null) {
+                        // Calculate source rect on tileset
+                        int srcX = (tileId % layer.tileSetColumns) * tileWidth;
+                        int srcY = (tileId / layer.tileSetColumns) * tileHeight;
+                        g2.drawImage(layer.tileSetImage,
+                                drawX, drawY, drawX + tw, drawY + th,
+                                srcX, srcY, srcX + tileWidth, srcY + tileHeight,
+                                null);
+                    }
+                    // Empty cells (-1): draw nothing — let underlying layers show through
+                    // Grid lines and the active-layer collision overlay handle the rest.
+
+                    // Collision overlay: for the active layer, show red over painted tiles
+                    // only (not the entire layer). Collision only matters where tiles exist.
+                    if (isActiveLayer && layer.hasCollision && tileId >= 0) {
+                        g2.setColor(new Color(255, 0, 0, 80));
+                        g2.fillRect(drawX, drawY, tw, th);
+                    }
                 }
             }
         }
+        // Reset composite to full opacity for grid/overlays
+        g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, 1.0f));
 
-        // Grid lines
+        // Grid lines (drawn on top of all layers)
         g2.setColor(new Color(80, 80, 80, 120));
         g2.setStroke(new BasicStroke(0.5f));
         for (int col = 0; col <= mapWidth; col++) {
@@ -902,12 +1309,18 @@ public class TilemapEditorDialog extends JDialog {
         // Info overlay
         g2.setFont(g2.getFont().deriveFont(Font.BOLD, 11));
         g2.setColor(Color.CYAN);
-        g2.drawString(mapWidth + "x" + mapHeight + " tiles | " +
-                tileWidth + "x" + tileHeight + "px | Zoom: " + String.format("%.0f%%", zoom * 100), 6, 14);
+        EditorLayer active = getActiveLayer();
+        String layerInfo = (active != null) ? " | Active: " + active.name : "";
+        g2.drawString(mapWidth + "x" + mapHeight + " tiles | "
+                + tileWidth + "x" + tileHeight + "px | Zoom: "
+                + String.format("%.0f%%", zoom * 100) + layerInfo, 6, 14);
 
         g2.dispose();
     }
 
+    /**
+     * Draws the tileset palette for the active layer.
+     */
     private void drawPalette(Graphics g) {
         Graphics2D g2 = (Graphics2D) g.create();
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
@@ -918,12 +1331,16 @@ public class TilemapEditorDialog extends JDialog {
         g2.setColor(new Color(30, 30, 30));
         g2.fillRect(0, 0, w, h);
 
-        if (tileSetImage == null) {
+        EditorLayer layer = getActiveLayer();
+        if (layer == null || layer.tileSetImage == null) {
             g2.setColor(Color.GRAY);
-            g2.drawString("Load a tileset", 20, h / 2);
+            g2.drawString("Load a tileset for the active layer", 20, h / 2);
             g2.dispose();
             return;
         }
+
+        BufferedImage tileSetImage = layer.tileSetImage;
+        int cols = layer.tileSetColumns;
 
         int colsInPalette = Math.max(1, w / PALETTE_TILE_SIZE);
         int totalTilesX = tileSetImage.getWidth() / tileWidth;
@@ -936,8 +1353,8 @@ public class TilemapEditorDialog extends JDialog {
             int px = palCol * PALETTE_TILE_SIZE;
             int py = palRow * PALETTE_TILE_SIZE;
 
-            int srcX = (i % tileSetColumns) * tileWidth;
-            int srcY = (i / tileSetColumns) * tileHeight;
+            int srcX = (i % cols) * tileWidth;
+            int srcY = (i / cols) * tileHeight;
 
             g2.drawImage(tileSetImage,
                     px, py, px + PALETTE_TILE_SIZE, py + PALETTE_TILE_SIZE,
