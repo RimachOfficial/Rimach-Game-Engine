@@ -50,6 +50,37 @@ public class GameLoop {
     private long fpsTimer = 0;
 
     // ==========================================
+    // PROFILING STATE
+    // ==========================================
+
+    /** Whether profiling is enabled. Default true. */
+    private volatile boolean profilingEnabled = true;
+
+    /** Number of recent tick durations to keep for rolling average. */
+    private static final int PROFILE_WINDOW = 60;
+
+    /** Circular buffer of recent tick durations in nanoseconds. */
+    private final long[] tickTimesNanos = new long[PROFILE_WINDOW];
+
+    /** Current index in the circular buffer. */
+    private int profileIndex = 0;
+
+    /** Number of ticks recorded so far (capped at PROFILE_WINDOW). */
+    private int profileCount = 0;
+
+    /** The minimum tick duration in the current window (nanos). */
+    private volatile long minTickTime = 0;
+
+    /** The maximum tick duration in the current window (nanos). */
+    private volatile long maxTickTime = 0;
+
+    /** Threshold in nanoseconds above which a slow-tick warning is logged (default 16ms). */
+    private volatile long slowTickThreshold = 16_000_000;
+
+    /** Whether to log slow ticks to stderr. Default true. */
+    private volatile boolean warnOnSlowTick = true;
+
+    // ==========================================
     // CONSTRUCTION
     // ==========================================
 
@@ -120,6 +151,10 @@ public class GameLoop {
         frameCount = 0;
         fpsTimer = System.currentTimeMillis();
 
+        // Profiling reset
+        profileIndex = 0;
+        profileCount = 0;
+
         while (running) {
             long now = System.nanoTime();
             delta += (now - lastTime) / NS_PER_TICK;
@@ -129,10 +164,24 @@ public class GameLoop {
 
             // Fixed-timestep updates
             while (delta >= 1.0) {
+                long tickStartNanos = profilingEnabled ? System.nanoTime() : 0;
+
                 float deltaSec = (float) (NS_PER_TICK / 1000000000.0);
                 updateCallback.onTick(deltaSec);
                 delta -= 1.0;
                 shouldRender = true;
+
+                // Profile this tick's duration
+                if (profilingEnabled) {
+                    long tickDuration = System.nanoTime() - tickStartNanos;
+                    recordTickTime(tickDuration);
+
+                    // Warn if this tick exceeded the threshold
+                    if (warnOnSlowTick && tickDuration > slowTickThreshold) {
+                        System.err.println("[PROFILE] Slow tick: " + (tickDuration / 1_000_000) + " ms"
+                            + " (threshold: " + (slowTickThreshold / 1_000_000) + " ms)");
+                    }
+                }
             }
 
             // Request render after catching up on ticks
@@ -157,5 +206,113 @@ public class GameLoop {
                 running = false;
             }
         }
+    }
+
+    // ==========================================
+    // PROFILING PUBLIC API
+    // ==========================================
+
+    /**
+     * Records a tick duration into the rolling circular buffer and
+     * updates the min/max values for the current window.
+     *
+     * @param tickDurationNanos the time the tick took to execute, in nanoseconds
+     */
+    private void recordTickTime(long tickDurationNanos) {
+        tickTimesNanos[profileIndex] = tickDurationNanos;
+        profileIndex = (profileIndex + 1) % PROFILE_WINDOW;
+        if (profileCount < PROFILE_WINDOW) {
+            profileCount++;
+        }
+
+        // Recalculate min/max over the window
+        int count = Math.min(profileCount, PROFILE_WINDOW);
+        long min = Long.MAX_VALUE;
+        long max = Long.MIN_VALUE;
+        for (int i = 0; i < count; i++) {
+            long t = tickTimesNanos[i];
+            if (t < min) min = t;
+            if (t > max) max = t;
+        }
+        this.minTickTime = min;
+        this.maxTickTime = max;
+    }
+
+    /**
+     * Returns the minimum tick time (in milliseconds) over the last ~60 frames.
+     *
+     * @return minimum tick duration in ms
+     */
+    public double getMinTickMs() {
+        return minTickTime / 1_000_000.0;
+    }
+
+    /**
+     * Returns the maximum tick time (in milliseconds) over the last ~60 frames.
+     *
+     * @return maximum tick duration in ms
+     */
+    public double getMaxTickMs() {
+        return maxTickTime / 1_000_000.0;
+    }
+
+    /**
+     * Returns the average tick time (in milliseconds) over the last ~60 frames.
+     *
+     * @return average tick duration in ms, or 0 if no ticks recorded
+     */
+    public double getAvgTickMs() {
+        int count = Math.min(profileCount, PROFILE_WINDOW);
+        if (count == 0) return 0.0;
+        long sum = 0;
+        for (int i = 0; i < count; i++) {
+            sum += tickTimesNanos[i];
+        }
+        return (sum / (double) count) / 1_000_000.0;
+    }
+
+    /**
+     * Returns the profiling endabled flag.
+     */
+    public boolean isProfilingEnabled() {
+        return profilingEnabled;
+    }
+
+    /**
+     * Enables or disables tick profiling. When disabled, no timing data
+     * is collected and slow-tick warnings are suppressed.
+     */
+    public void setProfilingEnabled(boolean enabled) {
+        this.profilingEnabled = enabled;
+    }
+
+    /**
+     * Returns the current slow-tick warning threshold in milliseconds.
+     */
+    public long getSlowTickThresholdMs() {
+        return slowTickThreshold / 1_000_000;
+    }
+
+    /**
+     * Sets the threshold above which a tick duration triggers a warning.
+     *
+     * @param thresholdMs threshold in milliseconds (e.g. 16 for 16ms = ~60 FPS)
+     */
+    public void setSlowTickThresholdMs(long thresholdMs) {
+        this.slowTickThreshold = thresholdMs * 1_000_000;
+    }
+
+    /**
+     * Returns whether slow-tick warnings are printed to stderr.
+     */
+    public boolean isWarnOnSlowTick() {
+        return warnOnSlowTick;
+    }
+
+    /**
+     * Enables or disables slow-tick warning messages.
+     */
+    public void setWarnOnSlowTick(boolean warn) {
+        this.warnOnSlowTick = warn;
     }
 }

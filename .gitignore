@@ -65,6 +65,11 @@ Thumbs.db
 settings.properties
 
 # =========================================
+# Generated API documentation
+# =========================================
+docs/api/
+
+# =========================================
 # Maven / Gradle (if added later)
 # =========================================
 target/

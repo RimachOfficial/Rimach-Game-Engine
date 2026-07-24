@@ -1,0 +1,269 @@
+#!/bin/bash
+# =============================================
+# Rimach Engine — Build Script
+# =============================================
+# Usage:
+#   ./build.sh              # Full build + test
+#   ./build.sh --skip-tests # Build only, skip tests
+#   ./build.sh --test-only  # Only run tests (skip build)
+#   ./build.sh --clean      # Clean build directory first
+#   ./build.sh --validate   # Only validate JSON scene files
+# =============================================
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
+
+BUILD_DIR="build"
+CLASSES_DIR="$BUILD_DIR/classes"
+ASSETS_DIR="$BUILD_DIR/assets"
+SCENES_DIR="$BUILD_DIR/scenes"
+DOCS_DIR="docs/api"
+
+CLASSPATH="lib/gson-2.14.0.jar"
+SRC_DIRS=(
+    "src/engine"
+    "src/components"
+    "src/main"
+    "src/userScripts"
+    "src/testScripts"
+)
+
+COLOR_GREEN='\033[0;32m'
+COLOR_RED='\033[0;31m'
+COLOR_YELLOW='\033[1;33m'
+COLOR_CYAN='\033[0;36m'
+COLOR_RESET='\033[0m'
+
+PASS=0
+FAIL=0
+
+step_done() {
+    echo -e "${COLOR_GREEN}  ✓ $1${COLOR_RESET}"
+    PASS=$((PASS + 1))
+}
+
+step_fail() {
+    echo -e "${COLOR_RED}  ✗ $1${COLOR_RESET}"
+    FAIL=$((FAIL + 1))
+}
+
+step_info() {
+    echo -e "${COLOR_CYAN}  → $1${COLOR_RESET}"
+}
+
+# =============================================
+# PARSE ARGUMENTS
+# =============================================
+
+SKIP_TESTS=false
+TEST_ONLY=false
+DO_CLEAN=false
+VALIDATE_ONLY=false
+
+for arg in "$@"; do
+    case "$arg" in
+        --skip-tests) SKIP_TESTS=true ;;
+        --test-only)  TEST_ONLY=true ;;
+        --clean)      DO_CLEAN=true ;;
+        --validate)   VALIDATE_ONLY=true ;;
+        *)            echo "Unknown argument: $arg"; exit 1 ;;
+    esac
+done
+
+# =============================================
+# HEADER
+# =============================================
+
+echo ""
+echo "============================================"
+echo "  Rimach Engine — Build Script"
+echo "============================================"
+echo ""
+
+if $VALIDATE_ONLY; then
+    echo "  Mode: Validate only"
+fi
+if $TEST_ONLY; then
+    echo "  Mode: Test only"
+fi
+if $DO_CLEAN; then
+    echo "  Mode: Clean build"
+fi
+echo ""
+
+# =============================================
+# VALIDATE JSON SCENE FILES
+# =============================================
+
+validate_scenes() {
+    echo -e "${COLOR_YELLOW}[1/5] Validating scene JSON files...${COLOR_RESET}"
+
+    if ! command -v python3 &>/dev/null && ! command -v jq &>/dev/null; then
+        step_info "Neither python3 nor jq found — skipping JSON validation"
+        return
+    fi
+
+    scene_files=(scenes/*_scene.json)
+    if [ ! -e "${scene_files[0]}" ]; then
+        step_info "No scene files found in scenes/"
+        return
+    fi
+
+    all_valid=true
+    for file in "${scene_files[@]}"; do
+        if command -v python3 &>/dev/null; then
+            if python3 -m json.tool "$file" >/dev/null 2>&1; then
+                echo "    Valid: $(basename "$file")"
+            else
+                echo -e "    ${COLOR_RED}INVALID: $(basename "$file")${COLOR_RESET}"
+                python3 -m json.tool "$file" 2>&1 | head -5
+                all_valid=false
+            fi
+        elif command -v jq &>/dev/null; then
+            if jq . "$file" >/dev/null 2>&1; then
+                echo "    Valid: $(basename "$file")"
+            else
+                echo -e "    ${COLOR_RED}INVALID: $(basename "$file")${COLOR_RESET}"
+                jq . "$file" 2>&1 | head -5
+                all_valid=false
+            fi
+        fi
+    done
+
+    if $all_valid; then
+        step_done "All scene files are valid JSON"
+    else
+        step_fail "One or more scene files are invalid"
+    fi
+}
+
+# =============================================
+# CLEAN
+# =============================================
+
+if $DO_CLEAN; then
+    echo -e "${COLOR_YELLOW}[Clean] Removing build directory...${COLOR_RESET}"
+    rm -rf "$BUILD_DIR"
+    step_done "Build directory cleaned"
+fi
+
+# =============================================
+# BUILD
+# =============================================
+
+if ! $TEST_ONLY && ! $VALIDATE_ONLY; then
+    echo -e "${COLOR_YELLOW}[2/5] Setting up build directories...${COLOR_RESET}"
+    mkdir -p "$CLASSES_DIR"
+    mkdir -p "$ASSETS_DIR/textures"
+    mkdir -p "$ASSETS_DIR/tilemaps"
+    mkdir -p "$ASSETS_DIR/tilemap_configs"
+    mkdir -p "$SCENES_DIR"
+    step_done "Build directories created"
+
+    # --- Find all Java source files ---
+    echo -e "${COLOR_YELLOW}[3/5] Compiling Java sources...${COLOR_RESET}"
+    JAVA_FILES=$(find "${SRC_DIRS[@]}" -name "*.java" 2>/dev/null | sort || true)
+
+    if [ -z "$JAVA_FILES" ]; then
+        step_fail "No Java source files found in: ${SRC_DIRS[*]}"
+        exit 1
+    fi
+
+    # Check if we have a valid JDK (javac available)
+    if ! command -v javac &>/dev/null; then
+        step_fail "javac not found — is JDK 17+ installed and on your PATH?"
+        exit 1
+    fi
+
+    # Compile
+    # We include the current directory in classpath for package resolution
+    javac -d "$CLASSES_DIR" -cp "$CLASSPATH" -sourcepath src $JAVA_FILES 2>&1 || {
+        step_fail "Compilation failed"
+        exit 1
+    }
+    step_done "Compilation succeeded ($(echo "$JAVA_FILES" | wc -l) files)"
+
+    # --- Copy assets ---
+    echo -e "${COLOR_YELLOW}[4/5] Copying assets...${COLOR_RESET}"
+    
+    if [ -d "assets/textures" ] && [ "$(ls -A assets/textures 2>/dev/null)" ]; then
+        cp -r assets/textures/* "$ASSETS_DIR/textures/" 2>/dev/null || true
+        step_info "Textures copied"
+    else
+        step_info "No textures to copy"
+    fi
+
+    if [ -d "assets/tilemaps" ] && [ "$(ls -A assets/tilemaps 2>/dev/null)" ]; then
+        cp -r assets/tilemaps/* "$ASSETS_DIR/tilemaps/" 2>/dev/null || true
+        step_info "Tilemaps copied"
+    else
+        step_info "No tilemaps to copy"
+    fi
+
+    if [ -d "assets/tilemap_configs" ] && [ "$(ls -A assets/tilemap_configs 2>/dev/null)" ]; then
+        cp -r assets/tilemap_configs/* "$ASSETS_DIR/tilemap_configs/" 2>/dev/null || true
+        step_info "Tilemap configs copied"
+    else
+        step_info "No tilemap configs to copy"
+    fi
+
+    step_done "Assets copied"
+
+    # --- Copy scenes ---
+    if [ -d "scenes" ] && [ "$(ls -A scenes/*_scene.json 2>/dev/null)" ]; then
+        cp scenes/*_scene.json "$SCENES_DIR/"
+        step_done "Scene files copied"
+    else
+        step_info "No scene files to copy"
+    fi
+
+    # Validate JSON after copying
+    validate_scenes
+fi
+
+# =============================================
+# VALIDATE (standalone)
+# =============================================
+
+if $VALIDATE_ONLY; then
+    validate_scenes
+    echo ""
+    echo -e "${COLOR_CYAN}Validation complete.${COLOR_RESET}"
+    exit $([ "$FAIL" -eq 0 ] && echo 0 || echo 1)
+fi
+
+# =============================================
+# RUN TESTS
+# =============================================
+
+if ! $SKIP_TESTS; then
+    echo -e "${COLOR_YELLOW}[5/5] Running tests...${COLOR_RESET}"
+
+    if [ ! -d "$CLASSES_DIR" ] || [ -z "$(ls -A "$CLASSES_DIR" 2>/dev/null)" ]; then
+        step_fail "Build directory empty or missing. Run build without --skip-tests first."
+        exit 1
+    fi
+
+    # Run TestRunner via Java
+    java -cp "$CLASSES_DIR:$CLASSPATH" testScripts.TestRunner 2>&1 || {
+        step_fail "Tests failed"
+        exit 1
+    }
+    step_done "Tests passed"
+fi
+
+# =============================================
+# SUMMARY
+# =============================================
+
+echo ""
+echo "============================================"
+if [ "$FAIL" -eq 0 ]; then
+    echo -e "  ${COLOR_GREEN}Build completed successfully.${COLOR_RESET}"
+else
+    echo -e "  ${COLOR_RED}Build completed with $FAIL failure(s).${COLOR_RESET}"
+fi
+echo "============================================"
+echo ""

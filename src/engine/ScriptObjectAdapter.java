@@ -6,6 +6,32 @@ import java.io.File;
 import java.nio.file.Files;
 import java.io.IOException;
 
+/**
+ * Custom Gson serialization adapter for {@link ScriptObject} implementations.
+ * <p>
+ * Serializes ScriptObjects by storing the fully-qualified class name alongside
+ * the serialized field data, enabling polymorphic deserialization. On
+ * deserialization, uses a custom {@link ScriptClassLoader} to load the freshest
+ * compiled class files from disk, supporting hot-reload of user scripts.
+ * </p>
+ *
+ * <p>Usage with Gson:
+ * <pre>{@code
+ * Gson gson = new GsonBuilder()
+ *     .registerTypeAdapter(ScriptObject.class, new ScriptObjectAdapter())
+ *     .create();
+ * }</pre>
+ * </p>
+ *
+ * <p>JSON format:
+ * <pre>{@code
+ * {
+ *   "className": "userScripts.PlayerController",
+ *   "data": { ... field values ... }
+ * }
+ * }</pre>
+ * </p>
+ */
 public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDeserializer<ScriptObject> {
 
     /**

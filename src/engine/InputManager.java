@@ -4,6 +4,24 @@ import java.awt.event.*;
 import java.util.HashSet;
 import java.util.Set;
 
+/**
+ * Manages keyboard and mouse input for the game loop.
+ * <p>
+ * Implements Swing's {@link java.awt.event.KeyListener}, {@link java.awt.event.MouseListener},
+ * and {@link java.awt.event.MouseMotionListener} to track pressed keys, mouse buttons,
+ * and cursor position. Designed to be attached to a Swing component (e.g. {@code GamePanel})
+ * and polled each frame from scripts via the thread-local {@link #getCurrent()} accessor.
+ * </p>
+ *
+ * <p>Usage in a script:
+ * <pre>{@code
+ * InputManager input = InputManager.getCurrent();
+ * if (input != null && input.isKeyDown(KeyEvent.VK_SPACE)) {
+ *     // jump!
+ * }
+ * }</pre>
+ * </p>
+ */
 public class InputManager implements KeyListener, MouseListener, MouseMotionListener {
     
     // Track active keys and buttons

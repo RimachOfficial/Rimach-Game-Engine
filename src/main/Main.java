@@ -40,6 +40,58 @@ public class Main {
     private static JSplitPane rightSplit;
     
     public static void main(String[] args) {
+        // Check for --test / --headless flags for CLI test mode
+        boolean testMode = false;
+        boolean headless = false;
+        for (String arg : args) {
+            if ("--test".equals(arg) || "--tests".equals(arg)) {
+                testMode = true;
+            }
+            if ("--headless".equals(arg) || "--no-gui".equals(arg)) {
+                headless = true;
+            }
+        }
+
+        if (testMode || headless) {
+            // Run automated tests and exit
+            int exitCode = 0;
+            try {
+                // Capture any leftover filter argument after --filter
+                String filterArg = null;
+                for (int i = 0; i < args.length; i++) {
+                    if ("--filter".equals(args[i]) && i + 1 < args.length) {
+                        filterArg = args[i + 1];
+                        break;
+                    }
+                }
+
+                // We need the testScripts package compiled in the classpath.
+                // Invoke TestRunner.main directly via reflection to avoid
+                // compile-time dependency in the main source tree.
+                try {
+                    Class<?> runnerClass = Class.forName("testScripts.TestRunner");
+                    java.lang.reflect.Method mainMethod = runnerClass.getMethod("main", String[].class);
+                    String[] runnerArgs = filterArg != null ? new String[]{"--filter", filterArg} : new String[0];
+                    mainMethod.invoke(null, (Object) runnerArgs);
+                } catch (ClassNotFoundException e) {
+                    System.err.println("ERROR: TestRunner class not found.");
+                    System.err.println("Make sure testScripts/ is compiled and in the classpath.");
+                    exitCode = 1;
+                } catch (Exception e) {
+                    System.err.println("ERROR: Failed to run tests: " + e.getMessage());
+                    e.printStackTrace();
+                    exitCode = 1;
+                }
+            } catch (Exception e) {
+                System.err.println("ERROR: " + e.getMessage());
+                e.printStackTrace();
+                exitCode = 1;
+            }
+            System.exit(exitCode);
+            return;
+        }
+
+        // Normal GUI mode
         SettingsManager.loadSettings();
         SettingsManager.applySettings(
             SettingsManager.windowWidth, 
