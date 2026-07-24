@@ -28,6 +28,12 @@ public class SettingsManager {
     /** Directory for sprite sheet slicing configuration JSON files. */
     public static String slicingConfigsDir = "assets/slicing_configs/";
 
+    /** Directory for tilemap JSON data files. */
+    public static String tilemapsDir = "assets/tilemaps/";
+
+    /** Directory for tilemap configuration JSON files. */
+    public static String tilemapConfigsDir = "assets/tilemap_configs/";
+
     private static final String SETTINGS_FILE = "settings.properties";
 
     /**

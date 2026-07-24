@@ -602,7 +602,8 @@ public class PropertiesWindowPanel extends JPanel {
             "CameraFollowComponent",
             "FollowParentTransform",
             "SpriteComponent",
-            "AnimationComponent"
+            "AnimationComponent",
+            "TilemapComponent"
         };
         
         
@@ -840,7 +841,7 @@ public class PropertiesWindowPanel extends JPanel {
                 dynamicPropertiesPanel.add(fieldLabel);
                 dynamicPropertiesPanel.add(combo);
             } else {
-                // Special case: texturePath fields get a file-picker button
+                // Special case: texturePath fields get a file-picker button to the textures dir
                 if (field.getName().equals("texturePath") && field.getType() == String.class) {
                     JTextField fieldInput = new JTextField();
                     try {
@@ -880,6 +881,42 @@ public class PropertiesWindowPanel extends JPanel {
                             // Immediately commit the change
                             try {
                                 field.set(selectedScript, relativePath);
+                            } catch (Exception ex) {
+                                ex.printStackTrace();
+                            }
+                        }
+                    });
+                    filePickerPanel.add(browseBtn, BorderLayout.EAST);
+                    
+                    dynamicPropertiesPanel.add(fieldLabel);
+                    dynamicPropertiesPanel.add(filePickerPanel);
+                // Special case: tilemapFilePath fields get a file-picker button to the tilemaps dir
+                } else if (field.getName().equals("tilemapFilePath") && field.getType() == String.class) {
+                    JTextField fieldInput = new JTextField();
+                    try {
+                        Object value = field.get(selectedScript);
+                        fieldInput.setText(value != null ? value.toString() : "");
+                    } catch (IllegalAccessException e) {
+                        continue;
+                    }
+                    registerDynamicSubmitBehavior(fieldInput, field, selectedScript);
+                    
+                    JPanel filePickerPanel = new JPanel(new BorderLayout(4, 0));
+                    filePickerPanel.setBackground(Color.DARK_GRAY);
+                    filePickerPanel.add(fieldInput, BorderLayout.CENTER);
+                    
+                    JButton browseBtn = new JButton("Browse...");
+                    browseBtn.setFont(browseBtn.getFont().deriveFont((float)SettingsManager.getScaledSize(10)));
+                    browseBtn.addActionListener(evt -> {
+                        JFileChooser chooser = new JFileChooser(SettingsManager.tilemapConfigsDir);
+                        chooser.setDialogTitle("Select Tilemap Configuration File");
+                        chooser.setFileFilter(new FileNameExtensionFilter(
+                            "Tilemap JSON (*.json)", "json"));
+                        if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+                            fieldInput.setText(chooser.getSelectedFile().getAbsolutePath());
+                            // Immediately commit the change
+                            try {
+                                field.set(selectedScript, fieldInput.getText());
                             } catch (Exception ex) {
                                 ex.printStackTrace();
                             }

@@ -1,5 +1,6 @@
 package main;
 
+import engine.Camera;
 import engine.GameObject;
 import engine.ScreenShake;
 import engine.commands.CommandManager;
@@ -327,6 +328,14 @@ public class EditorPanel extends JPanel {
         }
 
         // --- 2. Draw ALL GameObjects ---
+        // Save and clear the engine Camera so TilemapComponent (which uses
+        // Camera.getCurrent() for culling) renders all tiles. The editor has
+        // its own independent pan/zoom camera; the engine Camera is only
+        // valid during gameplay. We restore it afterwards so GamePanel /
+        // GamePreviewWindow are unaffected.
+        Camera prevCam = Camera.getCurrent();
+        Camera.setCurrent(null);
+        try {
         if (Main.activeScene.GetGameObjects() != null) {
             // Check if any GameObject has a dirty render layer
             boolean anyDirty = needsSort;
@@ -409,6 +418,10 @@ public class EditorPanel extends JPanel {
             xArrowHitbox.setBounds(0, 0, 0, 0);
             yArrowHitbox.setBounds(0, 0, 0, 0);
             freeMoveHitbox.setBounds(0, 0, 0, 0);
+        }
+        
+        } finally {
+            Camera.setCurrent(prevCam);
         }
         
         g2.setTransform(originalTransform);

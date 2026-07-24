@@ -215,6 +215,13 @@ public class Main {
         
         toolsMenu.add(spriteSheetEditorItem);
         
+        JMenuItem tilemapEditorItem = new JMenuItem("Tilemap Editor...");
+        tilemapEditorItem.setAccelerator(javax.swing.KeyStroke.getKeyStroke(
+            java.awt.event.KeyEvent.VK_T, java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK | java.awt.event.InputEvent.ALT_DOWN_MASK));
+        tilemapEditorItem.addActionListener(e -> TilemapEditorDialog.open(window));
+        
+        toolsMenu.add(tilemapEditorItem);
+        
         menuBar.add(toolsMenu);
         
         // --- Edit Menu ---
