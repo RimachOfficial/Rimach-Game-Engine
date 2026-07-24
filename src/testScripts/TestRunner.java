@@ -75,6 +75,41 @@ public class TestRunner {
             totalFailed++;
         }
 
+        try {
+            runTest("TestUserScripts", TestUserScripts.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestUserScripts failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
+        try {
+            runTest("TestComponents", TestComponents.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestComponents failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
+        try {
+            runTest("TestEngine", TestEngine.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestEngine failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
+        try {
+            runTest("TestCommands", TestCommands.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestCommands failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
+        try {
+            runTest("TestMain", TestMain.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestMain failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
         // Print all collected results
         for (String line : allResults) {
             System.out.println(line);
