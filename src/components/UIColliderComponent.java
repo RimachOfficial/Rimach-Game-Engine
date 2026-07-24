@@ -109,11 +109,26 @@ public class UIColliderComponent implements ScriptObject {
     public void Update(GameObject parent) {
         if (!enableTileCollision || tilemap == null) return;
 
-        // Check if the current position is on a blocked tile
+        // Per-axis collision resolution (slide along walls):
+        // Test X movement independently (with the saved Y), then test Y
+        // movement independently (with the resolved X). This prevents a
+        // collision on one axis from blocking movement on the other axis.
+
+        // --- Step 1: X collision ---
+        int currX = parent.getGameObject_XPos();
+        int currY = parent.getGameObject_YPos();
+        parent.setGameObject_YPos(prevY);     // hold Y at previous frame
+        parent.setGameObject_XPos(currX);     // test new X with old Y
         if (isOnBlockedTile(parent)) {
-            // Revert to the saved (previous frame's) position
-            parent.setGameObject_XPos(prevX);
-            parent.setGameObject_YPos(prevY);
+            parent.setGameObject_XPos(prevX); // revert only X
+        }
+
+        // --- Step 2: Y collision ---
+        int resolvedX = parent.getGameObject_XPos();
+        parent.setGameObject_YPos(currY);     // apply new Y
+        parent.setGameObject_XPos(resolvedX); // keep resolved X
+        if (isOnBlockedTile(parent)) {
+            parent.setGameObject_YPos(prevY); // revert only Y
         }
     }
 
