@@ -2,12 +2,14 @@ package userScripts;
 
 import components.TilemapComponent;
 import components.UIColliderComponent;
+import engine.BoundingBox;
 import engine.GameObject;
 import engine.MathUtils;
 import engine.Pathfinding;
 import engine.ScriptObject;
 import java.awt.Color;
 import java.awt.Graphics2D;
+import java.util.ArrayList;
 import java.util.List;
 import main.ConsolePanel;
 
@@ -21,6 +23,7 @@ import main.ConsolePanel;
  *     in the scene so per-axis slide resolution just works)
  *   - Pathfinding runs on the full tile grid, not a local window
  *   - Dynamic obstacles (other colliders) are marked on each path recalc (every 0.25s)
+ *   - Movement uses framerate-independent lerp for smooth, jitter-free motion
  * 
  * SETUP INSTRUCTIONS (attach to enemy GameObject):
  *   1. Add this EnemyAI script
@@ -46,6 +49,9 @@ public class EnemyAI implements ScriptObject {
     /** Whether to draw the detection radius for debugging. */
     public boolean showDetectionRadius = true;
     
+    /** Whether to draw the A* path waypoints for debugging. */
+    public boolean showPath = true;
+    
     /** Name of the player GameObject to chase. */
     public String playerObjectName = "Player";
     
@@ -54,6 +60,12 @@ public class EnemyAI implements ScriptObject {
      * Patrol happens on the same tile row as the enemy's start position.
      */
     public int patrolTileRange = 3;
+
+    /**
+     * How quickly the enemy eases toward its target.
+     * Higher = snappier, lower = floatier. 0.5f is a good default.
+     */
+    public float lerpSmoothFactor = 0.5f;
 
     // ==========================================
     // RUNTIME STATE (transient = not serialized)
@@ -70,6 +82,18 @@ public class EnemyAI implements ScriptObject {
     private transient float recalculatePathTimer = 0f;
     private static final float PATH_RECALC_INTERVAL = 0.25f;
     
+    // ---- Spawn position ----
+    /** Pixel position where this enemy was spawned (used for pathfinding back). */
+    private transient boolean spawnCaptured = false;
+    private transient int spawnX, spawnY;
+    private static final float RETURN_TO_SPAWN_DIST = 32f;  // pixels — close enough to resume patrol
+
+    // ---- Return-to-spawn pathfinding ----
+    private transient List<Pathfinding.Point> returnToSpawnPath = null;
+    private transient int returnToSpawnPathIndex = 0;
+    private transient float returnPathRecalcTimer = 0f;
+    private transient boolean isReturningToSpawn = false;
+
     // ---- Tilemap integration ----
     private transient TilemapComponent tilemap = null;
     private transient boolean[][] walkableGrid = null;  // true = walkable (inverted from collision)
@@ -82,6 +106,11 @@ public class EnemyAI implements ScriptObject {
 
     @Override
     public void Update(GameObject parent) {
+        // --- Compute delta time FIRST so all movement methods can use it ---
+        long now = System.nanoTime();
+        cachedDeltaSec = Math.min((now - lastFrameNanos) / 1_000_000_000f, 0.1f);
+        lastFrameNanos = now;
+
         // --- Lazy init tilemap reference ---
         if (!tilemapInitAttempted) {
             tilemap = findTilemapComponent();
@@ -93,6 +122,14 @@ public class EnemyAI implements ScriptObject {
             tilemapInitAttempted = true;
         }
 
+        // --- Capture spawn position (first Update) ---
+        if (!spawnCaptured) {
+            spawnX = parent.getGameObject_XPos();
+            spawnY = parent.getGameObject_YPos();
+            spawnCaptured = true;
+            ConsolePanel.writeLine("EnemyAI: Spawn captured at (" + spawnX + ", " + spawnY + ")");
+        }
+
         // --- Lazy init patrol waypoints in TILE coords ---
         if (!waypointsInitialized) {
             initPatrolWaypoints(parent);
@@ -102,25 +139,36 @@ public class EnemyAI implements ScriptObject {
         // --- Find the player ---
         GameObject player = GameObject.Find(playerObjectName);
         if (player == null) {
-            patrolMovement(parent);
+            returnToSpawn(parent);
             return;
         }
 
-        // --- Decide mode: patrol or chase ---
+        // --- Decide mode: chase or return to spawn ---
         float distToPlayer = MathUtils.distance(parent, player);
 
         if (distToPlayer <= detectionRange) {
-            chasePlayer(parent, player);
-        } else {
+            // In range — chase the player
+            isReturningToSpawn = false;
             currentPath = null;
-            patrolMovement(parent);
+            chasePlayer(parent, player);
+        } else if (isReturningToSpawn) {
+            // Already returning — continue pathfinding back
+            returnToSpawn(parent);
+        } else {
+            // Player out of range — start returning to spawn
+            float distToSpawn = MathUtils.distance(parent.getGameObject_XPos(), parent.getGameObject_YPos(), spawnX, spawnY);
+            if (distToSpawn > RETURN_TO_SPAWN_DIST) {
+                isReturningToSpawn = true;
+                currentPath = null;
+                returnToSpawn(parent);
+            } else {
+                // Already at spawn zone — normal patrol
+                currentPath = null;
+                patrolMovement(parent);
+            }
         }
 
         // --- Contact damage (DEMO 4) ---
-        long now = System.nanoTime();
-        cachedDeltaSec = Math.min((now - lastFrameNanos) / 1_000_000_000f, 0.1f);
-        lastFrameNanos = now;
-
         UIColliderComponent collider = parent.GetComponent(UIColliderComponent.class);
         if (collider != null && collider.isOverlapping(parent, player)) {
             contactTimer += cachedDeltaSec;
@@ -156,7 +204,7 @@ public class EnemyAI implements ScriptObject {
         }
 
         // Path waypoints
-        if (currentPath != null && isChasing) {
+        if (showPath && currentPath != null && isChasing) {
             g2.setColor(Color.YELLOW);
             for (Pathfinding.Point p : currentPath) {
                 g2.fillRect(p.x - 2, p.y - 2, 4, 4);
@@ -228,7 +276,27 @@ public class EnemyAI implements ScriptObject {
     }
 
     // ==========================================
-    // PATROL (tile-based)
+    // UTILITY — Framerate-independent lerp coefficient
+    // ==========================================
+
+    /**
+     * Returns a framerate-independent lerp coefficient for exponential ease-toward.
+     * 
+     * Formula: t = 1 - 0.5^(speed * delta * factor)
+     * 
+     * This gives smooth movement that naturally slows as it approaches the target,
+     * without any visible snapping when the target changes mid-frame.
+     *
+     * @param speed  the configured movement speed (pixels/second conceptually)
+     * @param factor the smoothness factor (higher = snappier)
+     * @return a value in [0, 1) suitable for MathUtils.lerp()
+     */
+    private float lerpCoeff(int speed, float factor) {
+        return 1.0f - (float) Math.pow(0.5f, speed * cachedDeltaSec * factor);
+    }
+
+    // ==========================================
+    // PATROL (tile-based, lerp-smoothed)
     // ==========================================
 
     /**
@@ -262,7 +330,8 @@ public class EnemyAI implements ScriptObject {
     }
 
     /**
-     * Moves toward the current patrol waypoint (in tile pixel centers).
+     * Smoothly eases toward the current patrol waypoint (tile pixel-center).
+     * Once close enough, flips to the next patrol waypoint.
      */
     private void patrolMovement(GameObject parent) {
         int targetTileX = (waypointIndex == 0) ? patrolTileX1 : patrolTileX2;
@@ -271,21 +340,24 @@ public class EnemyAI implements ScriptObject {
         int targetPixelX = tileToPixelCenterX(targetTileX);
         int targetPixelY = tileToPixelCenterY(targetTileY);
 
-        int dx = Integer.signum(targetPixelX - parent.getGameObject_XPos());
-        int dy = Integer.signum(targetPixelY - parent.getGameObject_YPos());
+        float cx = parent.getGameObject_XPos();
+        float cy = parent.getGameObject_YPos();
 
-        parent.setGameObject_XPos(parent.getGameObject_XPos() + dx * patrolSpeed);
-        parent.setGameObject_YPos(parent.getGameObject_YPos() + dy * patrolSpeed);
+        float t = lerpCoeff(patrolSpeed, lerpSmoothFactor);
+        float nx = MathUtils.lerp(cx, targetPixelX, t);
+        float ny = MathUtils.lerp(cy, targetPixelY, t);
 
-        float dist = MathUtils.distance(parent.getGameObject_XPos(), parent.getGameObject_YPos(),
-                                        targetPixelX, targetPixelY);
+        parent.setGameObject_XPos(Math.round(nx));
+        parent.setGameObject_YPos(Math.round(ny));
+
+        float dist = MathUtils.distance(nx, ny, targetPixelX, targetPixelY);
         if (dist < cellSize / 2f) {
             waypointIndex = 1 - waypointIndex;
         }
     }
 
     // ==========================================
-    // CHASE WITH A* PATHFINDING
+    // CHASE WITH A* PATHFINDING (lerp-smoothed)
     // ==========================================
 
     /**
@@ -293,6 +365,7 @@ public class EnemyAI implements ScriptObject {
      * Walkability grid is cached from the tilemap; dynamic obstacles
      * (other colliders) are marked on each recalc.
      * Tile collision is delegated to UIColliderComponent.
+     * Movement uses framerate-independent lerp to avoid jitter.
      */
     private void chasePlayer(GameObject parent, GameObject player) {
         recalculatePathTimer += cachedDeltaSec;
@@ -313,35 +386,11 @@ public class EnemyAI implements ScriptObject {
                 return;
             }
 
-            int gridW = walkableGrid.length;
-            int gridH = walkableGrid[0].length;
-
-            // Clone the walkability grid so we can mark dynamic obstacles without
-            // corrupting the cached base grid
-            boolean[][] grid = new boolean[gridW][gridH];
-            for (int i = 0; i < gridW; i++) {
-                System.arraycopy(walkableGrid[i], 0, grid[i], 0, gridH);
-            }
-
-            // --- Mark other collider objects as obstacles ---
-            if (main.Main.activeScene != null) {
-                for (GameObject obj : main.Main.activeScene.getAllGameObjectsFlat()) {
-                    if (obj == parent || obj == player) continue;
-                    UIColliderComponent otherCollider = obj.GetComponent(UIColliderComponent.class);
-                    if (otherCollider != null) {
-                        engine.BoundingBox box = otherCollider.getBoundingBox(obj);
-                        int minGX = Math.max(0, pixelToTileX(box.x));
-                        int minGY = Math.max(0, pixelToTileY(box.y));
-                        int maxGX = Math.min(gridW - 1, pixelToTileX(box.x + box.width - 1));
-                        int maxGY = Math.min(gridH - 1, pixelToTileY(box.y + box.height - 1));
-                        for (int gx = minGX; gx <= maxGX; gx++) {
-                            for (int gy = minGY; gy <= maxGY; gy++) {
-                                grid[gx][gy] = false;
-                            }
-                        }
-                    }
-                }
-            }
+            // Build grid with dynamic obstacles via shared Pathfinding helper (DRY)
+            List<BoundingBox> obstacles = collectObstacleBoxes(parent, player);
+            boolean[][] grid = Pathfinding.buildGridWithObstacles(walkableGrid, obstacles, cellSize);
+            int gridW = grid.length;
+            int gridH = grid[0].length;
 
             // Convert pixel positions to tile coords, clamped to grid
             int startGX = Math.max(0, Math.min(gridW - 1, pixelToTileX(parent.getGameObject_XPos())));
@@ -368,7 +417,7 @@ public class EnemyAI implements ScriptObject {
 
         // Follow path or fall back to direct movement
         if (currentPath != null && currentPathIndex < currentPath.size()) {
-            followPath(parent, player);
+            followPath(parent);
         } else {
             currentPath = null;
             moveDirectlyToward(parent, player);
@@ -376,36 +425,188 @@ public class EnemyAI implements ScriptObject {
     }
 
     /**
-     * Follows the current path pixel-by-pixel toward the next waypoint.
+     * Smoothly eases toward the next waypoint in the current path.
+     * Advances to the next waypoint when the enemy is close enough.
      */
-    private void followPath(GameObject parent, GameObject player) {
+    private void followPath(GameObject parent) {
+        if (currentPath == null || currentPathIndex >= currentPath.size()) return;
+
         Pathfinding.Point target = currentPath.get(currentPathIndex);
-        float distToTarget = MathUtils.distance(parent.getGameObject_XPos(), parent.getGameObject_YPos(),
-                                                 target.x, target.y);
 
-        if (distToTarget <= 1.5f || distToTarget < chaseSpeed) {
-            parent.setGameObject_XPos(target.x);
-            parent.setGameObject_YPos(target.y);
+        float cx = parent.getGameObject_XPos();
+        float cy = parent.getGameObject_YPos();
+
+        float t = lerpCoeff(chaseSpeed, lerpSmoothFactor);
+        float nx = MathUtils.lerp(cx, target.x, t);
+        float ny = MathUtils.lerp(cy, target.y, t);
+
+        parent.setGameObject_XPos(Math.round(nx));
+        parent.setGameObject_YPos(Math.round(ny));
+
+        float distToTarget = MathUtils.distance(nx, ny, target.x, target.y);
+        if (distToTarget <= 1.5f) {
             currentPathIndex++;
-        }
-
-        if (currentPathIndex < currentPath.size()) {
-            target = currentPath.get(currentPathIndex);
-            int dx = Integer.signum(target.x - parent.getGameObject_XPos());
-            int dy = Integer.signum(target.y - parent.getGameObject_YPos());
-            parent.setGameObject_XPos(parent.getGameObject_XPos() + dx * chaseSpeed);
-            parent.setGameObject_YPos(parent.getGameObject_YPos() + dy * chaseSpeed);
         }
     }
 
     /**
      * Direct line-of-sight movement toward the player (fallback when no path exists).
+     * Uses lerp for smooth motion.
      */
     private void moveDirectlyToward(GameObject parent, GameObject player) {
-        int dx = Integer.signum(player.getGameObject_XPos() - parent.getGameObject_XPos());
-        int dy = Integer.signum(player.getGameObject_YPos() - parent.getGameObject_YPos());
-        parent.setGameObject_XPos(parent.getGameObject_XPos() + dx * chaseSpeed);
-        parent.setGameObject_YPos(parent.getGameObject_YPos() + dy * chaseSpeed);
+        float cx = parent.getGameObject_XPos();
+        float cy = parent.getGameObject_YPos();
+
+        float t = lerpCoeff(chaseSpeed, lerpSmoothFactor);
+        float nx = MathUtils.lerp(cx, player.getGameObject_XPos(), t);
+        float ny = MathUtils.lerp(cy, player.getGameObject_YPos(), t);
+
+        parent.setGameObject_XPos(Math.round(nx));
+        parent.setGameObject_YPos(Math.round(ny));
+    }
+
+    // ==========================================
+    // RETURN TO SPAWN WITH A* PATHFINDING (lerp-smoothed)
+    // ==========================================
+
+    /**
+     * Pathfinds back to the spawn position using A*, same grid logic as chasePlayer.
+     * Once close enough to spawn, resumes normal patrol mode.
+     * Movement uses framerate-independent lerp.
+     */
+    private void returnToSpawn(GameObject parent) {
+        returnPathRecalcTimer += cachedDeltaSec;
+        boolean needsRecalc = (returnToSpawnPath == null || returnToSpawnPathIndex >= returnToSpawnPath.size());
+        if (!needsRecalc && returnPathRecalcTimer >= PATH_RECALC_INTERVAL) {
+            needsRecalc = true;
+        }
+
+        // Check if we've arrived at spawn
+        float distToSpawn = MathUtils.distance(parent.getGameObject_XPos(), parent.getGameObject_YPos(), spawnX, spawnY);
+        if (distToSpawn <= RETURN_TO_SPAWN_DIST) {
+            // Arrived — snap precisely and resume patrol
+            parent.setGameObject_XPos(spawnX);
+            parent.setGameObject_YPos(spawnY);
+            isReturningToSpawn = false;
+            returnToSpawnPath = null;
+            ConsolePanel.writeLine("EnemyAI: Returned to spawn, resuming patrol.");
+            return;
+        }
+
+        if (needsRecalc) {
+            returnPathRecalcTimer = 0f;
+            returnToSpawnPathIndex = 0;
+
+            // Fallback if no walkability grid
+            if (walkableGrid == null || tilemap == null) {
+                returnToSpawnPath = null;
+                moveDirectlyTowardPoint(parent, spawnX, spawnY, patrolSpeed);
+                return;
+            }
+
+            // Build grid with dynamic obstacles via shared Pathfinding helper (DRY)
+            List<BoundingBox> obstacles = collectObstacleBoxes(parent, null);
+            boolean[][] grid = Pathfinding.buildGridWithObstacles(walkableGrid, obstacles, cellSize);
+            int gridW = grid.length;
+            int gridH = grid[0].length;
+
+            // Convert positions to tile coords
+            int startGX = Math.max(0, Math.min(gridW - 1, pixelToTileX(parent.getGameObject_XPos())));
+            int startGY = Math.max(0, Math.min(gridH - 1, pixelToTileY(parent.getGameObject_YPos())));
+            int endGX   = Math.max(0, Math.min(gridW - 1, pixelToTileX(spawnX)));
+            int endGY   = Math.max(0, Math.min(gridH - 1, pixelToTileY(spawnY)));
+
+            List<Pathfinding.Point> tilePath = Pathfinding.findPath(startGX, startGY, endGX, endGY, grid);
+
+            if (tilePath != null && !tilePath.isEmpty()) {
+                returnToSpawnPath = new java.util.ArrayList<>(tilePath.size());
+                for (Pathfinding.Point p : tilePath) {
+                    returnToSpawnPath.add(new Pathfinding.Point(
+                        tileToPixelCenterX(p.x),
+                        tileToPixelCenterY(p.y)
+                    ));
+                }
+            } else {
+                returnToSpawnPath = null;
+            }
+        }
+
+        // Follow the path or fallback to direct movement
+        if (returnToSpawnPath != null && returnToSpawnPathIndex < returnToSpawnPath.size()) {
+            returnToSpawnFollowPath(parent);
+        } else {
+            returnToSpawnPath = null;
+            moveDirectlyTowardPoint(parent, spawnX, spawnY, patrolSpeed);
+        }
+    }
+
+    /**
+     * Smoothly eases toward the next waypoint on the return-to-spawn path.
+     */
+    private void returnToSpawnFollowPath(GameObject parent) {
+        if (returnToSpawnPath == null || returnToSpawnPathIndex >= returnToSpawnPath.size()) return;
+
+        Pathfinding.Point target = returnToSpawnPath.get(returnToSpawnPathIndex);
+
+        float cx = parent.getGameObject_XPos();
+        float cy = parent.getGameObject_YPos();
+
+        float t = lerpCoeff(patrolSpeed, lerpSmoothFactor);
+        float nx = MathUtils.lerp(cx, target.x, t);
+        float ny = MathUtils.lerp(cy, target.y, t);
+
+        parent.setGameObject_XPos(Math.round(nx));
+        parent.setGameObject_YPos(Math.round(ny));
+
+        float distToTarget = MathUtils.distance(nx, ny, target.x, target.y);
+        if (distToTarget <= 1.5f) {
+            returnToSpawnPathIndex++;
+        }
+    }
+
+    /**
+     * Direct line-of-sight movement toward a target pixel position (fallback).
+     * Uses lerp for smooth motion.
+     */
+    private void moveDirectlyTowardPoint(GameObject parent, int targetX, int targetY, int speed) {
+        float cx = parent.getGameObject_XPos();
+        float cy = parent.getGameObject_YPos();
+
+        float t = lerpCoeff(speed, lerpSmoothFactor);
+        float nx = MathUtils.lerp(cx, targetX, t);
+        float ny = MathUtils.lerp(cy, targetY, t);
+
+        parent.setGameObject_XPos(Math.round(nx));
+        parent.setGameObject_YPos(Math.round(ny));
+    }
+
+    // ==========================================
+    // SHARED HELPERS
+    // ==========================================
+
+    /**
+     * Collects the world-space bounding boxes of all objects in the active scene
+     * that have a UIColliderComponent, excluding {@code parent} itself.
+     * When {@code player} is non-null, it is also excluded (e.g. during chase).
+     * Used by both chasePlayer() and returnToSpawn() via Pathfinding.buildGridWithObstacles().
+     *
+     * @param parent the enemy GameObject (excluded from obstacles)
+     * @param player the player GameObject (excluded from obstacles, may be null)
+     * @return a list of BoundingBoxes of collider objects to treat as blocked
+     */
+    private List<BoundingBox> collectObstacleBoxes(GameObject parent, GameObject player) {
+        List<BoundingBox> boxes = new ArrayList<>();
+        if (main.Main.activeScene == null) return boxes;
+
+        for (GameObject obj : main.Main.activeScene.getAllGameObjectsFlat()) {
+            if (obj == parent) continue;
+            if (player != null && obj == player) continue;
+            UIColliderComponent otherCollider = obj.GetComponent(UIColliderComponent.class);
+            if (otherCollider != null) {
+                boxes.add(otherCollider.getBoundingBox(obj));
+            }
+        }
+        return boxes;
     }
 
     // ==========================================

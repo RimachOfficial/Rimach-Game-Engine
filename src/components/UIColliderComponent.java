@@ -93,43 +93,92 @@ public class UIColliderComponent implements ScriptObject {
 
     @Override
     public void EarlyUpdate(GameObject parent) {
+        // Always save position for entity collision resolution
+        prevX = parent.getGameObject_XPos();
+        prevY = parent.getGameObject_YPos();
+
         if (enableTileCollision) {
             if (!tilemapInitAttempted) {
                 findTilemap();
                 tilemapInitAttempted = true;
             }
-            // Save the position at the very start of the frame, before any
-            // movement scripts run.
-            prevX = parent.getGameObject_XPos();
-            prevY = parent.getGameObject_YPos();
         }
     }
 
     @Override
     public void Update(GameObject parent) {
-        if (!enableTileCollision || tilemap == null) return;
-
-        // Per-axis collision resolution (slide along walls):
-        // Test X movement independently (with the saved Y), then test Y
-        // movement independently (with the resolved X). This prevents a
-        // collision on one axis from blocking movement on the other axis.
-
-        // --- Step 1: X collision ---
         int currX = parent.getGameObject_XPos();
         int currY = parent.getGameObject_YPos();
-        parent.setGameObject_YPos(prevY);     // hold Y at previous frame
-        parent.setGameObject_XPos(currX);     // test new X with old Y
-        if (isOnBlockedTile(parent)) {
+
+        // ================================================================
+        // STEP 1: Tilemap collision resolution (per-axis slide)
+        // ================================================================
+        if (enableTileCollision && tilemap != null) {
+            // Test X movement independently (with Y held at prevY)
+            parent.setGameObject_YPos(prevY);
+            parent.setGameObject_XPos(currX);
+            if (isOnBlockedTile(parent)) {
+                parent.setGameObject_XPos(prevX); // revert only X
+            }
+
+            // Test Y movement independently (with resolved X)
+            int resolvedX = parent.getGameObject_XPos();
+            parent.setGameObject_YPos(currY);
+            parent.setGameObject_XPos(resolvedX);
+            if (isOnBlockedTile(parent)) {
+                parent.setGameObject_YPos(prevY); // revert only Y
+            }
+        }
+
+        // ================================================================
+        // STEP 2: Entity-entity collision resolution (per-axis slide)
+        // Prevents this object from overlapping other colliders in the scene
+        // (e.g. enemies clipping into the player or into each other).
+        // ================================================================
+        resolveEntityCollision(parent);
+    }
+
+    /**
+     * Per-axis entity-entity collision resolution.
+     * Tests X movement with Y held at the frame-start position, then tests Y
+     * movement with the resolved X. This allows sliding along other entities
+     * just like sliding along tilemap walls.
+     */
+    private void resolveEntityCollision(GameObject parent) {
+        if (Main.activeScene == null) return;
+
+        List<GameObject> allObjects = Main.activeScene.getAllGameObjectsFlat();
+        if (allObjects == null || allObjects.isEmpty()) return;
+
+        int currX = parent.getGameObject_XPos();
+        int currY = parent.getGameObject_YPos();
+
+        // --- Test X with Y held at frame-start ---
+        parent.setGameObject_YPos(prevY);
+        parent.setGameObject_XPos(currX);
+        if (isOverlappingAny(parent, allObjects)) {
             parent.setGameObject_XPos(prevX); // revert only X
         }
 
-        // --- Step 2: Y collision ---
+        // --- Test Y with resolved X ---
         int resolvedX = parent.getGameObject_XPos();
-        parent.setGameObject_YPos(currY);     // apply new Y
-        parent.setGameObject_XPos(resolvedX); // keep resolved X
-        if (isOnBlockedTile(parent)) {
+        parent.setGameObject_YPos(currY);
+        parent.setGameObject_XPos(resolvedX);
+        if (isOverlappingAny(parent, allObjects)) {
             parent.setGameObject_YPos(prevY); // revert only Y
         }
+    }
+
+    /**
+     * Returns true if the parent's collider overlaps any other collider
+     * in the given list (excluding itself).
+     */
+    private boolean isOverlappingAny(GameObject parent, List<GameObject> others) {
+        for (GameObject other : others) {
+            if (other == parent) continue;
+            if (isOverlapping(parent, other)) return true;
+        }
+        return false;
     }
 
     @Override

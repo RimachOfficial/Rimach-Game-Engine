@@ -84,12 +84,7 @@ public class CoinCollector implements ScriptObject {
         updateCount++;
 
         // ---------------------------------------------------------------
-        // DEMO 4: GameObject.FindComponent() — Get the score label
-        // ---------------------------------------------------------------
-        
-
-        // ---------------------------------------------------------------
-        // INPUT: Arrow key movement with collision checks
+        // INPUT: Arrow key movement (entity collision resolved by UIColliderComponent)
         // ---------------------------------------------------------------
         InputManager input = InputManager.getCurrent();
         int dx = 0, dy = 0;
@@ -107,47 +102,20 @@ public class CoinCollector implements ScriptObject {
             dy = speed;
         }
 
-        // If no movement, skip collision checks
-        if (dx == 0 && dy == 0) return;
+        // Apply movement — UIColliderComponent (order +10) will resolve entity-vs-entity
+        // and tilemap collisions with per-axis slide, so we just move freely here.
+        parent.setGameObject_XPos(parent.getGameObject_XPos() + dx);
+        parent.setGameObject_YPos(parent.getGameObject_YPos() + dy);
 
-        // --- Try X movement ---
-        int origX = parent.getGameObject_XPos();
-        int origY = parent.getGameObject_YPos();
-        parent.setGameObject_XPos(origX + dx);
-
-        boolean blocked = false;
-        for (GameObject other : getSceneObjects(parent)) {
-            if (other == parent) continue;
-            if (collider.isOverlapping(parent, other)) {
-                // Check if the colliding object is a Coin — if so, collect it!
-                String otherName = other.Get_GameObjectName();
-                if (otherName != null && otherName.startsWith("Coin ")) {
-                    collectCoin(other, parent, scoreLabel);
-                } else {
-                    blocked = true;
-                }
-            }
-        }
-        if (blocked) {
-            parent.setGameObject_XPos(origX); // revert X
-        }
-
-        // --- Try Y movement ---
-        parent.setGameObject_YPos(origY + dy);
-        blocked = false;
+        // Check coin overlaps (collectible objects named "Coin N")
         for (GameObject other : getSceneObjects(parent)) {
             if (other == parent) continue;
             if (collider.isOverlapping(parent, other)) {
                 String otherName = other.Get_GameObjectName();
                 if (otherName != null && otherName.startsWith("Coin ")) {
                     collectCoin(other, parent, scoreLabel);
-                } else {
-                    blocked = true;
                 }
             }
-        }
-        if (blocked) {
-            parent.setGameObject_YPos(origY); // revert Y
         }
     }
 

@@ -117,6 +117,48 @@ public final class Pathfinding {
     }
 
     /**
+     * Creates a grid for pathfinding by cloning the base walkability grid and
+     * marking all tiles covered by the given obstacle bounding boxes as blocked.
+     * <p>
+     * This centralises the obstacle marking logic so callers (e.g. chase,
+     * return-to-spawn) can reuse it without duplicating the tile-range loop.
+     * </p>
+     *
+     * @param baseGrid      the original walkability grid (true = walkable, not modified)
+     * @param obstacleBoxes list of world-space bounding boxes to mark as blocked
+     * @param cellSize      pixel size of each grid cell
+     * @return a new boolean grid with obstacles marked as non-walkable (false)
+     */
+    public static boolean[][] buildGridWithObstacles(boolean[][] baseGrid, List<BoundingBox> obstacleBoxes, int cellSize) {
+        if (baseGrid == null || baseGrid.length == 0 || baseGrid[0].length == 0) {
+            return baseGrid;
+        }
+        int gridW = baseGrid.length;
+        int gridH = baseGrid[0].length;
+
+        // Clone the base grid
+        boolean[][] grid = new boolean[gridW][gridH];
+        for (int i = 0; i < gridW; i++) {
+            System.arraycopy(baseGrid[i], 0, grid[i], 0, gridH);
+        }
+
+        if (obstacleBoxes == null) return grid;
+
+        for (BoundingBox box : obstacleBoxes) {
+            int minGX = Math.max(0, (int)(box.x / cellSize));
+            int minGY = Math.max(0, (int)(box.y / cellSize));
+            int maxGX = Math.min(gridW - 1, (int)((box.x + box.width - 1) / cellSize));
+            int maxGY = Math.min(gridH - 1, (int)((box.y + box.height - 1) / cellSize));
+            for (int gx = minGX; gx <= maxGX; gx++) {
+                for (int gy = minGY; gy <= maxGY; gy++) {
+                    grid[gx][gy] = false;
+                }
+            }
+        }
+        return grid;
+    }
+
+    /**
      * Convenience method: finds a path between two GameObjects using a grid
      * with the given cell size. Converts world pixel positions to grid cells.
      *
