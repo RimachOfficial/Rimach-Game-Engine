@@ -282,11 +282,6 @@ public class TestCommands {
         else { results.add("  FAIL: " + label + " (expected " + expected + ", got " + actual + ")"); failed++; }
     }
 
-    private void assertEqual(String label, float expected, float actual) {
-        if (Math.abs(expected - actual) < 0.001f) { results.add("  PASS: " + label); passed++; }
-        else { results.add("  FAIL: " + label + " (expected " + expected + ", got " + actual + ")"); failed++; }
-    }
-
     private void assertEqual(String label, String expected, String actual) {
         if (expected == null ? actual == null : expected.equals(actual)) { results.add("  PASS: " + label); passed++; }
         else { results.add("  FAIL: " + label + " (expected \"" + expected + "\", got \"" + actual + "\")"); failed++; }

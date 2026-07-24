@@ -216,11 +216,6 @@ public class TestMain {
         else { results.add("  FAIL: " + label + " (expected true)"); failed++; }
     }
 
-    private void assertFalse(String label, boolean condition) {
-        if (!condition) { results.add("  PASS: " + label); passed++; }
-        else { results.add("  FAIL: " + label + " (expected false)"); failed++; }
-    }
-
     private void assertEqual(String label, int expected, int actual) {
         if (expected == actual) { results.add("  PASS: " + label); passed++; }
         else { results.add("  FAIL: " + label + " (expected " + expected + ", got " + actual + ")"); failed++; }

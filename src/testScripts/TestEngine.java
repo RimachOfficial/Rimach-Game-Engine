@@ -437,11 +437,6 @@ public class TestEngine {
         else { results.add("  FAIL: " + label + " (expected " + expected + ", got " + actual + ")"); failed++; }
     }
 
-    private void assertEqual(String label, String expected, String actual) {
-        if (expected == null ? actual == null : expected.equals(actual)) { results.add("  PASS: " + label); passed++; }
-        else { results.add("  FAIL: " + label + " (expected \"" + expected + "\", got \"" + actual + "\")"); failed++; }
-    }
-
     private void assertNotNull(String label, Object obj) {
         if (obj != null) { results.add("  PASS: " + label); passed++; }
         else { results.add("  FAIL: " + label + " (expected non-null)"); failed++; }

@@ -3,7 +3,6 @@ package main;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import engine.GameObject;
-import engine.ScriptObject;
 import engine.TextureManager;
 
 import javax.imageio.ImageIO;
@@ -37,8 +36,6 @@ public class SpriteSheetEditorDialog extends JDialog {
     // ==========================================
     private static final int PREVIEW_WIDTH = 500;
     private static final int PREVIEW_HEIGHT = 400;
-    private static final int FRAME_PREVIEW_ZOOM = 4;
-
     // ==========================================
     // STATE
     // ==========================================

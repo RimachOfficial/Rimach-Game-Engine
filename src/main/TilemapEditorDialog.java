@@ -30,8 +30,6 @@ import java.util.ArrayList;
 import java.util.List;
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
-import javax.swing.Box;
-import javax.swing.BoxLayout;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
@@ -43,7 +41,6 @@ import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JSlider;
 import javax.swing.JSplitPane;
 import javax.swing.JTextField;
 import javax.swing.border.EmptyBorder;
@@ -131,44 +128,6 @@ public class TilemapEditorDialog extends JDialog {
             return hasCollision;
         }
 
-        /** Toggles per-tile collision at (col, row). Returns the new state. */
-        boolean toggleTileCollision(int col, int row) {
-            if (col < 0 || col >= tiles.length || row < 0 || row >= tiles[col].length) return false;
-            if (tiles[col][row] < 0) return false; // empty tiles cannot have collision
-            if (collision == null) {
-                // Initialize per-tile grid from layer-wide flag
-                collision = new boolean[tiles.length][];
-                for (int c = 0; c < tiles.length; c++) {
-                    collision[c] = new boolean[tiles[c].length];
-                    if (hasCollision) {
-                        // Seed with current layer-wide state
-                        for (int r = 0; r < tiles[c].length; r++) {
-                            collision[c][r] = (tiles[c][r] >= 0);
-                        }
-                    }
-                }
-            }
-            collision[col][row] = !collision[col][row];
-            return collision[col][row];
-        }
-
-        /** Sets per-tile collision at (col, row) to the given state. */
-        void setTileCollision(int col, int row, boolean blocked) {
-            if (col < 0 || col >= tiles.length || row < 0 || row >= tiles[col].length) return;
-            if (tiles[col][row] < 0) return;
-            if (collision == null) {
-                collision = new boolean[tiles.length][];
-                for (int c = 0; c < tiles.length; c++) {
-                    collision[c] = new boolean[tiles[c].length];
-                    if (hasCollision) {
-                        for (int r = 0; r < tiles[c].length; r++) {
-                            collision[c][r] = (tiles[c][r] >= 0);
-                        }
-                    }
-                }
-            }
-            collision[col][row] = blocked;
-        }
     }
 
     // ==========================================
@@ -187,9 +146,6 @@ public class TilemapEditorDialog extends JDialog {
 
     /** Currently selected tile ID in the palette (0-based). */
     private int brushTileId = 0;
-
-    /** Whether a tilemap has unsaved changes. */
-    private boolean hasUnsavedChanges = false;
 
     // ==========================================
     // UI COMPONENTS
@@ -272,7 +228,6 @@ public class TilemapEditorDialog extends JDialog {
         defaultLayer.hasCollision = false;
         layers.add(defaultLayer);
         activeLayerIndex = 0;
-        hasUnsavedChanges = false;
     }
 
     // ==========================================
@@ -555,7 +510,6 @@ public class TilemapEditorDialog extends JDialog {
             EditorLayer layer = getActiveLayer();
             if (layer != null) {
                 layer.hasCollision = layerCollisionCheckBox.isSelected();
-                hasUnsavedChanges = true;
                 mapCanvas.repaint();
             }
         });
@@ -746,7 +700,6 @@ public class TilemapEditorDialog extends JDialog {
             String newName = layerNameField.getText().trim();
             if (!newName.isEmpty() && !newName.equals(layer.name)) {
                 layer.name = newName;
-                hasUnsavedChanges = true;
                 rebuildLayerList();
             }
         }
@@ -764,7 +717,6 @@ public class TilemapEditorDialog extends JDialog {
         EditorLayer newLayer = new EditorLayer(name.trim(), mapWidth, mapHeight);
         layers.add(newLayer);
         activeLayerIndex = layers.size() - 1;
-        hasUnsavedChanges = true;
         rebuildLayerList();
         refreshAll();
         ConsolePanel.writeLine("TilemapEditor: Added layer '" + newLayer.name + "'");
@@ -785,7 +737,6 @@ public class TilemapEditorDialog extends JDialog {
             if (activeLayerIndex >= layers.size()) {
                 activeLayerIndex = layers.size() - 1;
             }
-            hasUnsavedChanges = true;
             rebuildLayerList();
             refreshAll();
             ConsolePanel.writeLine("TilemapEditor: Removed layer '" + layer.name + "'");
@@ -798,7 +749,6 @@ public class TilemapEditorDialog extends JDialog {
             layers.set(activeLayerIndex, layers.get(activeLayerIndex + 1));
             layers.set(activeLayerIndex + 1, temp);
             activeLayerIndex++;
-            hasUnsavedChanges = true;
             rebuildLayerList();
             refreshAll();
         }
@@ -810,7 +760,6 @@ public class TilemapEditorDialog extends JDialog {
             layers.set(activeLayerIndex, layers.get(activeLayerIndex - 1));
             layers.set(activeLayerIndex - 1, temp);
             activeLayerIndex--;
-            hasUnsavedChanges = true;
             rebuildLayerList();
             refreshAll();
         }
@@ -871,7 +820,6 @@ public class TilemapEditorDialog extends JDialog {
             // Load the tileset image for this layer
             loadTilesetForLayer(layer);
 
-            hasUnsavedChanges = true;
             syncLayerUI();
             refreshAll();
             ConsolePanel.writeLine("TilemapEditor: Imported config from " + file.getName() + " into layer '" + layer.name + "'");
@@ -889,7 +837,6 @@ public class TilemapEditorDialog extends JDialog {
         EditorLayer layer = getActiveLayer();
         if (layer == null) return;
         layer.tiles[col][row] = brushTileId;
-        hasUnsavedChanges = true;
         mapCanvas.repaint();
     }
 
@@ -897,7 +844,6 @@ public class TilemapEditorDialog extends JDialog {
         EditorLayer layer = getActiveLayer();
         if (layer == null) return;
         layer.tiles[col][row] = -1;
-        hasUnsavedChanges = true;
         mapCanvas.repaint();
     }
 
@@ -991,7 +937,6 @@ public class TilemapEditorDialog extends JDialog {
                 activeLayerIndex = -1;
             }
 
-            hasUnsavedChanges = false;
             rebuildLayerList();
             refreshAll();
             ConsolePanel.writeLine("TilemapEditor: Opened layered tilemap from " + file.getName()
@@ -1074,7 +1019,6 @@ public class TilemapEditorDialog extends JDialog {
             Gson gson = new GsonBuilder().setPrettyPrinting().create();
             try (FileWriter writer = new FileWriter(file)) {
                 gson.toJson(data, writer);
-                hasUnsavedChanges = false;
                 JOptionPane.showMessageDialog(this,
                         "Layered tilemap saved to:\n" + file.getName(),
                         "Saved", JOptionPane.INFORMATION_MESSAGE);
@@ -1113,7 +1057,6 @@ public class TilemapEditorDialog extends JDialog {
 
             mapWidth = newW;
             mapHeight = newH;
-            hasUnsavedChanges = true;
             refreshAll();
         } catch (NumberFormatException ex) {
             JOptionPane.showMessageDialog(this, "Invalid map dimensions.", "Error", JOptionPane.ERROR_MESSAGE);
@@ -1128,7 +1071,6 @@ public class TilemapEditorDialog extends JDialog {
                 layer.tiles[col][row] = -1;
             }
         }
-        hasUnsavedChanges = true;
         refreshAll();
     }
 
@@ -1142,7 +1084,6 @@ public class TilemapEditorDialog extends JDialog {
                 }
             }
         }
-        hasUnsavedChanges = true;
         refreshAll();
     }
 
