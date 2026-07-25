@@ -6,6 +6,8 @@ import engine.GameObject;
 import engine.Scene;
 import engine.ScriptObject;
 import engine.ScriptObjectAdapter;
+import engine.scene.HierarchyUtils;
+import engine.scene.NameResolver;
 import java.awt.Color;
 
 /**
@@ -59,55 +61,15 @@ public class DuplicateObjectCommand implements Command {
         // and attaches FollowParentTransform to the root if it has a parent.
         // For children deeper in the hierarchy, we attach FollowParentTransform manually.
         scene.Add_GameObjects(copy, parent);
-        attachFollowToAllChildren(copy);
+        HierarchyUtils.attachFollowToAllChildren(copy);
 
         // Resolve name conflicts for all children in the hierarchy
-        resolveChildNames(copy);
+        NameResolver.resolveChildNames(copy, scene);
 
         // Select the newly created copy
         scene.setSelectedObject(copy);
     }
     
-    /**
-     * Recursively attaches FollowParentTransform to all children of the given object.
-     */
-    private void attachFollowToAllChildren(GameObject obj) {
-        for (GameObject child : obj.getChildren()) {
-            Scene.attachFollowParentTransform(child);
-            attachFollowToAllChildren(child);
-        }
-    }
-    
-    /**
-     * Recursively resolves name conflicts for all children of the given object.
-     * Since Add_GameObjects only renames the root, children may have names that
-     * conflict with objects already in the scene or with other duplicated children.
-     */
-    private void resolveChildNames(GameObject parent) {
-        for (GameObject child : parent.getChildren()) {
-            String baseName = child.Get_GameObjectName();
-            String resolvedName = baseName;
-            int index = 1;
-            
-            // Append " (Copy)" to the base name first, then add [index] if still taken
-            while (scene.isNameTaken(resolvedName)) {
-                if (index == 1) {
-                    resolvedName = baseName + " (Copy)";
-                } else {
-                    resolvedName = baseName + " (Copy)[" + index + "]";
-                }
-                index++;
-            }
-            
-            if (!resolvedName.equals(baseName)) {
-                child.Set_GameObjectName(resolvedName);
-            }
-            
-            // Recurse into this child's children
-            resolveChildNames(child);
-        }
-    }
-
     @Override
     public void undo() {
         if (copy != null && scene != null) {

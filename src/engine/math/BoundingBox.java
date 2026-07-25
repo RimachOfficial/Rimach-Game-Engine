@@ -1,4 +1,4 @@
-package engine;
+package engine.math;
 
 /**
  * Represents an axis-aligned rectangle used for spatial boundary checks

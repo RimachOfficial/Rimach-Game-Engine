@@ -13,7 +13,7 @@ import components.UIShapeComponent;
 import components.ParticleEffectComponent;
 import engine.GameObject;
 import engine.ParticleEmitter;
-import engine.BoundingBox;
+import engine.math.BoundingBox;
 import java.util.ArrayList;
 import java.util.List;
 

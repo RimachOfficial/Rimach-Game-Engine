@@ -3,6 +3,7 @@ package components;
 import engine.GameObject;
 import engine.InputManager;
 import engine.ScriptObject;
+import engine.math.ColorUtils;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -64,15 +65,8 @@ public class UIButtonComponent implements ScriptObject {
         int y = parent.getGameObject_YPos() + offsetY;
 
         // Safely parse the hex colors, defaulting to gray/white if malformed
-        Color bgColor;
-        Color fgColor;
-        try {
-            bgColor = Color.decode(bgHexColor);
-            fgColor = Color.decode(textHexColor);
-        } catch (NumberFormatException e) {
-            bgColor = Color.GRAY;
-            fgColor = Color.WHITE;
-        }
+        Color bgColor = ColorUtils.parseHexOrFallback(bgHexColor, Color.GRAY);
+        Color fgColor = ColorUtils.parseHexOrFallback(textHexColor, Color.WHITE);
 
         // Draw background with visual state changes for interaction feedback
         if (isPressed) {

@@ -1332,23 +1332,23 @@ public class PropertiesWindowPanel extends JPanel {
     }
 
     /**
-     * Delegates to {@link main.inspector.ColorUtils#colorToHex}.
+     * Delegates to {@link engine.math.ColorUtils#colorToHex}.
      */
     private static String colorToHex(java.awt.Color color) {
-        return main.inspector.ColorUtils.colorToHex(color);
+        return engine.math.ColorUtils.colorToHex(color);
     }
 
     /**
-     * Delegates to {@link main.inspector.ColorUtils#parseColorText}.
+     * Delegates to {@link engine.math.ColorUtils#parseColorText}.
      */
     private static java.awt.Color parseColorText(String text) {
-        return main.inspector.ColorUtils.parseColorText(text);
+        return engine.math.ColorUtils.parseColorText(text);
     }
 
     /**
-     * Delegates to {@link main.inspector.ColorUtils#isHexColorField}.
+     * Delegates to {@link engine.math.ColorUtils#isHexColorField}.
      */
     private static boolean isHexColorField(java.lang.reflect.Field field) {
-        return main.inspector.ColorUtils.isHexColorField(field);
+        return engine.math.ColorUtils.isHexColorField(field);
     }
 }

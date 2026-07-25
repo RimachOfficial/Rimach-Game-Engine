@@ -6,20 +6,12 @@ import engine.GameObject;
 import engine.Scene;
 import engine.ScriptObject;
 import engine.ScriptObjectAdapter;
+import engine.scene.HierarchyUtils;
+import engine.scene.NameResolver;
 import java.awt.Color;
 import main.Main;
 
 public class PasteCommand implements Command {
-
-    /**
-     * Recursively attaches FollowParentTransform to all children of the given obj.
-     */
-    private void attachFollowToAllChildren(GameObject obj) {
-        for (GameObject child : obj.getChildren()) {
-            Scene.attachFollowParentTransform(child);
-            attachFollowToAllChildren(child);
-        }
-    }
 
     private final Scene scene;
     private final GameObject parent;
@@ -51,7 +43,7 @@ public class PasteCommand implements Command {
 
         // Apply offset using the passed values (not hard-coded)
         offsetAllObjects(pasted, offsetX, offsetY);
-        resolveChildNames(pasted);
+        NameResolver.resolveChildNames(pasted, scene);
 
         // Determine target parent
         GameObject targetParent = null;
@@ -64,7 +56,7 @@ public class PasteCommand implements Command {
         }
 
         scene.Add_GameObjects(pasted, targetParent);
-        attachFollowToAllChildren(pasted);
+        HierarchyUtils.attachFollowToAllChildren(pasted);
         scene.setSelectedObject(pasted);
 
         // Store for undo
@@ -89,26 +81,6 @@ public class PasteCommand implements Command {
         }
     }
 
-    private void resolveChildNames(GameObject parent) {
-        if (Main.activeScene == null) return;
-        for (GameObject child : parent.getChildren()) {
-            String baseName = child.Get_GameObjectName();
-            String resolvedName = baseName;
-            int index = 1;
-            while (Main.activeScene.isNameTaken(resolvedName)) {
-                if (index == 1) {
-                    resolvedName = baseName + " (Copy)";
-                } else {
-                    resolvedName = baseName + " (Copy)[" + index + "]";
-                }
-                index++;
-            }
-            if (!resolvedName.equals(baseName)) {
-                child.Set_GameObjectName(resolvedName);
-            }
-            resolveChildNames(child);
-        }
-    }
 
     @Override
     public String getDescription() {

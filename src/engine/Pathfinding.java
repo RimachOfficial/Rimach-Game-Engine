@@ -1,5 +1,6 @@
 package engine;
 
+import engine.math.BoundingBox;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;

@@ -2,6 +2,7 @@ package components;
 
 import engine.GameObject;
 import engine.ScriptObject;
+import engine.math.ColorUtils;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
@@ -48,12 +49,7 @@ public class UILabelComponent implements ScriptObject {
         }
         
         // Convert the hex string to Color
-        Color textColor;
-        try {
-            textColor = Color.decode(hexColor);
-        } catch (NumberFormatException e) {
-            textColor = Color.WHITE;
-        }
+        Color textColor = ColorUtils.parseHexOrFallback(hexColor, Color.WHITE);
         
         g2.setColor(textColor);
         g2.setFont(new Font(fontName, Font.PLAIN, fontSize));

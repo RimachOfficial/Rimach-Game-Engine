@@ -1,7 +1,7 @@
 package components;
 
-import engine.BoundingBox;
 import engine.GameObject;
+import engine.math.BoundingBox;
 import engine.ScriptObject;
 import java.awt.BasicStroke;
 import java.awt.Color;

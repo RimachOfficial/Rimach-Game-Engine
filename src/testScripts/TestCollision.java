@@ -1,8 +1,8 @@
 package testScripts;
 
 import components.UIColliderComponent;
-import engine.BoundingBox;
 import engine.GameObject;
+import engine.math.BoundingBox;
 import java.util.ArrayList;
 import java.util.List;
 

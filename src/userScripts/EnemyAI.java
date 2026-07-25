@@ -1,8 +1,8 @@
 package userScripts;
 
 import components.TilemapComponent;
-import engine.BoundingBox;
 import engine.GameObject;
+import engine.math.BoundingBox;
 import engine.MathUtils;
 import engine.Pathfinding;
 import engine.ScriptObject;

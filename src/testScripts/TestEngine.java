@@ -1,7 +1,7 @@
 package testScripts;
 
-import engine.BoundingBox;
 import engine.MathUtils;
+import engine.math.BoundingBox;
 import engine.ObjectPool;
 import engine.ScreenShake;
 import engine.TilemapData;

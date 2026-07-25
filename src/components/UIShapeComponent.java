@@ -2,6 +2,7 @@ package components;
 
 import engine.GameObject;
 import engine.ScriptObject;
+import engine.math.ColorUtils;
 import java.awt.Color;
 import java.awt.Graphics2D;
 
@@ -24,11 +25,7 @@ public class UIShapeComponent implements ScriptObject {
         int x = parent.getGameObject_XPos() + offsetX;
         int y = parent.getGameObject_YPos() + offsetY;
 
-        try {
-            g2.setColor(Color.decode(hexColor));
-        } catch (NumberFormatException e) {
-            g2.setColor(Color.RED);
-        }
+        g2.setColor(ColorUtils.parseHexOrFallback(hexColor, Color.RED));
 
         if (isOval) {
             g2.fillOval(x, y, width, height);

@@ -2,6 +2,7 @@ package components;
 
 import engine.GameObject;
 import engine.ScriptObject;
+import engine.math.ColorUtils;
 import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
@@ -54,14 +55,8 @@ public class UIChatBoxComponent implements ScriptObject {
         int y = parent.getGameObject_YPos() + offsetY;
 
         // Safely parse colors
-        Color bgColor, fgColor;
-        try {
-            bgColor = Color.decode(bgHexColor);
-            fgColor = Color.decode(textHexColor);
-        } catch (NumberFormatException e) {
-            bgColor = Color.BLUE;
-            fgColor = Color.WHITE;
-        }
+        Color bgColor = ColorUtils.parseHexOrFallback(bgHexColor, Color.BLUE);
+        Color fgColor = ColorUtils.parseHexOrFallback(textHexColor, Color.WHITE);
 
         // --- Draw the Chat Box ---
         g2.setColor(bgColor);

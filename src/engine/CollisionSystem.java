@@ -1,6 +1,7 @@
 package engine;
 
 import components.TilemapComponent;
+import engine.math.BoundingBox;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
