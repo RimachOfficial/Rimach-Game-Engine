@@ -213,9 +213,9 @@ jpackage \
     --main-jar "$GAME_NAME.jar" \
     --main-class "$MAIN_CLASS" \
     --dest "$DIST_DIR" \
-    --java-options "--scene $SCENE_BASENAME --assets ./assets" \
     --resource-dir "$BUILD_DIR" \
-    --add-modules java.base,java.desktop,java.logging \
+    --add-modules java.base,java.desktop,java.logging,jdk.unsupported \
+    --java-options "--add-opens java.base/java.lang=ALL-UNNAMED" \
     --verbose 2>&1 || {
     echo -e "${COLOR_RED}  ✗ jpackage failed${COLOR_RESET}"
     exit 1

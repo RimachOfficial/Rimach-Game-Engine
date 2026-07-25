@@ -68,9 +68,28 @@ public class StandalonePlayer {
     // ==========================================
 
     public static void main(String[] args) {
+        // === Detect jpackage bundle root ===
+        // When launched via jpackage, the binary lives at <bundle>/bin/<name>
+        // and the app resources are at <bundle>/lib/app/.
+        String bundleAppDir = null;
+        String appPath = System.getProperty("jpackage.app-path");
+        if (appPath != null) {
+            // Resolve from <bundle>/bin/<name> -> <bundle>/lib/app/
+            java.io.File binDir = new java.io.File(appPath).getParentFile();
+            if (binDir != null) {
+                java.io.File bundleDir = binDir.getParentFile();
+                if (bundleDir != null) {
+                    java.io.File libApp = new java.io.File(bundleDir, "lib/app");
+                    if (libApp.isDirectory()) {
+                        bundleAppDir = libApp.getAbsolutePath();
+                    }
+                }
+            }
+        }
+
         // === Parse CLI arguments ===
-        String scenePath  = "scene.json";
-        String assetsRoot = "./assets";
+        String scenePath  = (bundleAppDir != null) ? bundleAppDir + "/scenes/DEMO_scene.json" : "scene.json";
+        String assetsRoot = (bundleAppDir != null) ? bundleAppDir + "/assets" : "./assets";
 
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
