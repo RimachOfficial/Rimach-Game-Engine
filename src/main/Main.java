@@ -159,6 +159,13 @@ public class Main {
         pwp = new PropertiesWindowPanel();
         editorPanel = new EditorPanel();
         
+        // Wire the editor refresh callback into the engine's Scene
+        // so hierarchy mutations (Add/Remove/Clear) can trigger editor repaints
+        // without the engine layer holding a direct reference to editor classes.
+        activeScene.setEditorRefreshCallback(() -> {
+            editorPanel.markDirty();
+        });
+
         activeScene.addListener(new SceneListener() {
             @Override
             public void onHierarchyChanged() {
@@ -482,6 +489,9 @@ public class Main {
                 {
                     activeScene = loadedScene;
                     
+                    // Wire the editor refresh callback
+                    activeScene.setEditorRefreshCallback(() -> editorPanel.markDirty());
+                    
                     // Clear undo/redo history when loading a new scene
                     CommandManager.getInstance().clear();
                     
@@ -523,6 +533,9 @@ public class Main {
             
             // Replace the active scene
             activeScene = loadedScene;
+            
+            // Wire the editor refresh callback
+            activeScene.setEditorRefreshCallback(() -> editorPanel.markDirty());
             
             // Mark editor as dirty so it rebuilds the flat list
             editorPanel.markDirty();

@@ -7,6 +7,33 @@ import java.io.IOException;
 
 public class Scene {
 
+    /**
+     * Optional callback invoked after hierarchy mutations to signal the editor
+     * that a re-sort/render is needed. Set by the editor (Main.java) at startup.
+     * This replaces direct references to {@code main.Main.editorPanel} from the engine layer,
+     * eliminating the editor coupling from engine code.
+     */
+    private transient Runnable editorRefreshCallback = null;
+
+    /**
+     * Sets the editor refresh callback.
+     *
+     * @param callback a Runnable that marks the editor panel as dirty and triggers repaint,
+     *                 or null to disable
+     */
+    public void setEditorRefreshCallback(Runnable callback) {
+        this.editorRefreshCallback = callback;
+    }
+
+    /**
+     * Invokes the editor refresh callback if one is set.
+     */
+    private void notifyEditorRefresh() {
+        if (editorRefreshCallback != null) {
+            editorRefreshCallback.run();
+        }
+    }
+
 	private transient java.util.ArrayList<SceneListener> listeners = new java.util.ArrayList<>();
 	
 	private String name = "Untitled Scene";
@@ -120,11 +147,7 @@ public class Scene {
         
         invalidateFlatList();
         notifyListeners();
-        
-        // Mark editor as needing a re-sort
-        if (main.Main.editorPanel != null) {
-            main.Main.editorPanel.markDirty();
-        }
+        notifyEditorRefresh();
     }
     
     /**
@@ -157,22 +180,14 @@ public class Scene {
         
         invalidateFlatList();
         notifyListeners();
-        
-        // Mark editor as needing a re-sort
-        if (main.Main.editorPanel != null) {
-            main.Main.editorPanel.markDirty();
-        }
+        notifyEditorRefresh();
     }
 	
     public void Clear() {
         gameObjects.clear();
         invalidateFlatList();
         notifyListeners();
-        
-        // Mark editor as needing a re-sort
-        if (main.Main.editorPanel != null) {
-            main.Main.editorPanel.markDirty();
-        }
+        notifyEditorRefresh();
     }
 	
 	public  ArrayList<GameObject> GetGameObjects()
