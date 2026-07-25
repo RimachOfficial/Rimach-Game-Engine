@@ -1,5 +1,6 @@
 package components;
 
+import engine.EngineContext;
 import engine.GameObject;
 import engine.ScriptObject;
 import engine.math.ColorUtils;
@@ -34,11 +35,13 @@ public class UIChatBoxComponent implements ScriptObject {
 
     @Override
     public void Update(GameObject parent) {
-        // Only run the typewriter effect in the Game Preview tab
-        if (Main.getViewportTabs() != null && Main.getViewportTabs().getSelectedIndex() == 1) {
-            if (!effectStarted) {
-                effectStarted = true;
+        if (!effectStarted) {
+            effectStarted = true;
+            // Only run the typewriter effect in the editor's Game Preview tab
+            if (Main.getViewportTabs() != null && Main.getViewportTabs().getSelectedIndex() == 1) {
                 new TextDisplay(fullText, this);
+            } else {
+                currentText = fullText; // Show full text immediately in standalone
             }
         }
     }
@@ -49,6 +52,11 @@ public class UIChatBoxComponent implements ScriptObject {
         if (Main.getViewportTabs() != null && Main.getViewportTabs().getSelectedIndex() == 0) {
             effectStarted = false;
             currentText = fullText;
+        } else if (Main.getViewportTabs() == null) {
+            // Standalone mode: ensure text is set
+            if (currentText == null || currentText.isEmpty()) {
+                currentText = fullText;
+            }
         }
 
         int x = parent.getGameObject_XPos() + offsetX;

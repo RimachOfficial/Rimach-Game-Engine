@@ -1,5 +1,6 @@
 package components;
 
+import engine.EngineContext;
 import engine.GameObject;
 import engine.math.BoundingBox;
 import engine.ScriptObject;
@@ -63,7 +64,7 @@ public class UIColliderComponent implements ScriptObject {
     @Override
     public void EarlyUpdate(GameObject parent) {
         if (collisionSystem == null) {
-            collisionSystem = main.Main.getCollisionSystem();
+            collisionSystem = EngineContext.getCollisionSystem();
         }
         if (collisionSystem != null) {
             collisionSystem.registerCollider(parent, getBoundingBox(parent), isTrigger);

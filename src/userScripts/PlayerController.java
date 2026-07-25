@@ -1,5 +1,6 @@
 package userScripts;
 
+import engine.EngineContext;
 import engine.GameObject;
 import engine.InputManager;
 import engine.ScriptObject;
@@ -64,7 +65,7 @@ public class PlayerController implements ScriptObject {
         if (dx == 0 && dy == 0) return;
 
         // Move with per-axis slide against tilemap and entities — handled by engine
-        engine.CollisionSystem cs = Main.getCollisionSystem();
+        engine.CollisionSystem cs = EngineContext.getCollisionSystem();
         if (cs != null) {
             cs.moveAndCollide(parent, dx, dy);
 

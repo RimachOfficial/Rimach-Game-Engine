@@ -11,7 +11,7 @@ import java.awt.Graphics2D;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import main.Main;
+import engine.EngineContext;
 import main.ConsolePanel;
 
 /**
@@ -126,7 +126,7 @@ public class EnemyAI implements ScriptObject {
 
         // Ensure tilemap is registered in collision system
         if (tilemap != null) {
-            engine.CollisionSystem cs = Main.getCollisionSystem();
+            engine.CollisionSystem cs = EngineContext.getCollisionSystem();
             if (cs != null && cs.getTilemap() == null) {
                 cs.setTilemap(tilemap);
             }
@@ -183,7 +183,7 @@ public class EnemyAI implements ScriptObject {
 
         // Contact damage via CollisionSystem
         if (player != null) {
-            engine.CollisionSystem cs = Main.getCollisionSystem();
+            engine.CollisionSystem cs = EngineContext.getCollisionSystem();
             if (cs != null) {
                 List<GameObject> overlapping = cs.getOverlapping(parent);
                 if (overlapping.contains(player)) {
@@ -403,7 +403,7 @@ public class EnemyAI implements ScriptObject {
         int moveX = Math.round(dx / dist * speed);
         int moveY = Math.round(dy / dist * speed);
 
-        engine.CollisionSystem cs = Main.getCollisionSystem();
+        engine.CollisionSystem cs = EngineContext.getCollisionSystem();
         if (cs != null) {
             cs.moveAndCollide(parent, moveX, moveY);
         } else {
@@ -462,8 +462,8 @@ public class EnemyAI implements ScriptObject {
     }
 
     private TilemapComponent findTilemapComponent() {
-        if (Main.activeScene == null) return null;
-        for (GameObject obj : Main.activeScene.getAllGameObjectsFlat()) {
+        if (EngineContext.getActiveScene() == null) return null;
+        for (GameObject obj : EngineContext.getActiveScene().getAllGameObjectsFlat()) {
             TilemapComponent tm = obj.GetComponent(TilemapComponent.class);
             if (tm != null) return tm;
         }
@@ -471,6 +471,7 @@ public class EnemyAI implements ScriptObject {
     }
 
     private List<BoundingBox> collectZombieObstacles(GameObject self) {
+        if (EngineContext.getActiveScene() == null) return new ArrayList<>();
         List<BoundingBox> boxes = new ArrayList<>();
         for (EnemyAI z : allZombies) {
             if (z == this || z.gameObject == null) continue;

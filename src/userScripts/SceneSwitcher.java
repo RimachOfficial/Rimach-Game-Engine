@@ -8,6 +8,7 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import main.ConsolePanel;
 import main.Main;
+import engine.EngineContext;
 
 /**
  * Scene Switcher — Scene Loading / Level Transition Demo
@@ -134,14 +135,14 @@ public class SceneSwitcher implements ScriptObject {
         // ---------------------------------------------------------------
         // DEMO 3: Save current scene before switching
         // ---------------------------------------------------------------
-        if (saveBeforeSwitch && Main.activeScene != null) {
-            String currentPath = Main.activeScene.getFilePath();
+        if (saveBeforeSwitch && EngineContext.getActiveScene() != null) {
+            String currentPath = EngineContext.getActiveScene().getFilePath();
             if (currentPath != null && !currentPath.isEmpty()) {
-                Main.activeScene.saveScene(currentPath);
+                EngineContext.getActiveScene().saveScene(currentPath);
                 ConsolePanel.writeLine("SceneSwitcher: Saved current scene to '" + currentPath + "'.");
             } else {
                 // No file path — save to a default location
-                Main.activeScene.saveScene("scenes/autosave_before_switch_scene.json");
+                EngineContext.getActiveScene().saveScene("scenes/autosave_before_switch_scene.json");
                 ConsolePanel.writeLine("SceneSwitcher: Auto-saved current scene.");
             }
         }
@@ -151,19 +152,23 @@ public class SceneSwitcher implements ScriptObject {
         Scene loadedScene = Scene.loadScene(targetScenePath);
 
         if (loadedScene != null) {
-            Main.activeScene = loadedScene;
+            // Update EngineContext with the new scene
+            engine.EngineContext.initialize(engine.EngineContext.getCollisionSystem(), loadedScene);
             
-            // Refresh editor panels
-            if (Main.objpl != null) {
-                Main.objpl.RefreshList();
-            }
-            // Clear the script selection in the inspector
-            if (Main.pwp != null) {
-                Main.pwp.showObject(null);
-            }
-            if (Main.editorPanel != null) {
-                Main.editorPanel.markDirty();
-                Main.editorPanel.repaint();
+            // Refresh editor panels if running in editor mode
+            try {
+                if (Main.objpl != null) {
+                    Main.objpl.RefreshList();
+                }
+                if (Main.pwp != null) {
+                    Main.pwp.showObject(null);
+                }
+                if (Main.editorPanel != null) {
+                    Main.editorPanel.markDirty();
+                    Main.editorPanel.repaint();
+                }
+            } catch (Exception ignored) {
+                // Silently skip — we're in standalone mode without editor classes
             }
 
             ConsolePanel.writeLine("SceneSwitcher: Scene loaded successfully!");

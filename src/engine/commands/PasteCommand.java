@@ -8,8 +8,8 @@ import engine.ScriptObject;
 import engine.ScriptObjectAdapter;
 import engine.scene.HierarchyUtils;
 import engine.scene.NameResolver;
-import java.awt.Color;
 import main.Main;
+import java.awt.Color;
 
 public class PasteCommand implements Command {
 

@@ -2,6 +2,7 @@ package engine.commands;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import engine.EngineContext;
 import engine.GameObject;
 import engine.ScriptObjectAdapter;
 import main.Main;
@@ -27,8 +28,8 @@ public class CutCommand implements Command {
         // Compute index among siblings for undo
         if (parent != null) {
             this.index = parent.getChildren().indexOf(obj);
-        } else if (Main.activeScene != null) {
-            this.index = Main.activeScene.GetGameObjects().indexOf(obj);
+        } else if (EngineContext.getActiveScene() != null) {
+            this.index = EngineContext.getActiveScene().GetGameObjects().indexOf(obj);
         } else {
             this.index = -1;
         }
@@ -45,14 +46,14 @@ public class CutCommand implements Command {
         Main.clipboardIsCut = true;
 
         // Remove from scene
-        if (Main.activeScene != null) {
-            Main.activeScene.remove_GameObject(original);
+        if (EngineContext.getActiveScene() != null) {
+            EngineContext.getActiveScene().remove_GameObject(original);
         }
     }
 
     @Override
     public void undo() {
-        if (Main.activeScene == null) return;
+        if (EngineContext.getActiveScene() == null) return;
 
         // Deserialize and restore
         GameObject restored = engine.ScriptObjectAdapter.createGson()
@@ -64,16 +65,16 @@ public class CutCommand implements Command {
         // Re-add at the correct position
         if (parent != null) {
             // Find parent by name (it might be a different instance after undo)
-            GameObject foundParent = Main.activeScene.findGameObject(parent.Get_GameObjectName());
+            GameObject foundParent = EngineContext.getActiveScene().findGameObject(parent.Get_GameObjectName());
             if (foundParent != null) {
                 foundParent.addChild(restored);
             } else {
-                Main.activeScene.GetGameObjects().add(restored);
-                Main.activeScene.notifyListeners();
+                EngineContext.getActiveScene().GetGameObjects().add(restored);
+                EngineContext.getActiveScene().notifyListeners();
             }
         } else {
-            Main.activeScene.GetGameObjects().add(restored);
-            Main.activeScene.notifyListeners();
+            EngineContext.getActiveScene().GetGameObjects().add(restored);
+            EngineContext.getActiveScene().notifyListeners();
         }
 
         // Restore clipboard state

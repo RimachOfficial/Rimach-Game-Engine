@@ -57,8 +57,9 @@ public class SampleScript implements ScriptObject {
      * Helper to retrieve all GameObjects in the active scene.
      */
     private java.util.List<GameObject> getSceneObjects(GameObject parent) {
-        if (main.Main.activeScene != null) {
-            return main.Main.activeScene.getAllGameObjectsFlat();
+        engine.Scene scene = engine.EngineContext.getActiveScene();
+        if (scene != null) {
+            return scene.getAllGameObjectsFlat();
         }
         return new java.util.ArrayList<>();
     }

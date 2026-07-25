@@ -12,7 +12,7 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.util.ArrayList;
 import java.util.List;
-import main.Main;
+import engine.EngineContext;
 import main.ConsolePanel;
 
 /**
@@ -83,7 +83,7 @@ public class CoinCollector implements ScriptObject {
         if (input.isKeyDown(java.awt.event.KeyEvent.VK_DOWN) || input.isKeyDown(java.awt.event.KeyEvent.VK_S)) dy = speed;
 
         if (dx != 0 || dy != 0) {
-            engine.CollisionSystem cs = Main.getCollisionSystem();
+            engine.CollisionSystem cs = EngineContext.getCollisionSystem();
             if (cs != null) {
                 cs.moveAndCollide(parent, dx, dy);
             } else {
@@ -95,7 +95,7 @@ public class CoinCollector implements ScriptObject {
         // ---------------------------------------------------------------
         // Overlap detection for coin collection (via CollisionSystem)
         // ---------------------------------------------------------------
-        engine.CollisionSystem cs = Main.getCollisionSystem();
+        engine.CollisionSystem cs = EngineContext.getCollisionSystem();
         if (cs != null) {
             List<GameObject> overlapping = cs.getOverlapping(parent);
             for (GameObject other : overlapping) {

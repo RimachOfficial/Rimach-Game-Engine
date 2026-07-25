@@ -305,7 +305,8 @@ public class GameObject {
      * Delegates to {@link engine.scene.SceneQuery#find(engine.Scene, String)}.
      */
     public static GameObject Find(String name) {
-        return engine.scene.SceneQuery.find(main.Main.activeScene, name);
+        Scene scene = engine.EngineContext.getActiveScene();
+        return scene != null ? engine.scene.SceneQuery.find(scene, name) : null;
     }
 
     /**
@@ -314,7 +315,8 @@ public class GameObject {
      * Delegates to {@link engine.scene.SceneQuery#findComponent(engine.Scene, String, Class)}.
      */
     public static <T extends ScriptObject> T FindComponent(String objectName, Class<T> componentType) {
-        return engine.scene.SceneQuery.findComponent(main.Main.activeScene, objectName, componentType);
+        Scene scene = engine.EngineContext.getActiveScene();
+        return scene != null ? engine.scene.SceneQuery.findComponent(scene, objectName, componentType) : null;
     }
 
     /**
@@ -322,7 +324,8 @@ public class GameObject {
      * Delegates to {@link engine.scene.SceneQuery#findComponent(engine.Scene, String, String)}.
      */
     public static ScriptObject findComponent(String objectName, String className) {
-        return engine.scene.SceneQuery.findComponent(main.Main.activeScene, objectName, className);
+        Scene scene = engine.EngineContext.getActiveScene();
+        return scene != null ? engine.scene.SceneQuery.findComponent(scene, objectName, className) : null;
     }
     
     /**

@@ -1,10 +1,12 @@
 package components;
 
+import engine.EngineContext;
 import engine.GameObject;
 import engine.ScriptObject;
 import engine.math.ColorUtils;
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import main.Main;
 import main.TextDisplay;
@@ -29,23 +31,28 @@ public class UILabelComponent implements ScriptObject {
     
     @Override
     public void Update(GameObject parent) {
-        if (Main.getViewportTabs() != null && Main.getViewportTabs().getSelectedIndex() == 1) {
-            if (!effectStarted) {
-                effectStarted = true;
-                // Kick off the overloaded TextDisplay!
+        if (!effectStarted) {
+            effectStarted = true;
+            // Start typewriter effect in editor Game Preview tab only
+            if (Main.getViewportTabs() != null && Main.getViewportTabs().getSelectedIndex() == 1) {
                 new TextDisplay(targetText, this);
+            } else {
+                text = targetText;
             }
         }
     }
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
-        
-        // --- AUTO-RESET LIFECYCLE ---
-       
+        // Reset lifecycle in Editor view
         if (Main.getViewportTabs() != null && Main.getViewportTabs().getSelectedIndex() == 0) {
             effectStarted = false;
             text = targetText; 
+        }
+        
+        // Ensure text is initialized even in standalone mode
+        if (text == null || text.isEmpty()) {
+            text = targetText;
         }
         
         // Convert the hex string to Color

@@ -1,7 +1,7 @@
 package engine.commands;
 
+import engine.EngineContext;
 import engine.GameObject;
-import main.Main;
 
 /**
  * Command to add a new GameObject to the active scene.
@@ -23,15 +23,15 @@ public class AddObjectCommand implements Command {
 
     @Override
     public void execute() {
-        if (Main.activeScene != null) {
-            Main.activeScene.Add_GameObjects(obj, parent);
+        if (EngineContext.getActiveScene() != null) {
+            EngineContext.getActiveScene().Add_GameObjects(obj, parent);
         }
     }
 
     @Override
     public void undo() {
-        if (Main.activeScene != null) {
-            Main.activeScene.remove_GameObject(obj);
+        if (EngineContext.getActiveScene() != null) {
+            EngineContext.getActiveScene().remove_GameObject(obj);
         }
     }
 

@@ -171,6 +171,10 @@ public class StandalonePlayer {
     public void start() {
         if (gameLoop != null && gameLoop.isRunning()) return;
 
+        // Expose this player's collision system and scene to the engine layer
+        // so every script (user or native) resolves them via EngineContext.
+        engine.EngineContext.initialize(collisionSystem, activeScene);
+
         ParticleEmitter.startBackgroundThread();
 
         gameLoop = new GameLoop(deltaSec -> {

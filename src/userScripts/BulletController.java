@@ -7,7 +7,7 @@ import engine.TimerManager;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.util.List;
-import main.Main;
+import engine.EngineContext;
 import main.ConsolePanel;
 
 /**
@@ -42,7 +42,7 @@ public class BulletController implements ScriptObject {
         if (!isFired) return;
 
         // Move with collision resolution via the engine
-        engine.CollisionSystem cs = Main.getCollisionSystem();
+        engine.CollisionSystem cs = EngineContext.getCollisionSystem();
         if (cs != null) {
             cs.moveAndCollide(parent, dirX * speed, dirY * speed);
 

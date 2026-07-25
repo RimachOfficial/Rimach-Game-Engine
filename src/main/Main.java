@@ -118,6 +118,10 @@ public class Main {
             initializePanels();
             setupMenuBar();
             finalizeWindow();
+            // Expose the editor's collision system and active scene to the
+            // engine layer so every script (user or native) can resolve them
+            // via EngineContext instead of coupling to this class.
+            engine.EngineContext.initialize(collisionSystem, activeScene);
         });
     }
     

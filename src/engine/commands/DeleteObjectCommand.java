@@ -2,10 +2,10 @@ package engine.commands;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import engine.EngineContext;
 import engine.GameObject;
 import engine.ScriptObject;
 import engine.ScriptObjectAdapter;
-import main.Main;
 
 /**
  * Command to delete a GameObject from the scene.
@@ -30,8 +30,8 @@ public class DeleteObjectCommand implements Command {
         // Compute the index among siblings (or root list) to preserve order
         if (parent != null) {
             this.index = parent.getChildren().indexOf(obj);
-        } else if (Main.activeScene != null) {
-            this.index = Main.activeScene.GetGameObjects().indexOf(obj);
+        } else if (EngineContext.getActiveScene() != null) {
+            this.index = EngineContext.getActiveScene().GetGameObjects().indexOf(obj);
         } else {
             this.index = -1;
         }
@@ -45,14 +45,14 @@ public class DeleteObjectCommand implements Command {
     public void execute() {
         // Find the object by name in the current scene
         GameObject obj = findObject();
-        if (obj != null && Main.activeScene != null) {
-            Main.activeScene.remove_GameObject(obj);
+        if (obj != null && EngineContext.getActiveScene() != null) {
+            EngineContext.getActiveScene().remove_GameObject(obj);
         }
     }
 
     @Override
     public void undo() {
-        if (Main.activeScene == null) return;
+        if (EngineContext.getActiveScene() == null) return;
 
         // Deserialize the object from JSON
         Gson gson = ScriptObjectAdapter.createGson();
@@ -67,8 +67,8 @@ public class DeleteObjectCommand implements Command {
             parent.addChild(restored);
         } else {
             // Add at root level
-            Main.activeScene.GetGameObjects().add(restored);
-            Main.activeScene.notifyListeners();
+            EngineContext.getActiveScene().GetGameObjects().add(restored);
+            EngineContext.getActiveScene().notifyListeners();
         }
     }
 
@@ -89,8 +89,8 @@ public class DeleteObjectCommand implements Command {
      * Attempts to find the object in the current scene by name.
      */
     private GameObject findObject() {
-        if (Main.activeScene != null) {
-            return Main.activeScene.findGameObject(objectName);
+        if (EngineContext.getActiveScene() != null) {
+            return EngineContext.getActiveScene().findGameObject(objectName);
         }
         return null;
     }
