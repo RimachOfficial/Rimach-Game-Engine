@@ -1,6 +1,8 @@
 package engine;
 
 import components.TilemapComponent;
+import engine.collision.ColliderEntry;
+import engine.collision.SpatialGrid;
 import engine.math.BoundingBox;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -12,6 +14,10 @@ import java.util.Map;
  * <p>
  * All collision flows through this class — entity-entity, tilemap, and
  * per-axis slide movement. Scripts never do collision math directly.
+ * </p>
+ *
+ * <p>Internally delegates grid partitioning to {@link SpatialGrid} and
+ * uses {@link ColliderEntry} for registered colliders.
  * </p>
  *
  * <h3>How to Use</h3>
@@ -30,34 +36,28 @@ import java.util.Map;
  */
 public final class CollisionSystem {
 
-    /** Default spatial grid cell size (pixels). */
-    private static final int DEFAULT_CELL_SIZE = 128;
-
-    /** The spatial grid: maps cell key ("col,row") to list of entries. */
-    private final Map<String, List<Entry>> grid = new HashMap<>();
-
-    /** Cell size in pixels. */
-    private final int cellSize;
+    /** The spatial grid for partitioning. */
+    private final SpatialGrid grid;
 
     /** Registered entries for this frame. */
-    private final List<Entry> entries = new ArrayList<>();
+    private final List<ColliderEntry> entries = new ArrayList<>();
 
     /** Optional tilemap for tilemap collision. */
     private TilemapComponent tilemap;
 
     /** Entries grouped by owning GameObject for fast query. */
-    private final Map<GameObject, Entry> entryByObject = new HashMap<>();
+    private final Map<GameObject, ColliderEntry> entryByObject = new HashMap<>();
 
     // ==========================================
     // CONSTRUCTION
     // ==========================================
 
     public CollisionSystem() {
-        this(DEFAULT_CELL_SIZE);
+        this.grid = new SpatialGrid();
     }
 
     public CollisionSystem(int cellSize) {
-        this.cellSize = Math.max(16, cellSize);
+        this.grid = new SpatialGrid(cellSize);
     }
 
     // ==========================================
@@ -107,21 +107,20 @@ public final class CollisionSystem {
     public void registerCollider(GameObject obj, BoundingBox box, boolean isTrigger) {
         if (obj == null || box == null) return;
 
-        Entry entry = new Entry(obj, box, isTrigger);
+        ColliderEntry entry = new ColliderEntry(obj, box, isTrigger);
         entries.add(entry);
         entryByObject.put(obj, entry);
 
-        binEntry(entry);
+        grid.bin(entry);
     }
 
     /**
      * Unregisters a GameObject. Call when an object is removed from the scene mid-frame.
      */
     public void unregisterCollider(GameObject obj) {
-        Entry entry = entryByObject.remove(obj);
+        ColliderEntry entry = entryByObject.remove(obj);
         if (entry != null) {
             entries.remove(entry);
-            // Grid still has stale references — we'll rebuild when needed
         }
     }
 
@@ -181,34 +180,19 @@ public final class CollisionSystem {
     /**
      * Returns all registered GameObjects whose bounding box overlaps the
      * given object's bounding box. Excludes the object itself.
-     * <p>
-     * Use this for trigger/event detection (damage, coin collection, etc.).
-     * </p>
      */
     public List<GameObject> getOverlapping(GameObject obj) {
         List<GameObject> result = new ArrayList<>();
-        Entry self = entryByObject.get(obj);
+        ColliderEntry self = entryByObject.get(obj);
         if (self == null) return result;
 
         BoundingBox box = self.box;
+        List<ColliderEntry> candidates = grid.getEntriesInRange(box);
 
-        int minCol = (int) (box.x / cellSize);
-        int minRow = (int) (box.y / cellSize);
-        int maxCol = (int) ((box.x + box.width - 1) / cellSize);
-        int maxRow = (int) ((box.y + box.height - 1) / cellSize);
-
-        for (int col = minCol; col <= maxCol; col++) {
-            for (int row = minRow; row <= maxRow; row++) {
-                String key = col + "," + row;
-                List<Entry> cell = grid.get(key);
-                if (cell == null) continue;
-
-                for (Entry other : cell) {
-                    if (other.obj == obj) continue;
-                    if (!result.contains(other.obj) && box.overlaps(other.box)) {
-                        result.add(other.obj);
-                    }
-                }
+        for (ColliderEntry other : candidates) {
+            if (other.obj == obj) continue;
+            if (!result.contains(other.obj) && box.overlaps(other.box)) {
+                result.add(other.obj);
             }
         }
 
@@ -219,7 +203,7 @@ public final class CollisionSystem {
      * Returns the bounding box of a registered GameObject, or null.
      */
     public BoundingBox getBoundingBox(GameObject obj) {
-        Entry entry = entryByObject.get(obj);
+        ColliderEntry entry = entryByObject.get(obj);
         return entry != null ? entry.box : null;
     }
 
@@ -227,12 +211,8 @@ public final class CollisionSystem {
      * Checks whether a world-space point overlaps any registered collider.
      */
     public boolean isPointOverlapping(float px, float py) {
-        int col = (int) (px / cellSize);
-        int row = (int) (py / cellSize);
-        String key = col + "," + row;
-        List<Entry> cell = grid.get(key);
-        if (cell == null) return false;
-        for (Entry entry : cell) {
+        List<ColliderEntry> candidates = getEntriesInCell(px, py);
+        for (ColliderEntry entry : candidates) {
             if (entry.box.containsPoint(px, py)) return true;
         }
         return false;
@@ -243,12 +223,8 @@ public final class CollisionSystem {
      */
     public List<GameObject> queryPoint(float px, float py) {
         List<GameObject> result = new ArrayList<>();
-        int col = (int) (px / cellSize);
-        int row = (int) (py / cellSize);
-        String key = col + "," + row;
-        List<Entry> cell = grid.get(key);
-        if (cell == null) return result;
-        for (Entry entry : cell) {
+        List<ColliderEntry> candidates = getEntriesInCell(px, py);
+        for (ColliderEntry entry : candidates) {
             if (entry.box.containsPoint(px, py)) {
                 result.add(entry.obj);
             }
@@ -262,20 +238,10 @@ public final class CollisionSystem {
     public List<GameObject> queryBox(BoundingBox box) {
         List<GameObject> result = new ArrayList<>();
         if (box == null) return result;
-        int minCol = (int) (box.x / cellSize);
-        int minRow = (int) (box.y / cellSize);
-        int maxCol = (int) ((box.x + box.width - 1) / cellSize);
-        int maxRow = (int) ((box.y + box.height - 1) / cellSize);
-        for (int col = minCol; col <= maxCol; col++) {
-            for (int row = minRow; row <= maxRow; row++) {
-                String key = col + "," + row;
-                List<Entry> cell = grid.get(key);
-                if (cell == null) continue;
-                for (Entry entry : cell) {
-                    if (!result.contains(entry.obj) && box.overlaps(entry.box)) {
-                        result.add(entry.obj);
-                    }
-                }
+        List<ColliderEntry> candidates = grid.getEntriesInRange(box);
+        for (ColliderEntry entry : candidates) {
+            if (!result.contains(entry.obj) && box.overlaps(entry.box)) {
+                result.add(entry.obj);
             }
         }
         return result;
@@ -295,7 +261,7 @@ public final class CollisionSystem {
      * the object's current position (preserving width/height).
      */
     private void updateEntryBox(GameObject obj) {
-        Entry entry = entryByObject.get(obj);
+        ColliderEntry entry = entryByObject.get(obj);
         if (entry == null) return;
         // Preserve width/height but reapply the collider's offset from the object position
         float oldW = entry.box.width;
@@ -308,29 +274,19 @@ public final class CollisionSystem {
 
     /**
      * Returns true if the given object's bounding box overlaps any other
-     * registered collider (excluding itself).
+     * registered collider (excluding itself, and skipping triggers).
      */
     private boolean isOverlappingAny(GameObject obj) {
-        Entry self = entryByObject.get(obj);
+        ColliderEntry self = entryByObject.get(obj);
         if (self == null) return false;
 
         BoundingBox box = self.box;
-        int minCol = (int) (box.x / cellSize);
-        int minRow = (int) (box.y / cellSize);
-        int maxCol = (int) ((box.x + box.width - 1) / cellSize);
-        int maxRow = (int) ((box.y + box.height - 1) / cellSize);
+        List<ColliderEntry> candidates = grid.getEntriesInRange(box);
 
-        for (int col = minCol; col <= maxCol; col++) {
-            for (int row = minRow; row <= maxRow; row++) {
-                String key = col + "," + row;
-                List<Entry> cell = grid.get(key);
-                if (cell == null) continue;
-                for (Entry other : cell) {
-                    if (other.obj == obj) continue;
-                    if (other.isTrigger) continue; // skip triggers for solid collision
-                    if (box.overlaps(other.box)) return true;
-                }
-            }
+        for (ColliderEntry other : candidates) {
+            if (other.obj == obj) continue;
+            if (other.isTrigger) continue; // skip triggers for solid collision
+            if (box.overlaps(other.box)) return true;
         }
         return false;
     }
@@ -338,14 +294,10 @@ public final class CollisionSystem {
     /**
      * Returns true if the given object's bounding box overlaps a blocked
      * tile on the registered tilemap.
-     * <p>
-     * Uses tile-range overlap rather than point sampling to avoid OOB false-positives
-     * at map edges when the collider extends beyond the map boundary.
-     * </p>
      */
     private boolean isOnBlockedTile(GameObject obj) {
         if (tilemap == null) return false;
-        Entry entry = entryByObject.get(obj);
+        ColliderEntry entry = entryByObject.get(obj);
         if (entry == null) return false;
 
         BoundingBox box = entry.box;
@@ -355,20 +307,16 @@ public final class CollisionSystem {
         int mapH = tilemap.getMapHeight();
         if (tw <= 0 || th <= 0) return false;
 
-        // Determine tile columns and rows that the bounding box overlaps.
         int minCol = (int) Math.floor(box.x / tw);
         int maxCol = (int) Math.floor((box.x + box.width - 1) / tw);
         int minRow = (int) Math.floor(box.y / th);
         int maxRow = (int) Math.floor((box.y + box.height - 1) / th);
 
-        // Clamp to valid map tile range — don't treat OOB as blocked;
-        // the map boundary IS the world boundary.
         minCol = Math.max(0, minCol);
         maxCol = Math.min(mapW - 1, maxCol);
         minRow = Math.max(0, minRow);
         maxRow = Math.min(mapH - 1, maxRow);
 
-        // Check each tile in the overlapping range
         boolean[][] grid = tilemap.getCollisionGrid();
         for (int col = minCol; col <= maxCol; col++) {
             for (int row = minRow; row <= maxRow; row++) {
@@ -380,40 +328,13 @@ public final class CollisionSystem {
     }
 
     /**
-     * Bins an entry into the spatial grid based on its current bounding box.
+     * Helper for point queries that gets all entries in the cell containing (px, py).
      */
-    private void binEntry(Entry entry) {
-        BoundingBox box = entry.box;
-        int minCol = (int) (box.x / cellSize);
-        int minRow = (int) (box.y / cellSize);
-        int maxCol = (int) ((box.x + box.width - 1) / cellSize);
-        int maxRow = (int) ((box.y + box.height - 1) / cellSize);
-        for (int col = minCol; col <= maxCol; col++) {
-            for (int row = minRow; row <= maxRow; row++) {
-                String key = col + "," + row;
-                grid.computeIfAbsent(key, k -> new ArrayList<>()).add(entry);
-            }
-        }
-    }
-
-    // ==========================================
-    // INTERNAL ENTRY
-    // ==========================================
-
-    private static final class Entry {
-        final GameObject obj;
-        final BoundingBox box;
-        /** Offset between the object's raw position and the bounding box top-left. */
-        final float offsetX;
-        final float offsetY;
-        final boolean isTrigger;
-        Entry(GameObject obj, BoundingBox box, boolean isTrigger) {
-            this.obj = obj;
-            this.box = box;
-            this.isTrigger = isTrigger;
-            // Derive offset from the difference between the pre-adjusted box and the object position
-            this.offsetX = box.x - obj.getGameObject_XPos();
-            this.offsetY = box.y - obj.getGameObject_YPos();
-        }
+    private List<ColliderEntry> getEntriesInCell(float px, float py) {
+        int cs = grid.getCellSize();
+        int col = (int) (px / cs);
+        int row = (int) (py / cs);
+        BoundingBox cellBox = new BoundingBox(col * cs, row * cs, cs, cs);
+        return grid.getEntriesInRange(cellBox);
     }
 }

@@ -297,82 +297,32 @@ public class GameObject {
     }
 
     // ==========================================
-    // STATIC HELPER METHODS
+    // STATIC HELPER METHODS — Delegated to SceneQuery
     // ==========================================
 
     /**
      * Finds a GameObject by name in the active scene.
-     * <p>
-     * This is the equivalent of Unity's {@code GameObject.Find()} and searches
-     * the entire hierarchy of {@code Main.activeScene}.
-     *
-     * @param name the exact name of the GameObject to find
-     * @return the GameObject if found, or null if not found
+     * Delegates to {@link engine.scene.SceneQuery#find(engine.Scene, String)}.
      */
     public static GameObject Find(String name) {
-        if (main.Main.activeScene == null) {
-            main.ConsolePanel.writeLine("GameObject.Find: No active scene.");
-            return null;
-        }
-        GameObject obj = main.Main.activeScene.findGameObject(name);
-        if (obj == null) {
-            main.ConsolePanel.writeLine("GameObject.Find: Object '" + name + "' not found in scene.");
-        }
-        return obj;
+        return engine.scene.SceneQuery.find(main.Main.activeScene, name);
     }
 
     /**
      * Finds a GameObject by name and returns a component of the specified type
      * attached to it.
-     * <p>
-     * Example usage:
-     * <pre>{@code
-     * PlayerScript ps = GameObject.FindComponent("Player", PlayerScript.class);
-     * if (ps != null) ps.TakeDamage(10);
-     * }</pre>
-     *
-     * @param <T>           the type of component to retrieve
-     * @param objectName    the name of the GameObject
-     * @param componentType the class object for the component type
-     * @return the component if found, or null if the object or component is missing
+     * Delegates to {@link engine.scene.SceneQuery#findComponent(engine.Scene, String, Class)}.
      */
     public static <T extends ScriptObject> T FindComponent(String objectName, Class<T> componentType) {
-        GameObject obj = Find(objectName);
-        if (obj == null) return null;
-        T component = obj.GetComponent(componentType);
-        if (component == null) {
-            main.ConsolePanel.writeLine("GameObject.FindComponent: Component '" 
-                + componentType.getSimpleName() + "' not found on '" + objectName + "'.");
-        }
-        return component;
+        return engine.scene.SceneQuery.findComponent(main.Main.activeScene, objectName, componentType);
     }
 
     /**
      * Reflection-based variant of {@link #FindComponent(String, Class)}.
-     * <p>
-     * Useful when the component class is not known at compile time
-     * (e.g., when the class name comes from a configuration file).
-     *
-     * @param objectName      the name of the GameObject
-     * @param className       the fully qualified class name of the component
-     * @return the component cast to ScriptObject, or null if not found
+     * Delegates to {@link engine.scene.SceneQuery#findComponent(engine.Scene, String, String)}.
      */
     public static ScriptObject findComponent(String objectName, String className) {
-        try {
-            Class<?> clazz = Class.forName(className);
-            if (!ScriptObject.class.isAssignableFrom(clazz)) {
-                main.ConsolePanel.writeLine("GameObject.findComponent: Class '" 
-                    + className + "' does not implement ScriptObject.");
-                return null;
-            }
-            @SuppressWarnings("unchecked")
-            Class<? extends ScriptObject> scriptClass = (Class<? extends ScriptObject>) clazz;
-            return FindComponent(objectName, scriptClass);
-        } catch (ClassNotFoundException e) {
-            main.ConsolePanel.writeLine("GameObject.findComponent: Class '" 
-                + className + "' not found.");
-            return null;
-        }
+        return engine.scene.SceneQuery.findComponent(main.Main.activeScene, objectName, className);
     }
     
     /**

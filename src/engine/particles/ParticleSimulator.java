@@ -1,8 +1,5 @@
 package engine.particles;
 
-import engine.ParticleEmitter;
-import engine.ParticleEmitter.Particle;
-import engine.ParticleEmitter.RenderSnapshot;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.Iterator;
@@ -14,7 +11,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * Background simulation thread manager for {@link ParticleEmitter}.
+ * Background simulation thread manager for the particle system.
  * <p>
  * Runs at 60 Hz on a dedicated single-threaded executor.
  * Drains the spawn queue, updates all particles, and builds a
@@ -24,13 +21,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class ParticleSimulator {
 
     /** The master particle list. */
-    /* package-private */ static final ArrayList<Particle> particles = new ArrayList<>();
+    public static final ArrayList<Particle> particles = new ArrayList<>();
 
     /** Thread-safe spawn queue. */
-    /* package-private */ static final ConcurrentLinkedQueue<Particle> spawnQueue = new ConcurrentLinkedQueue<>();
+    public static final ConcurrentLinkedQueue<Particle> spawnQueue = new ConcurrentLinkedQueue<>();
 
     /** Current render snapshot. */
-    private static volatile RenderSnapshot currentSnapshot = new RenderSnapshot(
+    private static volatile ParticleSnapshot currentSnapshot = new ParticleSnapshot(
         new float[0], new float[0], new float[0], new Color[0], new float[0], new int[0], 0
     );
 
@@ -67,16 +64,16 @@ public final class ParticleSimulator {
         }
         synchronized (particles) { particles.clear(); }
         spawnQueue.clear();
-        currentSnapshot = new RenderSnapshot(
+        currentSnapshot = new ParticleSnapshot(
             new float[0], new float[0], new float[0], new Color[0], new float[0], new int[0], 0
         );
     }
 
     public static boolean isRunning() { return running.get(); }
 
-    public static RenderSnapshot getCurrentSnapshot() { return currentSnapshot; }
+    public static ParticleSnapshot getCurrentSnapshot() { return currentSnapshot; }
 
-    public static void setCurrentSnapshot(RenderSnapshot snap) { currentSnapshot = snap; }
+    public static void setCurrentSnapshot(ParticleSnapshot snap) { currentSnapshot = snap; }
 
     public static Random getRng() { return rng; }
 
@@ -95,7 +92,7 @@ public final class ParticleSimulator {
         }
     }
 
-    public static RenderSnapshot buildSnapshot(ArrayList<Particle> source) {
+    public static ParticleSnapshot buildSnapshot(ArrayList<Particle> source) {
         int count = source.size();
         float[] xs = new float[count];
         float[] ys = new float[count];
@@ -112,7 +109,7 @@ public final class ParticleSimulator {
             alphas[i] = par.getAlpha();
             shapes[i] = par.shape.ordinal();
         }
-        return new RenderSnapshot(xs, ys, sizes, colors, alphas, shapes, count);
+        return new ParticleSnapshot(xs, ys, sizes, colors, alphas, shapes, count);
     }
 
     public static void updateSync(float deltaSec) {
@@ -130,7 +127,7 @@ public final class ParticleSimulator {
     public static void clearAll() {
         synchronized (particles) { particles.clear(); }
         spawnQueue.clear();
-        currentSnapshot = new RenderSnapshot(
+        currentSnapshot = new ParticleSnapshot(
             new float[0], new float[0], new float[0], new Color[0], new float[0], new int[0], 0
         );
     }

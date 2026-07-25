@@ -4,6 +4,7 @@ import engine.GameObject;
 import engine.ParticleEmitter;
 import engine.ParticleEmitter.ParticleConfig;
 import engine.ScriptObject;
+import engine.particles.ParticleShape;
 
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -166,9 +167,9 @@ public class ParticleEffectComponent implements ScriptObject {
     private ParticleConfig buildConfig() {
         ParticleConfig cfg = new ParticleConfig();
         try {
-            cfg.shape = ParticleEmitter.ParticleShape.valueOf(shape.toUpperCase());
+            cfg.shape = ParticleShape.valueOf(shape.toUpperCase());
         } catch (IllegalArgumentException e) {
-            cfg.shape = ParticleEmitter.ParticleShape.CIRCLE;
+            cfg.shape = ParticleShape.CIRCLE;
         }
         cfg.lifetimeMin = lifetimeMin;
         cfg.lifetimeMax = lifetimeMax;
