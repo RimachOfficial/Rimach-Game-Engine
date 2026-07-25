@@ -45,10 +45,7 @@ public class PasteCommand implements Command {
         // Keep a copy of the clipboard JSON for redo
         this.clipboardJson = Main.clipboardJson;
 
-        Gson gson = new GsonBuilder()
-                .registerTypeAdapter(ScriptObject.class, new ScriptObjectAdapter())
-                .registerTypeAdapter(Color.class, new ScriptObjectAdapter.ColorAdapter())
-                .create();
+        Gson gson = ScriptObjectAdapter.createGson();
 
         GameObject pasted = gson.fromJson(this.clipboardJson, GameObject.class);
 

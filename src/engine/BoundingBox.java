@@ -90,6 +90,48 @@ public class BoundingBox {
         return new BoundingBox(x + dx, y + dy, width, height);
     }
 
+    // ==========================================
+    // TILE RANGE
+    // ==========================================
+
+    /**
+     * Simple value object representing a range of tile coordinates.
+     * Returned by {@link #toTileRange(float)}.
+     */
+    public static final class TileRange {
+        public final int minCol;
+        public final int minRow;
+        public final int maxCol;
+        public final int maxRow;
+
+        public TileRange(int minCol, int minRow, int maxCol, int maxRow) {
+            this.minCol = minCol;
+            this.minRow = minRow;
+            this.maxCol = maxCol;
+            this.maxRow = maxRow;
+        }
+    }
+
+    /**
+     * Computes the tile-column and tile-row range that this bounding box
+     * overlaps, given a tile size in pixels.
+     * <p>
+     * Uses {@link Math#floor} to handle negative coordinates correctly.
+     * The result is unclamped — callers should clamp to their grid bounds.
+     * </p>
+     *
+     * @param tileSize the pixel size of each tile (must be > 0)
+     * @return the range of tile coordinates this box overlaps
+     */
+    public TileRange toTileRange(float tileSize) {
+        if (tileSize <= 0) return new TileRange(0, 0, 0, 0);
+        int minCol = (int) Math.floor(x / tileSize);
+        int maxCol = (int) Math.floor((x + width - 1) / tileSize);
+        int minRow = (int) Math.floor(y / tileSize);
+        int maxRow = (int) Math.floor((y + height - 1) / tileSize);
+        return new TileRange(minCol, minRow, maxCol, maxRow);
+    }
+
     @Override
     public String toString() {
         return String.format("BoundingBox[x=%.1f, y=%.1f, w=%.1f, h=%.1f]", x, y, width, height);

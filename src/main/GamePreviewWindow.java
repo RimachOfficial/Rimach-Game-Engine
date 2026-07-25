@@ -131,49 +131,7 @@ public class GamePreviewWindow extends JFrame {
     private void updateScene() {
         InputManager.setCurrent(inputManager);
         
-        if (Main.activeScene != null && Main.activeScene.GetGameObjects() != null) {
-            // 1. Ensure the tilemap is registered with the collision system
-            engine.CollisionSystem cs = main.Main.getCollisionSystem();
-            if (cs != null) {
-                cs.clear();
-
-                // Auto-find and register a TilemapComponent if one exists and isn't registered
-                components.TilemapComponent found = null;
-                for (GameObject obj : main.Main.activeScene.getAllGameObjectsFlat()) {
-                    components.TilemapComponent tm = obj.GetComponent(components.TilemapComponent.class);
-                    if (tm != null) {
-                        found = tm;
-                        break;
-                    }
-                }
-                cs.setTilemap(found);
-            }
-
-            // 2. Per-phase sweeps across ALL objects (global phase ordering)
-            //    Phase order: EarlyUpdate → Update → FixedUpdate → LateUpdate
-            //    This guarantees colliders are registered (EarlyUpdate) BEFORE
-            //    any overlap queries run (Update/FixedUpdate).
-
-            // Phase 1: EarlyUpdate — register colliders, input polling
-            for (GameObject obj : Main.activeScene.GetGameObjects()) {
-                obj.runPhaseEarlyUpdate();
-            }
-
-            // Phase 2: Update — gameplay logic, overlap detection
-            for (GameObject obj : Main.activeScene.GetGameObjects()) {
-                obj.runPhaseUpdate();
-            }
-
-            // Phase 3: FixedUpdate — physics, moveAndCollide
-            for (GameObject obj : Main.activeScene.GetGameObjects()) {
-                obj.runPhaseFixedUpdate();
-            }
-
-            // Phase 4: LateUpdate — camera follow, UI positioning
-            for (GameObject obj : Main.activeScene.GetGameObjects()) {
-                obj.runPhaseLateUpdate();
-            }
-        }
+        engine.SceneUpdater.updateFrame(main.Main.getCollisionSystem(), Main.activeScene);
     }
     
     /**
@@ -207,7 +165,7 @@ public class GamePreviewWindow extends JFrame {
             g2.translate(ScreenShake.getOffsetX(), ScreenShake.getOffsetY());
             
             flatList.clear();
-            flattenHierarchy(Main.activeScene.GetGameObjects(), flatList);
+            flatList.addAll(Main.activeScene.getCachedFlatList());
             flatList.sort(Comparator.comparingInt(GameObject::getRenderLayer));
             
             for (GameObject obj : flatList) {
@@ -228,12 +186,5 @@ public class GamePreviewWindow extends JFrame {
             Toolkit.getDefaultToolkit().sync();
         }
         
-        private void flattenHierarchy(java.util.List<GameObject> sourceList, java.util.List<GameObject> result) {
-            if (sourceList == null) return;
-            for (GameObject obj : sourceList) {
-                result.add(obj);
-                flattenHierarchy(obj.getChildren(), result);
-            }
-        }
     }
 }

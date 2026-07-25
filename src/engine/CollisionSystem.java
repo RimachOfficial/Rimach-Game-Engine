@@ -355,8 +355,6 @@ public final class CollisionSystem {
         if (tw <= 0 || th <= 0) return false;
 
         // Determine tile columns and rows that the bounding box overlaps.
-        // Use floor for the min (left/top) and ceil-1 for the max (right/bottom)
-        // so that any pixel touching a tile counts as overlapping it.
         int minCol = (int) Math.floor(box.x / tw);
         int maxCol = (int) Math.floor((box.x + box.width - 1) / tw);
         int minRow = (int) Math.floor(box.y / th);
@@ -370,12 +368,10 @@ public final class CollisionSystem {
         maxRow = Math.min(mapH - 1, maxRow);
 
         // Check each tile in the overlapping range
+        boolean[][] grid = tilemap.getCollisionGrid();
         for (int col = minCol; col <= maxCol; col++) {
             for (int row = minRow; row <= maxRow; row++) {
-                // Convert tile center to world position to avoid edge rounding issues
-                float worldX = col * tw;
-                float worldY = row * th;
-                if (tilemap.isBlocked(worldX, worldY)) return true;
+                if (col < grid.length && row < grid[col].length && grid[col][row]) return true;
             }
         }
 

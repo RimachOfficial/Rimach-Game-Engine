@@ -67,20 +67,20 @@ public final class ParticleEmitter {
     // INNER STATE
     // ==========================================
 
-    private static final class Particle {
-        float x, y;
-        float vx, vy;
-        float life;          // seconds remaining
-        float maxLife;       // initial life (for interpolation)
-        float size;
-        float startSize, endSize;
-        Color startColor, endColor;
-        boolean fadeOut;
-        float gravity;       // pixels/sec² per-particle gravity
-        ParticleShape shape = ParticleShape.CIRCLE;
+    public static final class Particle {
+        public float x, y;
+        public float vx, vy;
+        public float life;          // seconds remaining
+        public float maxLife;       // initial life (for interpolation)
+        public float size;
+        public float startSize, endSize;
+        public Color startColor, endColor;
+        public boolean fadeOut;
+        public float gravity;       // pixels/sec² per-particle gravity
+        public ParticleShape shape = ParticleShape.CIRCLE;
 
         /** Returns true when this particle should be removed. */
-        boolean update(float dtSec) {
+        public boolean update(float dtSec) {
             life -= dtSec;
             if (life <= 0) return true;
 
@@ -91,18 +91,18 @@ public final class ParticleEmitter {
             return false;
         }
 
-        float getAlpha() {
+        public float getAlpha() {
             if (!fadeOut) return 1f;
             float t = 1f - (life / maxLife);
             return Math.max(0f, Math.min(1f, 1f - t));
         }
 
-        float getInterpolatedSize() {
+        public float getInterpolatedSize() {
             float t = 1f - (life / maxLife);
             return startSize + (endSize - startSize) * t;
         }
 
-        Color getInterpolatedColor() {
+        public Color getInterpolatedColor() {
             float t = 1f - (life / maxLife);
             int r = lerp(startColor.getRed(),   endColor.getRed(),   t);
             int g = lerp(startColor.getGreen(), endColor.getGreen(), t);
@@ -111,8 +111,8 @@ public final class ParticleEmitter {
             return new Color(r, g, b, a);
         }
 
-        private static int lerp(int a, int b, float t) {
-            return Math.round(a + (b - a) * t);
+        public static int lerp(int a, int b, float t) {
+            return Math.round(MathUtils.lerp(a, b, t));
         }
     }
 
@@ -127,7 +127,7 @@ public final class ParticleEmitter {
         public final int[] shapes;  // ordinal of ParticleShape
         public final int count;
 
-        RenderSnapshot(float[] xs, float[] ys, float[] sizes, Color[] colors, float[] alphas, int[] shapes, int count) {
+        public RenderSnapshot(float[] xs, float[] ys, float[] sizes, Color[] colors, float[] alphas, int[] shapes, int count) {
             this.xs = xs;
             this.ys = ys;
             this.sizes = sizes;

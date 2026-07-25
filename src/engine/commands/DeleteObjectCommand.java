@@ -37,9 +37,7 @@ public class DeleteObjectCommand implements Command {
         }
 
         // Serialize the object to JSON for restoration
-        Gson gson = new GsonBuilder()
-                .registerTypeAdapter(ScriptObject.class, new ScriptObjectAdapter())
-                .create();
+        Gson gson = ScriptObjectAdapter.createGson();
         this.objectJson = gson.toJson(obj);
     }
 
@@ -57,9 +55,7 @@ public class DeleteObjectCommand implements Command {
         if (Main.activeScene == null) return;
 
         // Deserialize the object from JSON
-        Gson gson = new GsonBuilder()
-                .registerTypeAdapter(ScriptObject.class, new ScriptObjectAdapter())
-                .create();
+        Gson gson = ScriptObjectAdapter.createGson();
         GameObject restored = gson.fromJson(objectJson, GameObject.class);
 
         // Restore parent-child relationships within the restored subtree

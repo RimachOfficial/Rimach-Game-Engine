@@ -44,10 +44,7 @@ public class DuplicateObjectCommand implements Command {
     @Override
     public void execute() {
         // Serialize the original (including entire child hierarchy and scripts)
-        Gson gson = new GsonBuilder()
-                .registerTypeAdapter(ScriptObject.class, new ScriptObjectAdapter())
-                .registerTypeAdapter(Color.class, new ScriptObjectAdapter.ColorAdapter())
-                .create();
+        Gson gson = ScriptObjectAdapter.createGson();
 
         // Store JSON for potential redo (in case the copy reference is lost)
         originalJson = gson.toJson(original);

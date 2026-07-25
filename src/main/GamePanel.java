@@ -358,51 +358,7 @@ public class GamePanel extends JPanel {
         // Ensure this panel's InputManager is active during script updates
         InputManager.setCurrent(inputManager);
 
-        if (main.Main.activeScene == null || main.Main.activeScene.GetGameObjects() == null) return;
-
-        // 1. Ensure the tilemap is registered with the collision system.
-        //    Re-register EVERY frame so that scene reloads or hot-swaps of the
-        //    tilemap component are picked up immediately (the CollisionSystem is
-        //    a static singleton that survives scene loads).
-        engine.CollisionSystem cs = main.Main.getCollisionSystem();
-        if (cs != null) {
-            cs.clear();
-
-            components.TilemapComponent found = null;
-            for (GameObject obj : main.Main.activeScene.getAllGameObjectsFlat()) {
-                components.TilemapComponent tm = obj.GetComponent(components.TilemapComponent.class);
-                if (tm != null) {
-                    found = tm;
-                    break;
-                }
-            }
-            cs.setTilemap(found);
-        }
-
-        // 2. Per-phase sweeps across ALL objects (global phase ordering)
-        //    Phase order: EarlyUpdate → Update → FixedUpdate → LateUpdate
-        //    This guarantees colliders are registered (EarlyUpdate) BEFORE
-        //    any overlap queries run (Update/FixedUpdate).
-
-        // Phase 1: EarlyUpdate — register colliders, input polling
-        for (GameObject obj : main.Main.activeScene.GetGameObjects()) {
-            obj.runPhaseEarlyUpdate();
-        }
-
-        // Phase 2: Update — gameplay logic, overlap detection
-        for (GameObject obj : main.Main.activeScene.GetGameObjects()) {
-            obj.runPhaseUpdate();
-        }
-
-        // Phase 3: FixedUpdate — physics, moveAndCollide
-        for (GameObject obj : main.Main.activeScene.GetGameObjects()) {
-            obj.runPhaseFixedUpdate();
-        }
-
-        // Phase 4: LateUpdate — camera follow, UI positioning
-        for (GameObject obj : main.Main.activeScene.GetGameObjects()) {
-            obj.runPhaseLateUpdate();
-        }
+        engine.SceneUpdater.updateFrame(main.Main.getCollisionSystem(), main.Main.activeScene);
     }
 
     public void AddLabelToScreen(String t, Object Anchor) {
@@ -417,46 +373,7 @@ public class GamePanel extends JPanel {
     }
 
     private void compileAllScripts() {
-        ConsolePanel.writeLine("Compiling all scripts...");
-        File scriptDir = new File("src/userScripts");
-        File[] files = scriptDir.listFiles((dir, name) -> name.endsWith(".java"));
-
-        if (files == null || files.length == 0) {
-            ConsolePanel.writeLine("No scripts found to compile.");
-            return;
-        }
-
-        javax.tools.JavaCompiler compiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        String classPath = "lib/gson-2.14.0.jar" + File.pathSeparator + "bin";
-
-        boolean anyFailed = false;
-        for (File sourceFile : files) {
-            ByteArrayOutputStream errStream = new ByteArrayOutputStream();
-            PrintStream errPrintStream = new PrintStream(errStream);
-
-            int result = compiler.run(null, null, errPrintStream,
-                    "-d", "bin",
-                    "-cp", classPath,
-                    sourceFile.getPath());
-
-            errPrintStream.close();
-
-            String errorOutput = errStream.toString();
-            if (result != 0) {
-                ConsolePanel.writeLine("FAILED: " + sourceFile.getName());
-                ConsolePanel.writeLine(errorOutput);
-                anyFailed = true;
-            } else {
-                ConsolePanel.writeLine("OK: " + sourceFile.getName());
-            }
-        }
-
-        // Discard old class loaders so the next script load or scene deserialization
-        // picks up the freshly compiled bytecode instead of stale cached classes.
-        if (!anyFailed) {
-            PropertiesWindowPanel.reloadScriptClassLoader();
-        }
-        ConsolePanel.writeLine("Compilation finished.");
+        main.inspector.ScriptCompiler.compileAll();
     }
 
     @Override
@@ -480,7 +397,7 @@ public class GamePanel extends JPanel {
         }
 
         flatList.clear();
-        flattenHierarchy(main.Main.activeScene.GetGameObjects(), flatList);
+        flatList.addAll(main.Main.activeScene.getCachedFlatList());
         flatList.sort(java.util.Comparator.comparingInt(GameObject::getRenderLayer));
 
         for (GameObject obj : flatList) {
@@ -503,15 +420,6 @@ public class GamePanel extends JPanel {
         }
 
         java.awt.Toolkit.getDefaultToolkit().sync();
-    }
-
-    private void flattenHierarchy(java.util.List<GameObject> sourceList, java.util.List<GameObject> flatList) {
-        if (sourceList == null)
-            return;
-        for (GameObject obj : sourceList) {
-            flatList.add(obj);
-            flattenHierarchy(obj.getChildren(), flatList);
-        }
     }
 
 }

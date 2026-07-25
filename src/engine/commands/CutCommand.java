@@ -34,10 +34,7 @@ public class CutCommand implements Command {
         }
 
         // Serialize the object (including children and scripts) for clipboard
-        Gson gson = new GsonBuilder()
-                .registerTypeAdapter(engine.ScriptObject.class, new engine.ScriptObjectAdapter())
-                .registerTypeAdapter(java.awt.Color.class, new ScriptObjectAdapter.ColorAdapter())
-                .create();
+        Gson gson = engine.ScriptObjectAdapter.createGson();
         this.objectJson = gson.toJson(obj);
     }
 
@@ -58,13 +55,7 @@ public class CutCommand implements Command {
         if (Main.activeScene == null) return;
 
         // Deserialize and restore
-        @SuppressWarnings("unused")
-        com.google.gson.Gson gson = new com.google.gson.GsonBuilder()
-                .registerTypeAdapter(engine.ScriptObject.class, new engine.ScriptObjectAdapter())
-                .create();
-        GameObject restored = new com.google.gson.GsonBuilder()
-                .registerTypeAdapter(engine.ScriptObject.class, new engine.ScriptObjectAdapter())
-                .create()
+        GameObject restored = engine.ScriptObjectAdapter.createGson()
                 .fromJson(Main.clipboardJson, engine.GameObject.class);
 
         // Restore parent-child relationships

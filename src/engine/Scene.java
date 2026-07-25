@@ -204,11 +204,7 @@ public class Scene {
 	}
 	
 	public void saveScene(String filePathwWithFileName) {
-		Gson gson = new GsonBuilder()
-			    .registerTypeAdapter(ScriptObject.class, new ScriptObjectAdapter())
-			    .registerTypeAdapter(java.awt.Color.class, new ScriptObjectAdapter.ColorAdapter())
-			    .setPrettyPrinting()
-			    .create();
+		Gson gson = engine.ScriptObjectAdapter.createGson(true);
         
         try (FileWriter writer = new FileWriter(filePathwWithFileName)) {
             String cleanName = new java.io.File(filePathwWithFileName).getName();
@@ -232,11 +228,7 @@ public class Scene {
     }
 	
 	public static Scene loadScene(String filePathWithFileName) {
-	    Gson gson = new GsonBuilder()
-	            .registerTypeAdapter(ScriptObject.class, new ScriptObjectAdapter())
-	            .registerTypeAdapter(java.awt.Color.class, new ScriptObjectAdapter.ColorAdapter())
-	            .setPrettyPrinting()
-	            .create();
+	    Gson gson = engine.ScriptObjectAdapter.createGson(true);
 
 	    try (java.io.FileReader reader = new java.io.FileReader(filePathWithFileName)) {
 	        
@@ -254,10 +246,10 @@ public class Scene {
 	            
 	            loadedScene.restoreParents();
 	            
-	            // Resolve cross-references: ScriptObject-typed fields (e.g. UILabelComponent scoreLabel)
-	            // that were serialized as nested data are now detached copies. This step replaces them
-	            // with the real component instances from the scene.
-	            loadedScene.resolveScriptCrossReferences();
+            // Resolve cross-references: ScriptObject-typed fields (e.g. UILabelComponent scoreLabel)
+            // that were serialized as nested data are now detached copies. This step replaces them
+            // with the real component instances from the scene.
+            engine.scene.CrossReferenceResolver.resolve(loadedScene);
 	            
 	            // Invalidate flat list on fresh load so it gets rebuilt on first access
 	            loadedScene.invalidateFlatList();
@@ -333,129 +325,6 @@ public class Scene {
 	        }
 	    }
 	}
-	
-    /**
-     * After deserialization, ScriptObject-typed fields (e.g. {@code UILabelComponent scoreLabel})
-     * are serialized as nested JSON and deserialized as detached copies. This method scans all
-     * GameObjects and their scripts, comparing the <b>field values</b> (by class type + field data)
-     * against actual scene component instances. Matching copies are replaced with the real reference.
-     */
-    public void resolveScriptCrossReferences() {
-        if (this.gameObjects == null) return;
-        resolveScriptCrossReferencesRecursive(this.gameObjects);
-    }
-    
-    private void resolveScriptCrossReferencesRecursive(java.util.ArrayList<GameObject> objects) {
-        if (objects == null) return;
-        for (GameObject obj : objects) {
-            for (engine.ScriptObject script : obj.getGameObjectScripts()) {
-                resolveFieldsForScript(script, obj);
-            }
-            resolveScriptCrossReferencesRecursive(obj.getChildren());
-        }
-    }
-    
-    /**
-     * For a given script instance, scans its public fields looking for ScriptObject-typed fields
-     * that contain detached copies. If a matching real component is found in the scene, the field
-     * is updated to point to the real component.
-     */
-    private void resolveFieldsForScript(engine.ScriptObject script, GameObject owner) {
-        java.lang.reflect.Field[] fields = script.getClass().getFields();
-        for (java.lang.reflect.Field field : fields) {
-            // Only handle ScriptObject-typed fields
-            if (!engine.ScriptObject.class.isAssignableFrom(field.getType())) continue;
-            
-            // Skip the "scripts" list itself
-            if (field.getType() == java.util.ArrayList.class) continue;
-            
-            try {
-                engine.ScriptObject detachedValue = (engine.ScriptObject) field.get(script);
-                if (detachedValue == null) continue;
-                
-                // The detached copy's class name tells us which component type to search for
-                Class<?> targetType = detachedValue.getClass();
-                
-                // Search all GameObjects in the scene for a component of this type
-                // whose field values match the detached copy
-                engine.ScriptObject realComponent = findMatchingComponent(targetType, detachedValue, owner);
-                
-                if (realComponent != null) {
-                    // Replace the detached copy with the real component reference
-                    field.set(script, realComponent);
-                }
-            } catch (Exception e) {
-                // Skip fields that can't be read
-            }
-        }
-    }
-    
-    /**
-     * Searches every GameObject in the scene for a component of the given type.
-     * Compares the component's public field values to the detached copy. If field values
-     * match, the component is the "real" one this reference should point to.
-     * 
-     * Skips the {@code owner} object to avoid matching the script against itself.
-     */
-    private engine.ScriptObject findMatchingComponent(Class<?> targetType, 
-            engine.ScriptObject detachedCopy, GameObject owner) {
-        return findMatchingComponentRecursive(this.gameObjects, targetType, detachedCopy, owner);
-    }
-    
-    private engine.ScriptObject findMatchingComponentRecursive(java.util.ArrayList<GameObject> objects,
-            Class<?> targetType, engine.ScriptObject detachedCopy, GameObject owner) {
-        if (objects == null) return null;
-        for (GameObject obj : objects) {
-            if (obj == owner) {
-                // Skip the owner - we're looking for OTHER objects' components
-                engine.ScriptObject found = findMatchingComponentRecursive(
-                    obj.getChildren(), targetType, detachedCopy, owner);
-                if (found != null) return found;
-                continue;
-            }
-            for (engine.ScriptObject script : obj.getGameObjectScripts()) {
-                if (targetType.isInstance(script)) {
-                    if (fieldsMatch(script, detachedCopy)) {
-                        return script;
-                    }
-                }
-            }
-            engine.ScriptObject found = findMatchingComponentRecursive(
-                obj.getChildren(), targetType, detachedCopy, owner);
-            if (found != null) return found;
-        }
-        return null;
-    }
-    
-    /**
-     * Compares all public non-transient field values between a candidate real component
-     * and the detached copy. If they differ in any field, it's not a match.
-     */
-    private boolean fieldsMatch(engine.ScriptObject candidate, engine.ScriptObject detached) {
-        java.lang.reflect.Field[] fields = candidate.getClass().getFields();
-        for (java.lang.reflect.Field field : fields) {
-            int mod = field.getModifiers();
-            if (java.lang.reflect.Modifier.isTransient(mod) || 
-                java.lang.reflect.Modifier.isStatic(mod) ||
-                java.lang.reflect.Modifier.isFinal(mod)) continue;
-            
-            // Skip ScriptObject-typed fields (those are the cross-refs we're resolving)
-            if (engine.ScriptObject.class.isAssignableFrom(field.getType())) continue;
-            
-            try {
-                Object val1 = field.get(candidate);
-                Object val2 = field.get(detached);
-                
-                if (val1 == null && val2 == null) continue;
-                if (val1 == null || val2 == null) return false;
-                if (!val1.equals(val2)) return false;
-            } catch (Exception e) {
-                return false;
-            }
-        }
-        return true;
-    }
-
     public void addListener(SceneListener listener) {
         if (listeners == null) listeners = new java.util.ArrayList<>();
         listeners.add(listener);

@@ -3,7 +3,6 @@ package engine;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.PriorityQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ForkJoinPool;
 
@@ -81,82 +80,20 @@ public final class Pathfinding {
     }
 
     // ==========================================
-    // INTERNAL HELPER — shared A* core loop
+    // INTERNAL HELPER — delegated to AStarSolver
     // ==========================================
 
     /**
-     * Shared A* search loop used by both grid-based and callback-based overloads.
-     * <p>
-     * The walkability of each cell is determined by the provided {@code isWalkable}
-     * callback. The grid dimensions are given by {@code width} x {@code height}.
-     * </p>
-     *
-     * @param startX     grid x of start cell
-     * @param startY     grid y of start cell
-     * @param endX       grid x of end cell
-     * @param endY       grid y of end cell
-     * @param isWalkable callback to test walkability (must handle bounds internally)
-     * @param width      number of columns in the grid
-     * @param height     number of rows in the grid
-     * @return ordered list of Points, or empty list if no path
+     * Delegates to {@link engine.pathfinding.AStarSolver#search}.
      */
     private static List<Point> astarSearch(int startX, int startY, int endX, int endY,
                                            WalkableCallback isWalkable, int width, int height) {
-        // A* open set
-        PriorityQueue<Node> openSet = new PriorityQueue<>();
-        boolean[][] closedSet = new boolean[width][height];
-        boolean[][] inOpenSet  = new boolean[width][height];
-        Node[][] cameFrom = new Node[width][height];
-        float[][] gScore = new float[width][height];
+        return engine.pathfinding.AStarSolver.search(startX, startY, endX, endY, isWalkable, width, height);
+    }
 
-        for (int x = 0; x < width; x++) {
-            for (int y = 0; y < height; y++) {
-                gScore[x][y] = Float.MAX_VALUE;
-            }
-        }
-
-        gScore[startX][startY] = 0;
-        Node startNode = new Node(startX, startY, heuristic(startX, startY, endX, endY));
-        openSet.add(startNode);
-        inOpenSet[startX][startY] = true;
-
-        // 4-directional movement (change to 8 for diagonals)
-        int[] dx = {1, -1, 0, 0};
-        int[] dy = {0, 0, 1, -1};
-
-        while (!openSet.isEmpty()) {
-            Node current = openSet.poll();
-            inOpenSet[current.x][current.y] = false;
-
-            if (current.x == endX && current.y == endY) {
-                return reconstructPath(cameFrom, current);
-            }
-
-            closedSet[current.x][current.y] = true;
-
-            for (int i = 0; i < 4; i++) {
-                int nx = current.x + dx[i];
-                int ny = current.y + dy[i];
-
-                if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
-                if (closedSet[nx][ny]) continue;
-                if (!isWalkable.isWalkable(nx, ny)) continue;
-
-                float tentativeG = gScore[current.x][current.y] + 1f;
-                if (tentativeG < gScore[nx][ny]) {
-                    cameFrom[nx][ny] = current;
-                    gScore[nx][ny] = tentativeG;
-                    float f = tentativeG + heuristic(nx, ny, endX, endY);
-
-                    if (!inOpenSet[nx][ny]) {
-                        openSet.add(new Node(nx, ny, f));
-                        inOpenSet[nx][ny] = true;
-                    }
-                }
-            }
-        }
-
-        return Collections.emptyList(); // no path found
+    /** Delegates to {@link engine.pathfinding.AStarSolver#heuristic}. */
+    private static float heuristic(int x1, int y1, int x2, int y2) {
+        return engine.pathfinding.AStarSolver.heuristic(x1, y1, x2, y2);
     }
 
     // ==========================================
@@ -235,11 +172,11 @@ public final class Pathfinding {
         if (obstacleBoxes == null) return grid;
 
         for (BoundingBox box : obstacleBoxes) {
-            // Use Math.floor to handle negative coordinates correctly
-            int minGX = Math.max(0, (int)Math.floor(box.x / cellSize));
-            int minGY = Math.max(0, (int)Math.floor(box.y / cellSize));
-            int maxGX = Math.min(gridW - 1, (int)Math.floor((box.x + box.width - 1) / cellSize));
-            int maxGY = Math.min(gridH - 1, (int)Math.floor((box.y + box.height - 1) / cellSize));
+            BoundingBox.TileRange range = box.toTileRange(cellSize);
+            int minGX = Math.max(0, range.minCol);
+            int minGY = Math.max(0, range.minRow);
+            int maxGX = Math.min(gridW - 1, range.maxCol);
+            int maxGY = Math.min(gridH - 1, range.maxRow);
             for (int gx = minGX; gx <= maxGX; gx++) {
                 for (int gy = minGY; gy <= maxGY; gy++) {
                     grid[gx][gy] = false;
@@ -369,21 +306,6 @@ public final class Pathfinding {
     // HELPERS
     // ==========================================
 
-    private static float heuristic(int x1, int y1, int x2, int y2) {
-        // Manhattan distance
-        return Math.abs(x1 - x2) + Math.abs(y1 - y2);
-    }
-
-    private static List<Point> reconstructPath(Node[][] cameFrom, Node current) {
-        List<Point> path = new ArrayList<>();
-        while (cameFrom[current.x][current.y] != null) {
-            path.add(new Point(current.x, current.y));
-            current = cameFrom[current.x][current.y];
-        }
-        Collections.reverse(path);
-        return path;
-    }
-
     /**
      * A simple 2D integer point for path waypoints.
      */
@@ -415,36 +337,4 @@ public final class Pathfinding {
         }
     }
 
-    /**
-     * Internal A* node with fScore stored inline for PriorityQueue ordering.
-     */
-    private static final class Node implements Comparable<Node> {
-        final int x;
-        final int y;
-        final float fScore;
-
-        Node(int x, int y, float fScore) {
-            this.x = x;
-            this.y = y;
-            this.fScore = fScore;
-        }
-
-        @Override
-        public int compareTo(Node o) {
-            return Float.compare(this.fScore, o.fScore);
-        }
-
-        @Override
-        public boolean equals(Object o) {
-            if (this == o) return true;
-            if (!(o instanceof Node)) return false;
-            Node n = (Node) o;
-            return x == n.x && y == n.y;
-        }
-
-        @Override
-        public int hashCode() {
-            return 31 * x + y;
-        }
-    }
 }

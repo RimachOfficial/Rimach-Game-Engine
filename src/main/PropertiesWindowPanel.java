@@ -306,143 +306,27 @@ public class PropertiesWindowPanel extends JPanel {
     }
 
     /**
-     * Shared class loader for loading compiled user scripts.
-     * Reused across all script attachments to prevent Metaspace leaks.
-     */
-    private static URLClassLoader scriptClassLoader;
-    
-    /**
-     * Creates or replaces the shared script class loader.
-     * The old loader is explicitly closed before replacement to release resources.
-     */
-    private static URLClassLoader getScriptClassLoader() {
-        if (scriptClassLoader == null) {
-            try {
-                File classesDir = new File("bin");
-                scriptClassLoader = new URLClassLoader(new URL[]{classesDir.toURI().toURL()});
-            } catch (Exception e) {
-                e.printStackTrace();
-            }
-        }
-        return scriptClassLoader;
-    }
-    
-    /**
      * Discards the current script class loader and creates a fresh one.
-     * Call this after recompilation so that subsequent loads pick up new bytecode.
+     * Delegates to {@link main.inspector.ScriptCompiler#reloadClassLoader}.
      */
     public static void reloadScriptClassLoader() {
-        if (scriptClassLoader != null) {
-            try {
-                scriptClassLoader.close();
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-            scriptClassLoader = null;
-        }
-        // Also reload the ScriptObjectAdapter's class loader so scene deserialization
-        // picks up fresh classes too.
-        engine.ScriptObjectAdapter.reloadClassLoader();
+        main.inspector.ScriptCompiler.reloadClassLoader();
     }
 
     /**
-     * Compiles a Java source file at runtime and loads the resulting class into the JVM.
-     * Dependencies and output paths are hardcoded to match the engine's build structure.
-     * 
-     * @param sourceFile The .java file to compile.
-     * @return An instantiated ScriptObject, or null if compilation/loading fails.
+     * Compiles a Java source file and loads the resulting class.
+     * Delegates to {@link main.inspector.ScriptCompiler#compileAndLoad}.
      */
     private ScriptObject compileAndLoadScript(File sourceFile) {
-        JavaCompiler compiler = ToolProvider.getSystemJavaCompiler();
-        if (compiler == null) {
-            ConsolePanel.writeLine("ERROR: JDK is required for runtime compilation. Ensure the engine is running on a JDK, not a JRE.");
-            return null;
-        }
-
-        String binPath = "bin";
-        String classPath = "lib/gson-2.14.0.jar" + File.pathSeparator + binPath;
-        
-        java.io.ByteArrayOutputStream errStream = new java.io.ByteArrayOutputStream();
-        java.io.PrintStream errPrintStream = new java.io.PrintStream(errStream);
-        
-        int result = compiler.run(null, null, errPrintStream, 
-            "-d", binPath, 
-            "-cp", classPath, 
-            sourceFile.getPath());
-
-        errPrintStream.close();
-        String errorOutput = errStream.toString();
-
-        if (result != 0) {
-            ConsolePanel.writeLine("FAILED: " + sourceFile.getName());
-            ConsolePanel.writeLine(errorOutput);
-            return null;
-        }
-
-        try {
-        	String className = "userScripts." + sourceFile.getName().replace(".java", "");
-            
-            URLClassLoader classLoader = getScriptClassLoader();
-            Class<?> clazz = Class.forName(className, true, classLoader);
-            
-            if (ScriptObject.class.isAssignableFrom(clazz)) {
-                return (ScriptObject) clazz.getDeclaredConstructor().newInstance();
-            } else {
-                ConsolePanel.writeLine("ERROR: " + sourceFile.getName() + " must implement ScriptObject.");
-            }
-        } catch (Exception e) {
-            ConsolePanel.writeLine("ERROR: Failed to load compiled class " + sourceFile.getName() + ".");
-            ConsolePanel.writeLine(e.getMessage());
-        }
-        
-        return null;
+        return main.inspector.ScriptCompiler.compileAndLoad(sourceFile);
     }
 
     /**
      * Writes standard boilerplate for a new ScriptObject implementation.
+     * Delegates to {@link main.inspector.ScriptCompiler#generateScriptBoilerplate}.
      */
     private void generateScriptBoilerplate(String className, File outputFile) throws IOException {
-        String template = 
-            "package userScripts;\n\n" +
-            "import components.UIColliderComponent;\n" +
-            "import engine.GameObject;\n" +
-            "import engine.ScriptObject;\n" +
-            "import java.awt.Graphics2D;\n\n" +
-            "public class " + className + " implements ScriptObject {\n\n" +
-            "    // Public variables here will automatically appear in the engine's Inspector window!\n" +
-            "    public float exampleSpeed = 5.0f;\n\n" +
-            "    // Execution order: lower values run first. Override to customize.\n" +
-            "    // @Override\n" +
-            "    // public int getExecutionOrder() { return 0; }\n" +
-            "    // @Override\n" +
-            "    // public int getRenderOrder() { return 0; }\n\n" +
-            "    @Override\n" +
-            "    public void EarlyUpdate(GameObject parent) {\n" +
-            "        // Called first each frame. Use for input, camera setup.\n" +
-            "    }\n\n" +
-            "    @Override\n" +
-            "    public void Update(GameObject parent) {\n" + 
-            "        // Main gameplay logic. Runs ~60 times a second while playing.\n" +
-            "        // Collision-aware movement example:\n" +
-            "        //   UIColliderComponent collider = parent.GetComponent(UIColliderComponent.class);\n" +
-            "        //   if (collider == null || !collider.isOverlapping(parent, otherObject)) {\n" +
-            "        //       parent.setGameObject_XPos(parent.getGameObject_XPos() + (int) exampleSpeed);\n" +
-            "        //   }\n" +
-            "    }\n\n" +
-            "    @Override\n" +
-            "    public void LateUpdate(GameObject parent) {\n" +
-            "        // Called after Update. Use for camera follow, UI positioning.\n" +
-            "    }\n\n" +
-            "    @Override\n" +
-            "    public void FixedUpdate(GameObject parent) {\n" +
-            "        // Called at fixed timestep (physics). Currently runs once per frame.\n" +
-            "    }\n\n" +
-            "    @Override\n" +
-            "    public void Render(Graphics2D g2, GameObject parent) {\n" + 
-            "        // Custom rendering logic. Sorted by getRenderOrder().\n" +
-            "    }\n" +
-            "}\n";
-        java.nio.file.Files.writeString(outputFile.toPath(), template);
+        main.inspector.ScriptCompiler.generateScriptBoilerplate(className, outputFile);
     }
 
     private void handleRemoveScript() {
@@ -1309,15 +1193,6 @@ public class PropertiesWindowPanel extends JPanel {
         }
     }
 
-    /**
-     * Returns true if the field is a String-typed color field
-     * (hexColor, bgHexColor, textHexColor).
-     */
-    private static boolean isHexColorField(Field field) {
-        if (field.getType() != String.class) return false;
-        String name = field.getName();
-        return name.equals("hexColor") || name.equals("bgHexColor") || name.equals("textHexColor");
-    }
 
     /**
      * Builds a button that opens a popup color palette with preset swatches.
@@ -1457,73 +1332,23 @@ public class PropertiesWindowPanel extends JPanel {
     }
 
     /**
-     * Converts a Color to a hex string for display in the inspector.
+     * Delegates to {@link main.inspector.ColorUtils#colorToHex}.
      */
     private static String colorToHex(java.awt.Color color) {
-        if (color == null) return "#FFFFFF";
-        return String.format("#%02X%02X%02X", color.getRed(), color.getGreen(), color.getBlue());
+        return main.inspector.ColorUtils.colorToHex(color);
     }
 
     /**
-     * Parses a color string to a Color object.
-     * Supports three formats:
-     * <ul>
-     *   <li>{@code java.awt.Color[r=255,g=255,b=255]} — full toString() format</li>
-     *   <li>{@code [r=255,g=255,b=255]} — abbreviated bracket format</li>
-     *   <li>{@code #RRGGBB} or {@code #AARRGGBB} — hex format (with or without #)</li>
-     * </ul>
-     * Returns white on parse failure.
+     * Delegates to {@link main.inspector.ColorUtils#parseColorText}.
      */
     private static java.awt.Color parseColorText(String text) {
-        if (text == null || text.isBlank()) return java.awt.Color.WHITE;
-        String cleaned = text.trim();
-
-        // Format 1: java.awt.Color[r=255,g=255,b=255]
-        if (cleaned.startsWith("java.awt.Color[r=") || cleaned.startsWith("[r=")) {
-            try {
-                // Extract just the r,g,b [,a] portion
-                String inner;
-                if (cleaned.startsWith("java.awt.Color[")) {
-                    inner = cleaned.substring("java.awt.Color[".length());
-                } else {
-                    inner = cleaned.substring(1); // strip leading [
-                }
-                if (inner.endsWith("]")) {
-                    inner = inner.substring(0, inner.length() - 1);
-                }
-                String[] parts = inner.split(",");
-                int r = 0, g = 0, b = 0, a = 255;
-                for (String part : parts) {
-                    part = part.trim();
-                    if (part.startsWith("r=")) r = Integer.parseInt(part.substring(2));
-                    else if (part.startsWith("g=")) g = Integer.parseInt(part.substring(2));
-                    else if (part.startsWith("b=")) b = Integer.parseInt(part.substring(2));
-                    else if (part.startsWith("a=")) a = Integer.parseInt(part.substring(2));
-                }
-                return new java.awt.Color(r, g, b, a);
-            } catch (Exception e) {
-                // Fall through to hex parsing
-            }
-        }
-
-        // Format 2: hex (#RRGGBB or #AARRGGBB, with or without #)
-        return parseHexColor(cleaned);
+        return main.inspector.ColorUtils.parseColorText(text);
     }
 
     /**
-     * Parses a hex color string (e.g. "#FF0000", "FF0000") to a Color.
-     * Returns white on parse failure.
+     * Delegates to {@link main.inspector.ColorUtils#isHexColorField}.
      */
-    private static java.awt.Color parseHexColor(String hex) {
-        if (hex == null || hex.isBlank()) return java.awt.Color.WHITE;
-        String cleaned = hex.trim();
-        if (!cleaned.startsWith("#")) {
-            cleaned = "#" + cleaned;
-        }
-        try {
-            return java.awt.Color.decode(cleaned);
-        } catch (NumberFormatException e) {
-            return java.awt.Color.WHITE;
-        }
+    private static boolean isHexColorField(java.lang.reflect.Field field) {
+        return main.inspector.ColorUtils.isHexColorField(field);
     }
 }

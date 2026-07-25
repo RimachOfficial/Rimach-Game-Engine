@@ -160,6 +160,42 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
         }
     }
 
+    // ==========================================
+    // FACTORY — Single source of truth for Gson
+    // ==========================================
+
+    /**
+     * Returns a Gson instance pre-configured with all engine serialization adapters.
+     * <p>
+     * All code in the engine that needs to serialize/deserialize GameObjects or
+     * Scenes should call this method (or {@link #createGson(boolean)} for pretty
+     * printing) rather than constructing a {@code GsonBuilder} directly.
+     * This ensures every adapter is always registered, preventing reflection
+     * crashes like the {@code java.awt.Color} module-access issue.
+     * </p>
+     */
+    public static Gson createGson() {
+        return new GsonBuilder()
+                .registerTypeAdapter(ScriptObject.class, new ScriptObjectAdapter())
+                .registerTypeAdapter(java.awt.Color.class, new ColorAdapter())
+                .create();
+    }
+
+    /**
+     * Returns a Gson instance, optionally with pretty printing enabled.
+     *
+     * @param prettyPrint  {@code true} to enable pretty printing (for scene files)
+     */
+    public static Gson createGson(boolean prettyPrint) {
+        GsonBuilder builder = new GsonBuilder()
+                .registerTypeAdapter(ScriptObject.class, new ScriptObjectAdapter())
+                .registerTypeAdapter(java.awt.Color.class, new ColorAdapter());
+        if (prettyPrint) {
+            builder.setPrettyPrinting();
+        }
+        return builder.create();
+    }
+
     @Override
     public JsonElement serialize(ScriptObject src, Type typeOfSrc, JsonSerializationContext context) {
         JsonObject result = new JsonObject();

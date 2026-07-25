@@ -66,8 +66,8 @@ public final class ScreenShake {
         // Normalized decay: 1.0 at start, 0.0 when remaining hits zero
         float t = MathUtils.clamp01(remaining / Math.max(originalDuration, 0.001f));
 
-        offsetX = (float) (Math.random() * 2f - 1f) * intensity * t;
-        offsetY = (float) (Math.random() * 2f - 1f) * intensity * t;
+        offsetX = MathUtils.randomRange(-1f, 1f) * intensity * t;
+        offsetY = MathUtils.randomRange(-1f, 1f) * intensity * t;
 
         return remaining > 0f;
     }
