@@ -8,24 +8,6 @@ project:
   description: "Custom 2D game engine with visual editor, hot-reloadable scripts, and complete runtime loop"
 
 # ==========================================
-# PROJECT STRUCTURE
-# ==========================================
-structure:
-  source_root: "src/"
-  build_output: "bin/"
-  assets:
-    textures: "assets/textures/"
-    tilemaps: "assets/tilemaps/"
-    tilemap_configs: "assets/tilemap_configs/"
-    slicing_configs: "assets/slicing_configs/"
-  packages:
-    engine: "src/engine/"           # Core logic - NO GUI dependencies
-    components: "src/components/"   # Native built-in components (ScriptObject implementations)
-    main: "src/main/"               # Editor UI (Swing panels)
-    userScripts: "src/userScripts/" # User-authored runtime scripts
-    commands: "src/engine/commands/" # Command pattern implementations
-
-# ==========================================
 # CODING CONVENTIONS
 # ==========================================
 conventions:
@@ -130,31 +112,6 @@ patterns:
   script_files: "*.java in userScripts/"
   texture_files: "*.png, *.jpg, *.jpeg in assets/textures/"
   tilemap_files: "*.json in assets/tilemap_configs/"
-
-# ==========================================
-# EXAMPLE SCRIPTS REFERENCE
-# ==========================================
-example_scripts:
-  - "SampleScript.java"        # Basic template, collision-aware movement
-  - "CoinCollector.java"       # Component lookup, collision, scoring, ScreenShake
-  - "PlayerController.java"    # WASD movement, sprint, health via SendMessage
-  - "EnemyAI.java"             # Patrol, chase, A* pathfinding
-  - "HealthSystem.java"        # Health/damage via SendMessage, invincibility frames
-  - "BulletController.java"    # Projectile with ObjectPool, lifetime, collision
-  - "MenuController.java"      # UIButtonComponent, pause state, Escape toggle
-  - "SceneSwitcher.java"       # Scene loading, level transitions
-
-# ==========================================
-# COMMON GOTCHAS
-# ==========================================
-gotchas:
-  - "Component not found" : "Check for null from GetComponent()"
-  - "GameObject not found" : "Check GameObject.Find() returns non-null"
-  - "Undo/redo corruption" : "CommandManager auto-clears stacks on failure"
-  - "ClassCastException" : "Reload class loader before deserializing"
-  - "Inspector field not showing" : "Make it public and non-transient"
-  - "Script won't compile" : "Ensure running on JDK 17+, not JRE"
-  - "Stale script classes" : "Call PropertiesWindowPanel.reloadScriptClassLoader()"
 
 # ==========================================
 # AI DEVELOPMENT GUIDANCE
