@@ -37,11 +37,19 @@ public final class ParticleEmitter {
     // CONFIGURATION
     // ==========================================
 
+    /** Supported particle shapes. */
+    public enum ParticleShape {
+        CIRCLE,
+        SQUARE,
+        DIAMOND
+    }
+
     /**
      * Configuration for a particle burst/call.
      * All fields are public for easy mutation before emission.
      */
     public static class ParticleConfig {
+        public ParticleShape shape = ParticleShape.CIRCLE;
         public float lifetimeMin = 0.5f;
         public float lifetimeMax = 1.5f;
         public float speedMin = 20f;
@@ -69,6 +77,7 @@ public final class ParticleEmitter {
         Color startColor, endColor;
         boolean fadeOut;
         float gravity;       // pixels/sec² per-particle gravity
+        ParticleShape shape = ParticleShape.CIRCLE;
 
         /** Returns true when this particle should be removed. */
         boolean update(float dtSec) {
@@ -115,14 +124,16 @@ public final class ParticleEmitter {
         public final float[] xs, ys, sizes;
         public final Color[] colors;
         public final float[] alphas;
+        public final int[] shapes;  // ordinal of ParticleShape
         public final int count;
 
-        RenderSnapshot(float[] xs, float[] ys, float[] sizes, Color[] colors, float[] alphas, int count) {
+        RenderSnapshot(float[] xs, float[] ys, float[] sizes, Color[] colors, float[] alphas, int[] shapes, int count) {
             this.xs = xs;
             this.ys = ys;
             this.sizes = sizes;
             this.colors = colors;
             this.alphas = alphas;
+            this.shapes = shapes;
             this.count = count;
         }
     }
@@ -139,7 +150,7 @@ public final class ParticleEmitter {
 
     /** Current render snapshot — atomically swapped each update. Read-only for render. */
     private static volatile RenderSnapshot currentSnapshot = new RenderSnapshot(
-        new float[0], new float[0], new float[0], new Color[0], new float[0], 0
+        new float[0], new float[0], new float[0], new Color[0], new float[0], new int[0], 0
     );
 
     /** Whether the simulator thread is running. */
@@ -248,7 +259,7 @@ public final class ParticleEmitter {
         }
         spawnQueue.clear();
         currentSnapshot = new RenderSnapshot(
-            new float[0], new float[0], new float[0], new Color[0], new float[0], 0
+            new float[0], new float[0], new float[0], new Color[0], new float[0], new int[0], 0
         );
     }
 
@@ -285,6 +296,7 @@ public final class ParticleEmitter {
             float[] sizes = new float[count];
             Color[] colors = new Color[count];
             float[] alphas = new float[count];
+            int[] shapes = new int[count];
 
             for (int i = 0; i < count; i++) {
                 Particle par = particles.get(i);
@@ -293,9 +305,10 @@ public final class ParticleEmitter {
                 sizes[i] = par.getInterpolatedSize();
                 colors[i] = par.getInterpolatedColor();
                 alphas[i] = par.getAlpha();
+                shapes[i] = par.shape.ordinal();
             }
 
-            currentSnapshot = new RenderSnapshot(xs, ys, sizes, colors, alphas, count);
+            currentSnapshot = new RenderSnapshot(xs, ys, sizes, colors, alphas, shapes, count);
         }
     }
 
@@ -427,12 +440,30 @@ public final class ParticleEmitter {
             }
 
             g2.setColor(new Color(c.getRed(), c.getGreen(), c.getBlue(), 255));
-            g2.fillOval(
-                Math.round(snap.xs[idx] - s),
-                Math.round(snap.ys[idx] - s),
-                Math.round(s * 2f),
-                Math.round(s * 2f)
-            );
+
+            int cx = Math.round(snap.xs[idx]);
+            int cy = Math.round(snap.ys[idx]);
+            int r = Math.round(s * 2f);
+            int hs = Math.round(s);
+
+            switch (snap.shapes[idx]) {
+                case 1: // SQUARE
+                    g2.fillRect(cx - hs, cy - hs, r, r);
+                    break;
+                case 2: { // DIAMOND
+                    int[] xp = {cx, cx + hs, cx, cx - hs};
+                    int[] yp = {cy - hs, cy, cy + hs, cy};
+                    g2.fillPolygon(xp, yp, 4);
+                    break;
+                }
+                default: // CIRCLE (0)
+                    g2.fillOval(
+                        Math.round(snap.xs[idx] - s),
+                        Math.round(snap.ys[idx] - s),
+                        r, r
+                    );
+                    break;
+            }
         }
 
         g2.setComposite(originalComposite);
@@ -500,6 +531,7 @@ public final class ParticleEmitter {
             float[] sizes = new float[count];
             Color[] colors = new Color[count];
             float[] alphas = new float[count];
+            int[] shapes = new int[count];
             for (int i = 0; i < count; i++) {
                 Particle par = particles.get(i);
                 xs[i] = par.x;
@@ -507,8 +539,9 @@ public final class ParticleEmitter {
                 sizes[i] = par.getInterpolatedSize();
                 colors[i] = par.getInterpolatedColor();
                 alphas[i] = par.getAlpha();
+                shapes[i] = par.shape.ordinal();
             }
-            currentSnapshot = new RenderSnapshot(xs, ys, sizes, colors, alphas, count);
+            currentSnapshot = new RenderSnapshot(xs, ys, sizes, colors, alphas, shapes, count);
         }
     }
 
@@ -521,7 +554,7 @@ public final class ParticleEmitter {
         }
         spawnQueue.clear();
         currentSnapshot = new RenderSnapshot(
-            new float[0], new float[0], new float[0], new Color[0], new float[0], 0
+            new float[0], new float[0], new float[0], new Color[0], new float[0], new int[0], 0
         );
     }
 
@@ -537,6 +570,7 @@ public final class ParticleEmitter {
         float[] sizes = new float[count];
         Color[] colors = new Color[count];
         float[] alphas = new float[count];
+        int[] shapes = new int[count];
         for (int i = 0; i < count; i++) {
             Particle par = particles.get(i);
             xs[i] = par.x;
@@ -544,8 +578,9 @@ public final class ParticleEmitter {
             sizes[i] = par.getInterpolatedSize();
             colors[i] = par.getInterpolatedColor();
             alphas[i] = par.getAlpha();
+            shapes[i] = par.shape.ordinal();
         }
-        currentSnapshot = new RenderSnapshot(xs, ys, sizes, colors, alphas, count);
+        currentSnapshot = new RenderSnapshot(xs, ys, sizes, colors, alphas, shapes, count);
     }
 
     // ==========================================
@@ -567,6 +602,7 @@ public final class ParticleEmitter {
         p.endColor = config.endColor;
         p.fadeOut = config.fadeOut;
         p.gravity = (gravity != 0f) ? gravity : config.gravity;
+        p.shape = config.shape;
 
         spawnQueue.add(p);
     }

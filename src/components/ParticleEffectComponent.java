@@ -56,6 +56,7 @@ public class ParticleEffectComponent implements ScriptObject {
     // INSPECTOR FIELDS — ParticleConfig
     // ==========================================
 
+    public String shape = "CIRCLE";
     public float lifetimeMin = 0.5f;
     public float lifetimeMax = 1.5f;
     public float speedMin = 20f;
@@ -164,6 +165,11 @@ public class ParticleEffectComponent implements ScriptObject {
      */
     private ParticleConfig buildConfig() {
         ParticleConfig cfg = new ParticleConfig();
+        try {
+            cfg.shape = ParticleEmitter.ParticleShape.valueOf(shape.toUpperCase());
+        } catch (IllegalArgumentException e) {
+            cfg.shape = ParticleEmitter.ParticleShape.CIRCLE;
+        }
         cfg.lifetimeMin = lifetimeMin;
         cfg.lifetimeMax = lifetimeMax;
         cfg.speedMin = speedMin;

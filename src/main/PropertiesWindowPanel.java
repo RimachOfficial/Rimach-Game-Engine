@@ -826,6 +826,32 @@ public class PropertiesWindowPanel extends JPanel {
             JLabel fieldLabel = new JLabel(" " + field.getName() + ":", JLabel.LEFT);
             fieldLabel.setForeground(Color.WHITE);
 
+            // Special case: ParticleEffectComponent shape field → dropdown
+            if (selectedScript instanceof components.ParticleEffectComponent && field.getName().equals("shape")) {
+                JComboBox<String> shapeCombo = new JComboBox<>(new String[]{"CIRCLE", "SQUARE", "DIAMOND"});
+                try {
+                    String current = (String) field.get(selectedScript);
+                    if (current != null) {
+                        shapeCombo.setSelectedItem(current.toUpperCase());
+                    }
+                } catch (Exception e) {
+                    shapeCombo.setSelectedIndex(0);
+                }
+                shapeCombo.addActionListener(e -> {
+                    if (isApplying) return;
+                    try {
+                        String selected = (String) shapeCombo.getSelectedItem();
+                        field.set(selectedScript, selected != null ? selected : "CIRCLE");
+                        if (Main.activeScene != null) Main.activeScene.markDirty();
+                    } catch (Exception ex) {
+                        ex.printStackTrace();
+                    }
+                });
+                dynamicPropertiesPanel.add(fieldLabel);
+                dynamicPropertiesPanel.add(shapeCombo);
+                continue;
+            }
+
             // Handle GameObject-typed fields with a dropdown
             if (field.getType() == engine.GameObject.class) {
                 JComboBox<String> combo = buildGameObjectDropdown(field, selectedScript);
