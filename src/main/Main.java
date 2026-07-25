@@ -468,7 +468,7 @@ public class Main {
         }
     }
 
-    private static void openSceneAction() {
+    public static void openSceneAction() {
         JFileChooser fileChooser = new JFileChooser(System.getProperty("user.dir"));
         fileChooser.setFileFilter(new javax.swing.filechooser.FileFilter() {
             public boolean accept(File f) {

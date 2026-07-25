@@ -2,7 +2,9 @@ package engine;
 
 import components.TilemapComponent;
 import engine.collision.ColliderEntry;
+import engine.collision.MovementResolver;
 import engine.collision.SpatialGrid;
+import engine.collision.TilemapCollider;
 import engine.math.BoundingBox;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -45,8 +47,8 @@ public final class CollisionSystem {
     /** Optional tilemap for tilemap collision. */
     private TilemapComponent tilemap;
 
-    /** Entries grouped by owning GameObject for fast query. */
-    private final Map<GameObject, ColliderEntry> entryByObject = new HashMap<>();
+    /** Entries grouped by owning GameObject for fast query. Package-private for MovementResolver. */
+    final Map<GameObject, ColliderEntry> entryByObject = new HashMap<>();
 
     // ==========================================
     // CONSTRUCTION
@@ -141,36 +143,7 @@ public final class CollisionSystem {
      * @param dy  desired Y displacement (pixels)
      */
     public boolean moveAndCollide(GameObject obj, int dx, int dy) {
-        if (obj == null || (dx == 0 && dy == 0)) return false;
-
-        boolean slid = false;
-        int origX = obj.getGameObject_XPos();
-        int origY = obj.getGameObject_YPos();
-
-        // ---- Test X movement (Y held at original) ----
-        obj.setGameObject_YPos(origY);
-        obj.setGameObject_XPos(origX + dx);
-        updateEntryBox(obj);
-
-        if (isOverlappingAny(obj) || isOnBlockedTile(obj)) {
-            obj.setGameObject_XPos(origX); // revert X
-            slid = true;
-        }
-
-        // ---- Test Y movement (with resolved X) ----
-        int resolvedX = obj.getGameObject_XPos();
-        obj.setGameObject_YPos(origY + dy);
-        obj.setGameObject_XPos(resolvedX);
-        updateEntryBox(obj);
-
-        if (isOverlappingAny(obj) || isOnBlockedTile(obj)) {
-            obj.setGameObject_YPos(origY); // revert Y
-            slid = true;
-        }
-
-        // Final position update in spatial grid
-        updateEntryBox(obj);
-        return slid;
+        return MovementResolver.resolveMovement(obj, dx, dy, grid, tilemap, entryByObject);
     }
 
     // ==========================================
@@ -291,41 +264,6 @@ public final class CollisionSystem {
         return false;
     }
 
-    /**
-     * Returns true if the given object's bounding box overlaps a blocked
-     * tile on the registered tilemap.
-     */
-    private boolean isOnBlockedTile(GameObject obj) {
-        if (tilemap == null) return false;
-        ColliderEntry entry = entryByObject.get(obj);
-        if (entry == null) return false;
-
-        BoundingBox box = entry.box;
-        int tw = tilemap.getTileWidth();
-        int th = tilemap.getTileHeight();
-        int mapW = tilemap.getMapWidth();
-        int mapH = tilemap.getMapHeight();
-        if (tw <= 0 || th <= 0) return false;
-
-        int minCol = (int) Math.floor(box.x / tw);
-        int maxCol = (int) Math.floor((box.x + box.width - 1) / tw);
-        int minRow = (int) Math.floor(box.y / th);
-        int maxRow = (int) Math.floor((box.y + box.height - 1) / th);
-
-        minCol = Math.max(0, minCol);
-        maxCol = Math.min(mapW - 1, maxCol);
-        minRow = Math.max(0, minRow);
-        maxRow = Math.min(mapH - 1, maxRow);
-
-        boolean[][] grid = tilemap.getCollisionGrid();
-        for (int col = minCol; col <= maxCol; col++) {
-            for (int row = minRow; row <= maxRow; row++) {
-                if (col < grid.length && row < grid[col].length && grid[col][row]) return true;
-            }
-        }
-
-        return false;
-    }
 
     /**
      * Helper for point queries that gets all entries in the cell containing (px, py).
