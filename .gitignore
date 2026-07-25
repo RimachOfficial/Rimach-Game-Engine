@@ -74,6 +74,7 @@ docs/api/
 # =========================================
 target/
 build/
+dist/
 .gradle/
 *.log
 

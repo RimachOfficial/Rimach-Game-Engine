@@ -1,0 +1,241 @@
+#!/bin/bash
+# =============================================
+# Rimach Engine — Export Game Script
+# =============================================
+# Creates a standalone native executable from
+# a scene file, bundling the JRE via jpackage.
+#
+# Prerequisites:
+#   - JDK 17+ with jpackage (bundled with the JDK)
+#   - A scene file in scenes/ (e.g. DEMO_scene.json)
+#
+# Usage:
+#   ./export_game.sh [--scene DEMO_scene.json] [--name MyGame]
+#
+# Output:
+#   dist/MyGame/          ← native app directory
+#   dist/MyGame-*.{deb,rpm,msi,pkg}  ← optional installer
+# =============================================
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR"
+
+# =============================================
+# CONFIGURATION
+# =============================================
+
+SCENE_FILE="${SCENE_FILE:-scenes/DEMO_scene.json}"
+GAME_NAME="${GAME_NAME:-RimachGame}"
+MAIN_CLASS="main.StandalonePlayer"
+CLASSPATH="lib/gson-2.14.0.jar"
+
+BUILD_DIR="build/export"
+CLASSES_DIR="$BUILD_DIR/classes"
+DIST_DIR="dist"
+JRE_MIN_VERSION="17"
+
+SRC_DIRS=(
+    "src/engine"
+    "src/components"
+    "src/main"
+    "src/userScripts"
+)
+
+# Colors
+COLOR_GREEN='\033[0;32m'
+COLOR_RED='\033[0;31m'
+COLOR_YELLOW='\033[1;33m'
+COLOR_CYAN='\033[0;36m'
+COLOR_RESET='\033[0m'
+
+# =============================================
+# PARSE ARGUMENTS
+# =============================================
+
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --scene)     SCENE_FILE="$2";  shift 2 ;;
+        --name)      GAME_NAME="$2";   shift 2 ;;
+        --help|-h)
+            echo "Usage: $0 [--scene <path>] [--name <name>]"
+            echo ""
+            echo "  --scene <path>   Scene JSON file to bundle  (default: scenes/DEMO_scene.json)"
+            echo "  --name <name>    Output executable name      (default: RimachGame)"
+            echo "  --help, -h       Show this help message"
+            exit 0
+            ;;
+        *) echo "Unknown argument: $1"; exit 1 ;;
+    esac
+done
+
+# Recompute JAR_FILE after argument parsing so --name takes effect
+JAR_FILE="$BUILD_DIR/$GAME_NAME.jar"
+
+echo ""
+echo "============================================"
+echo "  Rimach Engine — Export Game"
+echo "============================================"
+echo "  Scene:    $SCENE_FILE"
+echo "  Game:     $GAME_NAME"
+echo "  Main:     $MAIN_CLASS"
+echo ""
+
+# =============================================
+# VALIDATE PREREQUISITES
+# =============================================
+
+echo -e "${COLOR_YELLOW}[1/6] Validating prerequisites...${COLOR_RESET}"
+
+if ! command -v javac &>/dev/null; then
+    echo -e "${COLOR_RED}  ✗ javac not found — install JDK $JRE_MIN_VERSION+${COLOR_RESET}"
+    exit 1
+fi
+
+# Check javac version (must be 17+)
+JAVAC_VER=$(javac -version 2>&1 | grep -oP '\d+' | head -1)
+if [[ "$JAVAC_VER" -lt "$JRE_MIN_VERSION" ]]; then
+    echo -e "${COLOR_RED}  ✗ javac version $JAVAC_VER — need $JRE_MIN_VERSION+${COLOR_RESET}"
+    exit 1
+fi
+
+if ! command -v jpackage &>/dev/null; then
+    echo -e "${COLOR_RED}  ✗ jpackage not found — is JDK $JRE_MIN_VERSION+ fully installed?${COLOR_RESET}"
+    exit 1
+fi
+
+if [ ! -f "$SCENE_FILE" ]; then
+    echo -e "${COLOR_RED}  ✗ Scene file not found: $SCENE_FILE${COLOR_RESET}"
+    exit 1
+fi
+
+echo -e "${COLOR_GREEN}  ✓ Prerequisites satisfied${COLOR_RESET}"
+
+# =============================================
+# SET UP BUILD DIRECTORIES
+# =============================================
+
+echo -e "${COLOR_YELLOW}[2/6] Setting up build directories...${COLOR_RESET}"
+rm -rf "$BUILD_DIR"
+mkdir -p "$CLASSES_DIR"
+mkdir -p "$BUILD_DIR/assets/textures"
+mkdir -p "$BUILD_DIR/assets/tilemaps"
+mkdir -p "$BUILD_DIR/assets/tilemap_configs"
+mkdir -p "$BUILD_DIR/assets/slicing_configs"
+mkdir -p "$BUILD_DIR/scenes"
+echo -e "${COLOR_GREEN}  ✓ Build directories created${COLOR_RESET}"
+
+# =============================================
+# COMPILE JAVA SOURCES
+# =============================================
+
+echo -e "${COLOR_YELLOW}[3/6] Compiling Java sources...${COLOR_RESET}"
+JAVA_FILES=$(find "${SRC_DIRS[@]}" -name "*.java" 2>/dev/null | sort || true)
+
+if [ -z "$JAVA_FILES" ]; then
+    echo -e "${COLOR_RED}  ✗ No Java source files found${COLOR_RESET}"
+    exit 1
+fi
+
+javac -d "$CLASSES_DIR" -cp "$CLASSPATH" -sourcepath src $JAVA_FILES 2>&1 || {
+    echo -e "${COLOR_RED}  ✗ Compilation failed${COLOR_RESET}"
+    exit 1
+}
+echo -e "${COLOR_GREEN}  ✓ Compilation succeeded ($(echo "$JAVA_FILES" | wc -l) files)${COLOR_RESET}"
+
+# =============================================
+# COPY ASSETS & SCENES
+# =============================================
+
+echo -e "${COLOR_YELLOW}[4/6] Copying assets and scene files...${COLOR_RESET}"
+
+if [ -d "assets/textures" ] && [ "$(ls -A assets/textures 2>/dev/null)" ]; then
+    cp -r assets/textures/* "$BUILD_DIR/assets/textures/" 2>/dev/null || true
+fi
+if [ -d "assets/tilemaps" ] && [ "$(ls -A assets/tilemaps 2>/dev/null)" ]; then
+    cp -r assets/tilemaps/* "$BUILD_DIR/assets/tilemaps/" 2>/dev/null || true
+fi
+if [ -d "assets/tilemap_configs" ] && [ "$(ls -A assets/tilemap_configs 2>/dev/null)" ]; then
+    cp -r assets/tilemap_configs/* "$BUILD_DIR/assets/tilemap_configs/" 2>/dev/null || true
+fi
+if [ -d "assets/slicing_configs" ] && [ "$(ls -A assets/slicing_configs 2>/dev/null)" ]; then
+    cp -r assets/slicing_configs/* "$BUILD_DIR/assets/slicing_configs/" 2>/dev/null || true
+fi
+
+# Copy the scene file renaming it to scene.json for the default lookup path
+cp "$SCENE_FILE" "$BUILD_DIR/scenes/$(basename "$SCENE_FILE")"
+
+echo -e "${COLOR_GREEN}  ✓ Assets and scene files copied${COLOR_RESET}"
+
+# =============================================
+# BUILD FAT JAR
+# =============================================
+
+echo -e "${COLOR_YELLOW}[5/6] Building fat JAR...${COLOR_RESET}"
+
+# Extract gson classes into the classes directory so we can jar them together
+if [ -f "lib/gson-2.14.0.jar" ]; then
+    cd "$CLASSES_DIR"
+    jar xf "$SCRIPT_DIR/lib/gson-2.14.0.jar" 2>/dev/null || true
+    cd "$SCRIPT_DIR"
+fi
+
+# Create manifest
+mkdir -p "$BUILD_DIR/META-INF"
+cat > "$BUILD_DIR/META-INF/MANIFEST.MF" <<MANIFEST
+Manifest-Version: 1.0
+Main-Class: $MAIN_CLASS
+Class-Path: .
+MANIFEST
+
+# Build the JAR
+cd "$CLASSES_DIR"
+jar cfm "$SCRIPT_DIR/$JAR_FILE" "$SCRIPT_DIR/$BUILD_DIR/META-INF/MANIFEST.MF" .
+cd "$SCRIPT_DIR"
+echo -e "${COLOR_GREEN}  ✓ Fat JAR created: $JAR_FILE${COLOR_RESET}"
+
+# =============================================
+# PACKAGE WITH JPACKAGE
+# =============================================
+
+echo -e "${COLOR_YELLOW}[6/6] Creating native executable with jpackage...${COLOR_RESET}"
+
+mkdir -p "$DIST_DIR"
+
+# Determine the scene name for the default --scene arg
+SCENE_BASENAME=$(basename "$SCENE_FILE")
+
+jpackage \
+    --type app-image \
+    --name "$GAME_NAME" \
+    --input "$BUILD_DIR" \
+    --main-jar "$GAME_NAME.jar" \
+    --main-class "$MAIN_CLASS" \
+    --dest "$DIST_DIR" \
+    --java-options "--scene $SCENE_BASENAME --assets ./assets" \
+    --resource-dir "$BUILD_DIR" \
+    --add-modules java.base,java.desktop,java.logging \
+    --verbose 2>&1 || {
+    echo -e "${COLOR_RED}  ✗ jpackage failed${COLOR_RESET}"
+    exit 1
+}
+
+echo ""
+echo -e "${COLOR_GREEN}============================================${COLOR_RESET}"
+echo -e "${COLOR_GREEN}  Export complete!${COLOR_RESET}"
+echo -e "${COLOR_GREEN}============================================${COLOR_RESET}"
+echo ""
+echo "  Native app at:    $DIST_DIR/$GAME_NAME/"
+if [ -f "$DIST_DIR/$GAME_NAME/$GAME_NAME" ]; then
+    echo "  Executable:       $DIST_DIR/$GAME_NAME/$GAME_NAME"
+elif [ -f "$DIST_DIR/$GAME_NAME/bin/$GAME_NAME" ]; then
+    echo "  Executable:       $DIST_DIR/$GAME_NAME/bin/$GAME_NAME"
+fi
+echo ""
+echo "  Scene bundled:    $SCENE_FILE"
+echo "  Assets bundled:   assets/"
+echo ""
+echo "  To run manually without jpackage:"
+echo "    java -cp $CLASSES_DIR:lib/gson-2.14.0.jar $MAIN_CLASS --scene $SCENE_BASENAME --assets ./assets"
+echo ""

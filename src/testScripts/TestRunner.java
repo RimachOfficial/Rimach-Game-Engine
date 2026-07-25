@@ -117,6 +117,13 @@ public class TestRunner {
             totalFailed++;
         }
 
+        try {
+            runTest("TestSceneUtils", TestSceneUtils.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestSceneUtils failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
         // Print all collected results
         for (String line : allResults) {
             System.out.println(line);

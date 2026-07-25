@@ -251,10 +251,7 @@ public class Main {
         
         JMenuItem exportItem = new JMenuItem("Export Project...");
         exportItem.addActionListener((ActionEvent e) -> {
-            JOptionPane.showMessageDialog(window, 
-                "Export functionality is currently in development.", 
-                "Export Project", 
-                JOptionPane.INFORMATION_MESSAGE);
+            ExportDialog.open(window);
         });
         
         

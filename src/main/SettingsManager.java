@@ -34,6 +34,29 @@ public class SettingsManager {
     /** Directory for tilemap configuration JSON files. */
     public static String tilemapConfigsDir = "assets/tilemap_configs/";
 
+    /**
+     * Reconfigures all asset directories to point at a given base assets folder.
+     * <p>
+     * Call this <b>before</b> any texture/scene/tilemap loading code runs.
+     * Designed for the standalone player where the assets folder lives
+     * next to the native executable rather than relative to the project root.
+     * </p>
+     *
+     * @param assetsRoot absolute or relative path to the base assets directory
+     *                   (e.g. {@code "./assets"} or {@code "/opt/myGame/assets"})
+     */
+    public static void configureForStandalone(String assetsRoot) {
+        // Normalise: strip trailing slash so we can append subdirs cleanly
+        String base = assetsRoot;
+        if (base.endsWith("/") || base.endsWith("\\")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        texturesDir       = base + "/textures/";
+        slicingConfigsDir = base + "/slicing_configs/";
+        tilemapsDir       = base + "/tilemaps/";
+        tilemapConfigsDir = base + "/tilemap_configs/";
+    }
+
     private static final String SETTINGS_FILE = "settings.properties";
 
     /**

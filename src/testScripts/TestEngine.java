@@ -1,24 +1,33 @@
 package testScripts;
 
+import engine.CollisionSystem;
 import engine.MathUtils;
 import engine.math.BoundingBox;
+import engine.math.ColorUtils;
+import engine.math.GeometryUtils;
 import engine.ObjectPool;
 import engine.ScreenShake;
+import engine.Scene;
+import engine.SceneListener;
+import engine.SceneUpdater;
 import engine.TilemapData;
 import engine.TilemapLayeredData;
 import engine.ParticleEmitter;
 import engine.ParticleEmitter.ParticleConfig;
 import engine.GameObject;
+import components.TilemapComponent;
+import components.UIColliderComponent;
+import engine.collision.ColliderEntry;
+import engine.collision.SpatialGrid;
+import engine.collision.TilemapCollider;
+import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
 
 /**
  * Automated test for {@code src/engine/} classes (BoundingBox, MathUtils,
- * ObjectPool, ScreenShake, TilemapData, TilemapLayeredData).
- * <p>
- * Tests geometry, interpolation, object pooling, screen shake state management,
- * and tilemap data validation.
- * </p>
+ * ObjectPool, ScreenShake, TilemapData, TilemapLayeredData, GeometryUtils,
+ * ColorUtils, CollisionSystem, SpatialGrid, TilemapCollider, Scene, SceneUpdater).
  */
 public class TestEngine {
 
@@ -81,6 +90,55 @@ public class TestEngine {
         testParticleEmitter_Emit();
         testParticleEmitter_GlobalGravity();
         testParticleEmitter_ConfigDefaults();
+
+        // GeometryUtils
+        testGeometryUtils_Overlaps();
+        testGeometryUtils_ContainsPoint();
+        testGeometryUtils_Distance();
+        testGeometryUtils_Clamp();
+
+        // ColorUtils
+        testColorUtils_ParseHexOrFallback();
+        testColorUtils_ParseColorText();
+        testColorUtils_ColorToHex();
+        testColorUtils_IsHexColorField();
+
+        // SpatialGrid
+        testSpatialGrid_BinAndQuery();
+        testSpatialGrid_GetEntriesInRangeExcluding();
+        testSpatialGrid_Clear();
+        testSpatialGrid_CustomCellSize();
+        testSpatialGrid_EmptyQuery();
+
+        // CollisionSystem
+        testCollisionSystem_RegisterAndClear();
+        testCollisionSystem_RegisterAndOverlap();
+        testCollisionSystem_MoveAndCollide();
+        testCollisionSystem_GetOverlappingExcludesSelf();
+        testCollisionSystem_QueryPoint();
+        testCollisionSystem_QueryBox();
+        testCollisionSystem_Unregister();
+
+        // TilemapCollider
+        testTilemapCollider_NullTilemap();
+        testTilemapCollider_NullBox();
+        testTilemapCollider_NoCollisionGrid();
+        testTilemapCollider_BlockedTileHit();
+        testTilemapCollider_BlockedTileMiss();
+
+        // Scene
+        testScene_DirtyFlag();
+        testScene_Name();
+        testScene_FindGameObject();
+        testScene_IsNameTaken();
+        testScene_AddAndRemoveObjects();
+        testScene_FlatListCache();
+        testScene_Listeners();
+        testScene_Clear();
+
+        // SceneUpdater
+        testSceneUpdater_NullScene();
+        testSceneUpdater_NullGameObjects();
 
         results.add("Passed: " + passed + "/" + (passed + failed));
     }
@@ -536,6 +594,474 @@ public class TestEngine {
     }
 
     // ==========================================
+    // GeometryUtils Tests
+    // ==========================================
+
+    private void testGeometryUtils_Overlaps() {
+        assertTrue("GeometryUtils: overlapping boxes", GeometryUtils.overlaps(0, 0, 50, 50, 25, 25, 50, 50));
+        assertFalse("GeometryUtils: non-overlapping boxes", GeometryUtils.overlaps(0, 0, 50, 50, 100, 100, 50, 50));
+        // Touching edges count as NOT overlapping (strict inequality)
+        assertFalse("GeometryUtils: edge-touching boxes (strict)", GeometryUtils.overlaps(0, 0, 50, 50, 50, 0, 50, 50));
+        assertFalse("GeometryUtils: separated with gap", GeometryUtils.overlaps(0, 0, 10, 10, 20, 20, 10, 10));
+    }
+
+    private void testGeometryUtils_ContainsPoint() {
+        assertTrue("GeometryUtils: contains interior point", GeometryUtils.containsPoint(20, 20, 10, 10, 30, 30));
+        assertTrue("GeometryUtils: contains top-left edge", GeometryUtils.containsPoint(10, 10, 10, 10, 30, 30));
+        assertTrue("GeometryUtils: contains bottom-right edge", GeometryUtils.containsPoint(40, 40, 10, 10, 30, 30));
+        assertFalse("GeometryUtils: outside point", GeometryUtils.containsPoint(5, 5, 10, 10, 30, 30));
+        assertFalse("GeometryUtils: outside to the right", GeometryUtils.containsPoint(50, 20, 10, 10, 30, 30));
+    }
+
+    private void testGeometryUtils_Distance() {
+        assertEqual("GeometryUtils: zero distance", 0f, GeometryUtils.distance(0, 0, 0, 0));
+        assertEqual("GeometryUtils: horizontal distance", 10f, GeometryUtils.distance(0, 0, 10, 0));
+        assertEqual("GeometryUtils: 3-4-5 triangle", 5f, GeometryUtils.distance(0, 0, 3, 4));
+        assertEqual("GeometryUtils: negative coordinates", 5f, GeometryUtils.distance(-2, -2, 1, 2));
+    }
+
+    private void testGeometryUtils_Clamp() {
+        assertEqual("GeometryUtils: clamp in range", 5f, GeometryUtils.clamp(5, 0, 10));
+        assertEqual("GeometryUtils: clamp below min", 0f, GeometryUtils.clamp(-5, 0, 10));
+        assertEqual("GeometryUtils: clamp above max", 10f, GeometryUtils.clamp(15, 0, 10));
+        assertEqual("GeometryUtils: clamp at min", 0f, GeometryUtils.clamp(0, 0, 10));
+        assertEqual("GeometryUtils: clamp at max", 10f, GeometryUtils.clamp(10, 0, 10));
+    }
+
+    // ==========================================
+    // ColorUtils Tests
+    // ==========================================
+
+    private void testColorUtils_ParseHexOrFallback() {
+        Color fallback = Color.MAGENTA;
+        assertEqual("ColorUtils: parse #FF0000", Color.RED, ColorUtils.parseHexOrFallback("#FF0000", fallback));
+        assertEqual("ColorUtils: parse without #", Color.RED, ColorUtils.parseHexOrFallback("FF0000", fallback));
+        assertEqual("ColorUtils: parse null returns fallback", fallback, ColorUtils.parseHexOrFallback(null, fallback));
+        assertEqual("ColorUtils: parse empty returns fallback", fallback, ColorUtils.parseHexOrFallback("", fallback));
+        assertEqual("ColorUtils: parse invalid returns fallback", fallback, ColorUtils.parseHexOrFallback("ZZZZZZ", fallback));
+    }
+
+    private void testColorUtils_ParseColorText() {
+        assertEqual("ColorUtils: parseColorText hex", Color.RED, ColorUtils.parseColorText("#FF0000"));
+        assertEqual("ColorUtils: parseColorText no hash", Color.RED, ColorUtils.parseColorText("FF0000"));
+        assertEqual("ColorUtils: parseColorText null returns white", Color.WHITE, ColorUtils.parseColorText(null));
+        assertEqual("ColorUtils: parseColorText empty returns white", Color.WHITE, ColorUtils.parseColorText(""));
+
+        // Parse java.awt.Color format
+        Color parsed = ColorUtils.parseColorText("java.awt.Color[r=100,g=150,g=200]");
+        // The "g=150,g=200" means g=200 wins; this tests the parsing tolerates duplicates
+        assertNotNull("ColorUtils: parseColorText java.awt.Color format", parsed);
+
+        // Parse abbreviated bracket format
+        Color parsed2 = ColorUtils.parseColorText("[r=10,g=20,b=30]");
+        assertEqual("ColorUtils: parse [r=10,g=20,b=30] red", 10, parsed2.getRed());
+        assertEqual("ColorUtils: parse [r=10,g=20,b=30] green", 20, parsed2.getGreen());
+        assertEqual("ColorUtils: parse [r=10,g=20,b=30] blue", 30, parsed2.getBlue());
+    }
+
+    private void testColorUtils_ColorToHex() {
+        assertEqual("ColorUtils: colorToHex red", "#FF0000", ColorUtils.colorToHex(Color.RED));
+        assertEqual("ColorUtils: colorToHex green", "#00FF00", ColorUtils.colorToHex(Color.GREEN));
+        assertEqual("ColorUtils: colorToHex blue", "#0000FF", ColorUtils.colorToHex(Color.BLUE));
+        assertEqual("ColorUtils: colorToHex black", "#000000", ColorUtils.colorToHex(Color.BLACK));
+        assertEqual("ColorUtils: colorToHex white", "#FFFFFF", ColorUtils.colorToHex(Color.WHITE));
+        assertEqual("ColorUtils: colorToHex null", "#FFFFFF", ColorUtils.colorToHex(null));
+    }
+
+    private void testColorUtils_IsHexColorField() {
+        // We test reflectively by checking field naming convention
+        assertTrue("ColorUtils: hexColor is hex field", ColorUtils.isHexColorField(getField("hexColor")));
+        assertTrue("ColorUtils: bgHexColor is hex field", ColorUtils.isHexColorField(getField("bgHexColor")));
+        assertTrue("ColorUtils: textHexColor is hex field", ColorUtils.isHexColorField(getField("textHexColor")));
+    }
+
+    private java.lang.reflect.Field getField(String name) {
+        try {
+            return this.getClass().getDeclaredField(name);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    // Dummy fields for isHexColorField reflection test
+    public String hexColor = "#000000";
+    public String bgHexColor = "#FFFFFF";
+    public String textHexColor = "#FF0000";
+
+    // ==========================================
+    // SpatialGrid Tests
+    // ==========================================
+
+    private void testSpatialGrid_BinAndQuery() {
+        SpatialGrid grid = new SpatialGrid(64); // 64px cell size
+        BoundingBox box = new BoundingBox(10, 10, 50, 50);
+        GameObject obj = new GameObject(0, 0, "GridObj");
+        ColliderEntry entry = new ColliderEntry(obj, box, false);
+
+        grid.bin(entry);
+        List<ColliderEntry> results = grid.getEntriesInRange(new BoundingBox(0, 0, 100, 100));
+        assertTrue("SpatialGrid: query finds binned entry", results.contains(entry));
+
+        // Query outside range should return empty
+        List<ColliderEntry> farResults = grid.getEntriesInRange(new BoundingBox(1000, 1000, 10, 10));
+        assertFalse("SpatialGrid: far query returns no results", farResults.contains(entry));
+    }
+
+    private void testSpatialGrid_GetEntriesInRangeExcluding() {
+        SpatialGrid grid = new SpatialGrid(64);
+        BoundingBox boxA = new BoundingBox(0, 0, 30, 30);
+        BoundingBox boxB = new BoundingBox(20, 20, 30, 30);
+        GameObject objA = new GameObject(0, 0, "A");
+        GameObject objB = new GameObject(0, 0, "B");
+        ColliderEntry entryA = new ColliderEntry(objA, boxA, false);
+        ColliderEntry entryB = new ColliderEntry(objB, boxB, false);
+
+        grid.bin(entryA);
+        grid.bin(entryB);
+
+        List<ColliderEntry> excludingA = grid.getEntriesInRangeExcluding(new BoundingBox(0, 0, 100, 100), objA);
+        assertTrue("SpatialGrid: excludingA contains B", excludingA.contains(entryB));
+        assertFalse("SpatialGrid: excludingA does not contain A", excludingA.contains(entryA));
+    }
+
+    private void testSpatialGrid_Clear() {
+        SpatialGrid grid = new SpatialGrid(64);
+        BoundingBox box = new BoundingBox(0, 0, 30, 30);
+        GameObject obj = new GameObject(0, 0, "ClearObj");
+        ColliderEntry entry = new ColliderEntry(obj, box, false);
+        grid.bin(entry);
+        assertTrue("SpatialGrid: entries exist after bin", grid.getEntriesInRange(new BoundingBox(0, 0, 100, 100)).size() > 0);
+        grid.clear();
+        assertEqual("SpatialGrid: empty after clear", 0, grid.getEntriesInRange(new BoundingBox(0, 0, 100, 100)).size());
+    }
+
+    private void testSpatialGrid_CustomCellSize() {
+        SpatialGrid grid = new SpatialGrid(16);
+        assertEqual("SpatialGrid: minimum cell size clamped", 16, grid.getCellSize());
+
+        SpatialGrid grid2 = new SpatialGrid(4); // below minimum
+        assertEqual("SpatialGrid: cell size clamped to minimum", 16, grid2.getCellSize());
+
+        SpatialGrid grid3 = new SpatialGrid(256);
+        assertEqual("SpatialGrid: custom cell size", 256, grid3.getCellSize());
+    }
+
+    private void testSpatialGrid_EmptyQuery() {
+        SpatialGrid grid = new SpatialGrid(64);
+        List<ColliderEntry> results = grid.getEntriesInRange(new BoundingBox(0, 0, 100, 100));
+        assertTrue("SpatialGrid: query on empty grid returns empty list", results.isEmpty());
+    }
+
+    // ==========================================
+    // CollisionSystem Tests
+    // ==========================================
+
+    private void testCollisionSystem_RegisterAndClear() {
+        CollisionSystem cs = new CollisionSystem();
+        assertEqual("CollisionSystem: entry count 0 initially", 0, cs.getEntryCount());
+        GameObject obj = new GameObject(100, 100, "ColliderObj");
+        BoundingBox box = new BoundingBox(100, 100, 50, 50);
+        cs.registerCollider(obj, box);
+        assertEqual("CollisionSystem: entry count 1 after register", 1, cs.getEntryCount());
+        cs.clear();
+        assertEqual("CollisionSystem: entry count 0 after clear", 0, cs.getEntryCount());
+    }
+
+    private void testCollisionSystem_RegisterAndOverlap() {
+        CollisionSystem cs = new CollisionSystem();
+        GameObject objA = new GameObject(100, 100, "A");
+        GameObject objB = new GameObject(120, 120, "B");
+        cs.registerCollider(objA, new BoundingBox(100, 100, 50, 50));
+        cs.registerCollider(objB, new BoundingBox(120, 120, 50, 50));
+
+        List<GameObject> overlapping = cs.getOverlapping(objA);
+        assertTrue("CollisionSystem: A overlaps B", overlapping.contains(objB));
+        assertEqual("CollisionSystem: exactly 1 overlap for A", 1, overlapping.size());
+
+        List<GameObject> overlappingB = cs.getOverlapping(objB);
+        assertTrue("CollisionSystem: B overlaps A", overlappingB.contains(objA));
+    }
+
+    private void testCollisionSystem_MoveAndCollide() {
+        CollisionSystem cs = new CollisionSystem();
+        GameObject obj = new GameObject(100, 100, "Mover");
+
+        // Register with a collider
+        UIColliderComponent collider = new UIColliderComponent();
+        collider.width = 50;
+        collider.height = 50;
+        obj.Add_Script(collider);
+
+        BoundingBox box = new BoundingBox(100, 100, 50, 50);
+        cs.registerCollider(obj, box);
+
+        // Move right by 30
+        cs.moveAndCollide(obj, 30, 0);
+        // We can't easily verify without the full update pipeline,
+        // but we verify it doesn't throw and position changed
+        assertEqual("CollisionSystem: X moved after moveAndCollide", 130, obj.getGameObject_XPos());
+    }
+
+    private void testCollisionSystem_GetOverlappingExcludesSelf() {
+        CollisionSystem cs = new CollisionSystem();
+        GameObject obj = new GameObject(50, 50, "Self");
+        BoundingBox box = new BoundingBox(50, 50, 100, 100);
+        cs.registerCollider(obj, box);
+        // The only registered object is self, should return empty
+        List<GameObject> overlapping = cs.getOverlapping(obj);
+        assertTrue("CollisionSystem: self does not overlap itself", overlapping.isEmpty());
+    }
+
+    private void testCollisionSystem_QueryPoint() {
+        CollisionSystem cs = new CollisionSystem();
+        GameObject obj = new GameObject(100, 100, "PointTarget");
+        cs.registerCollider(obj, new BoundingBox(100, 100, 50, 50));
+
+        List<GameObject> hit = cs.queryPoint(120, 120);
+        assertTrue("CollisionSystem: point query hits", hit.contains(obj));
+
+        List<GameObject> miss = cs.queryPoint(0, 0);
+        assertFalse("CollisionSystem: point query misses outside", miss.contains(obj));
+
+        assertTrue("CollisionSystem: isPointOverlapping inside", cs.isPointOverlapping(120, 120));
+        assertFalse("CollisionSystem: isPointOverlapping outside", cs.isPointOverlapping(0, 0));
+    }
+
+    private void testCollisionSystem_QueryBox() {
+        CollisionSystem cs = new CollisionSystem();
+        GameObject obj = new GameObject(100, 100, "BoxTarget");
+        cs.registerCollider(obj, new BoundingBox(100, 100, 50, 50));
+
+        List<GameObject> hit = cs.queryBox(new BoundingBox(90, 90, 80, 80));
+        assertTrue("CollisionSystem: box query hits", hit.contains(obj));
+
+        List<GameObject> miss = cs.queryBox(new BoundingBox(0, 0, 10, 10));
+        assertFalse("CollisionSystem: box query misses", miss.contains(obj));
+
+        List<GameObject> nullQuery = cs.queryBox((BoundingBox) null);
+        assertTrue("CollisionSystem: null box query returns empty", nullQuery.isEmpty());
+    }
+
+    private void testCollisionSystem_Unregister() {
+        CollisionSystem cs = new CollisionSystem();
+        GameObject obj = new GameObject(50, 50, "Unreg");
+        cs.registerCollider(obj, new BoundingBox(50, 50, 30, 30));
+        assertEqual("CollisionSystem: 1 entry before unregister", 1, cs.getEntryCount());
+        cs.unregisterCollider(obj);
+        assertEqual("CollisionSystem: 0 entries after unregister", 0, cs.getEntryCount());
+    }
+
+    // ==========================================
+    // TilemapCollider Tests
+    // ==========================================
+
+    private void testTilemapCollider_NullTilemap() {
+        assertFalse("TilemapCollider: null tilemap returns false", TilemapCollider.isOnBlockedTile(null, new BoundingBox(0, 0, 50, 50)));
+    }
+
+    private void testTilemapCollider_NullBox() {
+        TilemapComponent tc = new TilemapComponent();
+        assertFalse("TilemapCollider: null box returns false", TilemapCollider.isOnBlockedTile(tc, null));
+    }
+
+    private void testTilemapCollider_NoCollisionGrid() {
+        TilemapComponent tc = new TilemapComponent();
+        // With no file, getMapWidth returns 0, so no collision possible
+        assertFalse("TilemapCollider: no collision grid returns false", TilemapCollider.isOnBlockedTile(tc, new BoundingBox(0, 0, 50, 50)));
+    }
+
+    private void testTilemapCollider_BlockedTileHit() {
+        TilemapColliderNoMapHelper helper = new TilemapColliderNoMapHelper();
+        // Override to simulate a tilemap with a blocked tile
+        helper.collisionGrid = new boolean[2][2];
+        helper.collisionGrid[1][1] = true; // blocked tile at (1,1)
+        helper.tileWidth = 32;
+        helper.tileHeight = 32;
+        helper.mapWidth = 2;
+        helper.mapHeight = 2;
+
+        // BBox covering tile (1,1) which is blocked
+        BoundingBox box = new BoundingBox(35, 35, 30, 30);
+        assertTrue("TilemapCollider: blocked tile detected", helper.isOnBlockedTileHelper(box));
+    }
+
+    private void testTilemapCollider_BlockedTileMiss() {
+        TilemapColliderNoMapHelper helper = new TilemapColliderNoMapHelper();
+        helper.collisionGrid = new boolean[3][3];
+        helper.collisionGrid[1][1] = true; // blocked tile at (1,1)
+        helper.tileWidth = 32;
+        helper.tileHeight = 32;
+        helper.mapWidth = 3;
+        helper.mapHeight = 3;
+
+        // BBox covering tile (0,0) which is NOT blocked
+        BoundingBox box = new BoundingBox(0, 0, 25, 25);
+        assertFalse("TilemapCollider: non-blocked tile not detected", helper.isOnBlockedTileHelper(box));
+    }
+
+    /**
+     * Helper class that exposes TilemapComponent internals for TilemapCollider testing.
+     */
+    private static class TilemapColliderNoMapHelper {
+        boolean[][] collisionGrid;
+        int tileWidth = 32;
+        int tileHeight = 32;
+        int mapWidth = 1;
+        int mapHeight = 1;
+
+        boolean isOnBlockedTileHelper(BoundingBox box) {
+            if (box == null) return false;
+            int tw = tileWidth;
+            int th = tileHeight;
+            if (tw <= 0 || th <= 0 || collisionGrid == null) return false;
+
+            int minCol = (int) Math.floor(box.x / tw);
+            int maxCol = (int) Math.floor((box.x + box.width - 1) / tw);
+            int minRow = (int) Math.floor(box.y / th);
+            int maxRow = (int) Math.floor((box.y + box.height - 1) / th);
+
+            minCol = Math.max(0, minCol);
+            maxCol = Math.min(mapWidth - 1, maxCol);
+            minRow = Math.max(0, minRow);
+            maxRow = Math.min(mapHeight - 1, maxRow);
+
+            for (int col = minCol; col <= maxCol; col++) {
+                for (int row = minRow; row <= maxRow; row++) {
+                    if (col < collisionGrid.length && row < collisionGrid[col].length && collisionGrid[col][row]) return true;
+                }
+            }
+            return false;
+        }
+    }
+
+    // ==========================================
+    // Scene Tests
+    // ==========================================
+
+    private void testScene_DirtyFlag() {
+        Scene scene = new Scene();
+        assertFalse("Scene: not dirty initially", scene.isDirty());
+        scene.markDirty();
+        assertTrue("Scene: dirty after markDirty", scene.isDirty());
+        scene.clearDirty();
+        assertFalse("Scene: not dirty after clearDirty", scene.isDirty());
+    }
+
+    private void testScene_Name() {
+        Scene scene = new Scene();
+        assertEqual("Scene: default name", "Untitled Scene", scene.getName());
+        scene.setName("CustomScene");
+        assertEqual("Scene: custom name", "CustomScene", scene.getName());
+    }
+
+    private void testScene_FindGameObject() {
+        Scene scene = new Scene();
+        GameObject obj = new GameObject(100, 100, "FindMe");
+        scene.Add_GameObjects(obj);
+        assertNotNull("Scene: findGameObject finds root", scene.findGameObject("FindMe"));
+        // Check findGameObject returns null for non-existent
+        if (scene.findGameObject("NonExistent") == null) {
+            results.add("  PASS: Scene: findGameObject returns null for missing"); passed++;
+        } else {
+            results.add("  FAIL: Scene: findGameObject returns null for missing"); failed++;
+        }
+
+        // Find with child
+        GameObject child = new GameObject(150, 150, "ChildObj");
+        scene.Add_GameObjects(child, obj);
+        assertNotNull("Scene: findGameObject finds child", scene.findGameObject("ChildObj"));
+    }
+
+    private void testScene_IsNameTaken() {
+        Scene scene = new Scene();
+        GameObject obj = new GameObject(10, 10, "TakenName");
+        scene.Add_GameObjects(obj);
+        assertTrue("Scene: isNameTaken returns true for used name", scene.isNameTaken("TakenName"));
+        assertFalse("Scene: isNameTaken returns false for free name", scene.isNameTaken("FreeName"));
+    }
+
+    private void testScene_AddAndRemoveObjects() {
+        Scene scene = new Scene();
+        assertEqual("Scene: 0 objects initially", 0, scene.GetGameObjects().size());
+
+        GameObject obj = new GameObject(0, 0, "Obj1");
+        scene.Add_GameObjects(obj);
+        assertEqual("Scene: 1 object after add", 1, scene.GetGameObjects().size());
+
+        scene.remove_GameObject(obj);
+        assertEqual("Scene: 0 objects after remove", 0, scene.GetGameObjects().size());
+    }
+
+    private void testScene_FlatListCache() {
+        Scene scene = new Scene();
+        GameObject parent = new GameObject(0, 0, "Parent");
+        GameObject child = new GameObject(10, 10, "Child");
+        scene.Add_GameObjects(parent);
+        scene.Add_GameObjects(child, parent);
+
+        // flat list should contain both
+        ArrayList<GameObject> flat = scene.getCachedFlatList();
+        assertEqual("Scene: flat list has 2 objects", 2, flat.size());
+
+        // Invalidating should still return correct count
+        scene.invalidateFlatListCache();
+        ArrayList<GameObject> flat2 = scene.getCachedFlatList();
+        assertEqual("Scene: flat list after invalidation", 2, flat2.size());
+    }
+
+    private void testScene_Listeners() {
+        Scene scene = new Scene();
+        final boolean[] listenerCalled = {false};
+        SceneListener listener = new SceneListener() {
+            @Override
+            public void onHierarchyChanged() {
+                listenerCalled[0] = true;
+            }
+        };
+        scene.addListener(listener);
+
+        // Adding an object should trigger listener
+        scene.Add_GameObjects(new GameObject(0, 0, "ListenerObj"));
+        assertTrue("Scene: listener called after add", listenerCalled[0]);
+
+        // Clear listeners
+        listenerCalled[0] = false;
+        scene.clearListeners();
+        scene.Add_GameObjects(new GameObject(0, 0, "AnotherObj"));
+        // After clear, we can't verify it wasn't called, but it shouldn't throw
+        results.add("  PASS: Scene clearListeners does not throw");
+        passed++;
+    }
+
+    private void testScene_Clear() {
+        Scene scene = new Scene();
+        scene.Add_GameObjects(new GameObject(0, 0, "A"));
+        scene.Add_GameObjects(new GameObject(0, 0, "B"));
+        assertEqual("Scene: 2 objects before clear", 2, scene.GetGameObjects().size());
+        scene.Clear();
+        assertEqual("Scene: 0 objects after clear", 0, scene.GetGameObjects().size());
+    }
+
+    // ==========================================
+    // SceneUpdater Tests
+    // ==========================================
+
+    private void testSceneUpdater_NullScene() {
+        // Should not throw
+        SceneUpdater.updateFrame(new CollisionSystem(), null);
+        results.add("  PASS: SceneUpdater with null scene does not throw");
+        passed++;
+    }
+
+    private void testSceneUpdater_NullGameObjects() {
+        Scene scene = new Scene();
+        // Scene with no game objects should not throw
+        SceneUpdater.updateFrame(new CollisionSystem(), scene);
+        results.add("  PASS: SceneUpdater with empty scene does not throw");
+        passed++;
+    }
+
+    // ==========================================
     // ASSERTION HELPERS
     // ==========================================
 
@@ -556,6 +1082,17 @@ public class TestEngine {
 
     private void assertEqual(String label, float expected, float actual) {
         if (Math.abs(expected - actual) < 0.001f) { results.add("  PASS: " + label); passed++; }
+        else { results.add("  FAIL: " + label + " (expected " + expected + ", got " + actual + ")"); failed++; }
+    }
+
+    private void assertEqual(String label, String expected, String actual) {
+        if (expected == null ? actual == null : expected.equals(actual)) { results.add("  PASS: " + label); passed++; }
+        else { results.add("  FAIL: " + label + " (expected \"" + expected + "\", got \"" + actual + "\")"); failed++; }
+    }
+
+    private void assertEqual(String label, Color expected, Color actual) {
+        if (expected == null && actual == null) { results.add("  PASS: " + label); passed++; return; }
+        if (expected != null && expected.equals(actual)) { results.add("  PASS: " + label); passed++; }
         else { results.add("  FAIL: " + label + " (expected " + expected + ", got " + actual + ")"); failed++; }
     }
 
