@@ -25,10 +25,60 @@ import java.util.concurrent.ForkJoinPool;
  * }
  * }</pre>
  * </p>
+ *
+ * <h3>Dynamic Obstacles (Callback Overload)</h3>
+ * <p>
+ * In addition to the fixed boolean grid method, a callback-based overload is
+ * available: {@link #findPath(int, int, int, int, WalkableCallback)}. Instead of
+ * passing a pre-built grid, you provide a {@link WalkableCallback} function that
+ * is queried on-demand during A* expansion. This allows dynamic obstacles
+ * (e.g., moving entities, player position) to be incorporated without rebuilding
+ * the entire grid each frame.
+ * </p>
+ *
+ * <p>Example with callback:
+ * <pre>{@code
+ * Pathfinding.WalkableCallback isWalkable = (x, y) -> {
+ *     if (x < 0 || x >= gridW || y < 0 || y >= gridH) return false;
+ *     if (!baseGrid[x][y]) return false;
+ *     // Exclude cells occupied by dynamic entities
+ *     for (Entity e : movingEntities) {
+ *         if (e.gridX == x && e.gridY == y) return false;
+ *     }
+ *     return true;
+ * };
+ * List<Pathfinding.Point> path = Pathfinding.findPath(1, 1, 18, 13, isWalkable, gridW, gridH);
+ * }</pre>
+ * </p>
  */
 public final class Pathfinding {
 
     private Pathfinding() {}
+
+    // ==========================================
+    // FUNCTIONAL INTERFACE
+    // ==========================================
+
+    /**
+     * Callback invoked during A* pathfinding to determine whether a grid cell
+     * is walkable. Allows dynamic obstacles (moving entities, temporary walls)
+     * to be incorporated without rebuilding the whole grid.
+     * <p>
+     * The callback receives grid-cell coordinates (not pixel coordinates).
+     * Implementations should return {@code true} if the cell is traversable.
+     * </p>
+     */
+    @FunctionalInterface
+    public interface WalkableCallback {
+        /**
+         * Returns whether the given grid cell is walkable.
+         *
+         * @param gridX the x-coordinate (column) in grid-cell space
+         * @param gridY the y-coordinate (row) in grid-cell space
+         * @return true if the cell is traversable, false otherwise
+         */
+        boolean isWalkable(int gridX, int gridY);
+    }
 
     /**
      * Finds a path from {@code (startX, startY)} to {@code (endX, endY)}
@@ -206,6 +256,104 @@ public final class Pathfinding {
             worldPath.add(new Point(p.x * cellSize + cellSize / 2, p.y * cellSize + cellSize / 2));
         }
         return worldPath;
+    }
+
+    // ==========================================
+    // CALLBACK-BASED PATHFINDING (dynamic obstacles)
+    // ==========================================
+
+    /**
+     * Finds a path from {@code (startX, startY)} to {@code (endX, endY)} using
+     * a {@link WalkableCallback} instead of a fixed boolean grid.
+     * <p>
+     * The callback is invoked on-the-fly during A* expansion, allowing dynamic
+     * obstacles (moving entities, player position, temporary walls) to be
+     * incorporated without rebuilding the entire grid each frame.
+     * </p>
+     * <p>
+     * The {@code gridWidth} and {@code gridHeight} parameters define the bounds
+     * of the navigable area. Cells outside these bounds are treated as
+     * non-walkable.
+     * </p>
+     *
+     * @param startX    grid x of start cell
+     * @param startY    grid y of start cell
+     * @param endX      grid x of end cell
+     * @param endY      grid y of end cell
+     * @param callback  the walkability callback (must handle bounds checks if needed)
+     * @param gridWidth  width of the navigable grid (columns)
+     * @param gridHeight height of the navigable grid (rows)
+     * @return ordered list of {@code Point}s from start (exclusive) to end (inclusive),
+     *         or empty list if no path exists
+     */
+    public static List<Point> findPath(int startX, int startY, int endX, int endY,
+                                       WalkableCallback callback, int gridWidth, int gridHeight) {
+        if (callback == null || gridWidth <= 0 || gridHeight <= 0) {
+            return Collections.emptyList();
+        }
+
+        // Validate bounds
+        if (startX < 0 || startX >= gridWidth || startY < 0 || startY >= gridHeight ||
+            endX < 0 || endX >= gridWidth || endY < 0 || endY >= gridHeight) {
+            return Collections.emptyList();
+        }
+
+        // If start or end is blocked, no path
+        if (!callback.isWalkable(startX, startY) || !callback.isWalkable(endX, endY)) {
+            return Collections.emptyList();
+        }
+
+        // A* open set
+        PriorityQueue<Node> openSet = new PriorityQueue<>();
+        boolean[][] closedSet = new boolean[gridWidth][gridHeight];
+        Node[][] cameFrom = new Node[gridWidth][gridHeight];
+        float[][] gScore = new float[gridWidth][gridHeight];
+
+        for (int x = 0; x < gridWidth; x++) {
+            for (int y = 0; y < gridHeight; y++) {
+                gScore[x][y] = Float.MAX_VALUE;
+            }
+        }
+
+        gScore[startX][startY] = 0;
+        openSet.add(new Node(startX, startY, heuristic(startX, startY, endX, endY)));
+
+        // 4-directional movement (change to 8 for diagonals)
+        int[] dx = {1, -1, 0, 0};
+        int[] dy = {0, 0, 1, -1};
+
+        while (!openSet.isEmpty()) {
+            Node current = openSet.poll();
+
+            if (current.x == endX && current.y == endY) {
+                return reconstructPath(cameFrom, current);
+            }
+
+            closedSet[current.x][current.y] = true;
+
+            for (int i = 0; i < 4; i++) {
+                int nx = current.x + dx[i];
+                int ny = current.y + dy[i];
+
+                if (nx < 0 || nx >= gridWidth || ny < 0 || ny >= gridHeight) continue;
+                if (closedSet[nx][ny]) continue;
+                if (!callback.isWalkable(nx, ny)) continue;
+
+                float tentativeG = gScore[current.x][current.y] + 1f;
+                if (tentativeG < gScore[nx][ny]) {
+                    cameFrom[nx][ny] = current;
+                    gScore[nx][ny] = tentativeG;
+                    float f = tentativeG + heuristic(nx, ny, endX, endY);
+
+                    Node neighbor = new Node(nx, ny, f);
+                    if (!openSet.contains(neighbor)) {
+                        openSet.add(neighbor);
+                    }
+                }
+            }
+        }
+
+        return Collections.emptyList(); // no path found
     }
 
     // ==========================================

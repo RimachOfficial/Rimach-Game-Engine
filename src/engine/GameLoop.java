@@ -198,29 +198,36 @@ public class GameLoop {
                 fpsTimer = nowMs;
             }
 
-            // --- Frame-pacing sleep ---
-            // Calculate how much of the frame budget remains and sleep only that long,
-            // ensuring consistent intervals between renders instead of a fixed 2ms nap.
+            // --- Frame-pacing: cooperative yield + minimal spin ---
             long elapsedNanos = System.nanoTime() - lastTime;
             long remainingNanos = (long) NS_PER_TICK - elapsedNanos;
 
             if (remainingNanos > 1_000_000) {
-                // Sleep for most of the remaining time (Thread.sleep isn't precise for < ~1ms)
-                long sleepMs = (remainingNanos - 1_000_000) / 1_000_000;
-                if (sleepMs > 0) {
+                // Sleep for most of the remaining time
+                long sleepNs = remainingNanos - 200_000; // leave 200μs for yield+spin
+                long sleepMs = sleepNs / 1_000_000;
+                int sleepNsRem = (int) (sleepNs % 1_000_000);
+                if (sleepMs > 0 || sleepNsRem > 0) {
                     try {
-                        Thread.sleep(sleepMs);
+                        // Use nanosecond-precision sleep where available
+                        Thread.sleep(Math.max(1, sleepMs), Math.max(0, sleepNsRem - 100_000));
                     } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                         running = false;
                     }
                 }
-                // Spin-wait the last ~1ms for precision
-                while (System.nanoTime() - lastTime < NS_PER_TICK - 500_000) {
-                    // busy-wait
+                // Cooperative yield for ~100μs
+                long yieldDeadline = System.nanoTime() + 100_000;
+                while (System.nanoTime() < yieldDeadline) {
+                    Thread.onSpinWait(); // hint to OS scheduler (JEP 285)
+                }
+                // Minimal spin for the final ~100μs for precision
+                long spinTarget = lastTime + (long) NS_PER_TICK - 100_000;
+                while (System.nanoTime() < spinTarget) {
+                    Thread.onSpinWait(); // still cooperative, but tighter
                 }
             }
-            // If remainingNanos <= 1ms, we're already out of budget — render immediately next frame
+            // If remainingNanos <= 1ms, we're already out of budget — skip pacing
         }
     }
 

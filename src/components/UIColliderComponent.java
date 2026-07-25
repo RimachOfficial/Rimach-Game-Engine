@@ -204,8 +204,9 @@ public class UIColliderComponent implements ScriptObject {
      * Returns {@code true} if any part of this object's collider bounding box
      * overlaps a blocked tile on the tilemap.
      * <p>
-     * Points that fall outside the tilemap bounds are treated as passable
-     * (not blocked), so the player can move freely outside the tilemap area.
+     * Positions outside the tilemap bounds are treated as blocked by
+     * {@link TilemapComponent#isBlocked(float, float)}, so entities are
+     * pushed back into the playable area.
      * </p>
      */
     private boolean isOnBlockedTile(GameObject parent) {
@@ -218,32 +219,15 @@ public class UIColliderComponent implements ScriptObject {
             float x2 = box.x + box.width - 1;
             float y2 = box.y + box.height - 1;
 
-            return isWithinBounds(x1, y1) && tilemap.isBlocked(x1, y1)        // top-left
-                || isWithinBounds(x2, y1) && tilemap.isBlocked(x2, y1)        // top-right
-                || isWithinBounds(x1, y2) && tilemap.isBlocked(x1, y2)        // bottom-left
-                || isWithinBounds(x2, y2) && tilemap.isBlocked(x2, y2);       // bottom-right
+            return tilemap.isBlocked(x1, y1)    // top-left
+                || tilemap.isBlocked(x2, y1)    // top-right
+                || tilemap.isBlocked(x1, y2)    // bottom-left
+                || tilemap.isBlocked(x2, y2);   // bottom-right
         } else {
             // Single-point check (top-left corner only) — faster but may let
             // the player clip into walls from the side.
-            return isWithinBounds(box.x, box.y) && tilemap.isBlocked(box.x, box.y);
+            return tilemap.isBlocked(box.x, box.y);
         }
-    }
-
-    /**
-     * Returns {@code true} if the given world-space pixel position falls
-     * within the tilemap's bounds. Positions outside the map are treated
-     * as passable to prevent the player from getting stuck.
-     * <p>
-     * Uses {@link TilemapComponent#pixelToTileX} and
-     * {@link TilemapComponent#pixelToTileY} which return {@code -1} for
-     * out-of-bounds coordinates, making this check straightforward.
-     * </p>
-     */
-    private boolean isWithinBounds(float pixelX, float pixelY) {
-        if (tilemap == null) return false;
-        int col = tilemap.pixelToTileX(pixelX);
-        int row = tilemap.pixelToTileY(pixelY);
-        return col >= 0 && row >= 0;
     }
 
     /**

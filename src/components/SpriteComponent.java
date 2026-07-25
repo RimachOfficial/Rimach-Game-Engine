@@ -7,6 +7,7 @@ import engine.TextureManager;
 import java.awt.Graphics2D;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
+import static engine.ScriptObject.drawQuad;
 
 /**
  * A native engine component that renders a texture (PNG/JPG) on a GameObject.
@@ -157,11 +158,9 @@ public class SpriteComponent implements ScriptObject {
                         srcX, srcY, srcX + srcW, srcY + srcH,           // source rect
                         null);
             } else {
-                // No flips, no rotation — simple drawImage
-                g2.drawImage(texture,
-                        (int) drawX, (int) drawY, (int) drawX + drawW, (int) drawY + drawH,
-                        srcX, srcY, srcX + srcW, srcY + srcH,
-                        null);
+                // No flips, no rotation — use batcher-aware drawQuad
+                drawQuad(g2, texture, (int) drawX, (int) drawY, drawW, drawH,
+                         srcX, srcY, srcW, srcH);
             }
 
         } finally {
