@@ -100,9 +100,13 @@ public final class CollisionSystem {
      * @param box  the world-space bounding box of the collider
      */
     public void registerCollider(GameObject obj, BoundingBox box) {
+        registerCollider(obj, box, false);
+    }
+
+    public void registerCollider(GameObject obj, BoundingBox box, boolean isTrigger) {
         if (obj == null || box == null) return;
 
-        Entry entry = new Entry(obj, box);
+        Entry entry = new Entry(obj, box, isTrigger);
         entries.add(entry);
         entryByObject.put(obj, entry);
 
@@ -322,6 +326,7 @@ public final class CollisionSystem {
                 if (cell == null) continue;
                 for (Entry other : cell) {
                     if (other.obj == obj) continue;
+                    if (other.isTrigger) continue; // skip triggers for solid collision
                     if (box.overlaps(other.box)) return true;
                 }
             }
@@ -386,9 +391,11 @@ public final class CollisionSystem {
         /** Offset between the object's raw position and the bounding box top-left. */
         final float offsetX;
         final float offsetY;
-        Entry(GameObject obj, BoundingBox box) {
+        final boolean isTrigger;
+        Entry(GameObject obj, BoundingBox box, boolean isTrigger) {
             this.obj = obj;
             this.box = box;
+            this.isTrigger = isTrigger;
             // Derive offset from the difference between the pre-adjusted box and the object position
             this.offsetX = box.x - obj.getGameObject_XPos();
             this.offsetY = box.y - obj.getGameObject_YPos();

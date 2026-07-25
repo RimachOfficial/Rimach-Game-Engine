@@ -45,6 +45,10 @@ public class UIColliderComponent implements ScriptObject {
     /** Whether to draw the collider outline for debugging. */
     public boolean showDebug = true;
 
+    /** If true, this collider acts as a trigger (detectable via getOverlapping
+     *  but does not block movement in moveAndCollide). */
+    public boolean isTrigger = false;
+
     // ==========================================
     // RUNTIME STATE
     // ==========================================
@@ -62,7 +66,7 @@ public class UIColliderComponent implements ScriptObject {
             collisionSystem = main.Main.getCollisionSystem();
         }
         if (collisionSystem != null) {
-            collisionSystem.registerCollider(parent, getBoundingBox(parent));
+            collisionSystem.registerCollider(parent, getBoundingBox(parent), isTrigger);
         }
     }
 
