@@ -593,107 +593,10 @@ public class PropertiesWindowPanel extends JPanel {
                 }
             });
 
-        // ==========================================
-        // ANIMATION COMPONENT CONTROLS
-        // ==========================================
+        // --- Animation component controls ---
         if (selectedScript instanceof components.AnimationComponent) {
             components.AnimationComponent animComp = (components.AnimationComponent) selectedScript;
-
-            // Clip selector dropdown
-            JLabel clipLabel = new JLabel(" Animation Clip:", JLabel.LEFT);
-            clipLabel.setForeground(Color.WHITE);
-            String[] clipNames = animComp.getClipNames();
-            String[] comboItems = clipNames.length > 0 ? clipNames : new String[]{"(No clips)"};
-            JComboBox<String> clipCombo = new JComboBox<>(comboItems);
-            clipCombo.setToolTipText("Select the animation clip to play during gameplay (toolbar ▶). Frame animates when the game loop is running.");
-            String currClip = animComp.currentClip;
-            if (currClip != null && !currClip.isEmpty()) {
-                clipCombo.setSelectedItem(currClip);
-            } else {
-                clipCombo.setSelectedIndex(0);
-            }
-            clipCombo.addActionListener(e -> {
-                String selected = (String) clipCombo.getSelectedItem();
-                if (selected != null && !selected.equals("(No clips)")) {
-                    animComp.play(selected);
-                    // Update the currentClip field text too
-                    try {
-                        java.lang.reflect.Field f = animComp.getClass().getField("currentClip");
-                        f.set(animComp, selected);
-                    } catch (Exception ex) {
-                        ex.printStackTrace();
-                    }
-                    if (Main.activeScene != null) Main.activeScene.markDirty();
-                    buildDynamicInspector();
-                }
-            });
-            dynamicPropertiesPanel.add(clipLabel);
-            dynamicPropertiesPanel.add(clipCombo);
-
-            // Play / Stop buttons row
-            JPanel animButtonPanel = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.CENTER, 4, 0));
-            animButtonPanel.setBackground(Color.DARK_GRAY);
-
-            JButton playBtn = new JButton("Play");
-            playBtn.setToolTipText("Resume animation playback. Frames advance during gameplay (toolbar ▶). In edit mode, snaps to frame 0 for preview.");
-            playBtn.addActionListener(e -> {
-                String selected = (String) clipCombo.getSelectedItem();
-                if (selected != null && !selected.equals("(No clips)")) {
-                    animComp.play(selected);
-                    // Immediately apply frame 0 to SpriteComponent so user sees the first frame
-                    components.AnimationComponent.AnimationClip clip = animComp.getClip(selected);
-                    if (clip != null && targetObject != null) {
-                        components.SpriteComponent sprite = targetObject.GetComponent(components.SpriteComponent.class);
-                        if (sprite != null && clip.frameX != null && clip.frameX.length > 0) {
-                            sprite.sourceX = clip.frameX[0];
-                            sprite.sourceY = clip.frameY[0];
-                            sprite.sourceWidth = clip.frameWidth;
-                            sprite.sourceHeight = clip.frameHeight;
-                        }
-                    }
-                    if (Main.editorPanel != null) Main.editorPanel.repaint();
-                    if (Main.activeScene != null) Main.activeScene.markDirty();
-                }
-            });
-
-            JButton stopBtn = new JButton("Stop");
-            stopBtn.setToolTipText("Pause animation — freezes the current frame. Resume with Play. Only advances during gameplay (toolbar ▶).");
-            stopBtn.addActionListener(e -> {
-                animComp.stop();
-                // Revert to frame 0 of the current clip so it shows the first frame
-                String current = animComp.currentClip;
-                if (current != null && !current.isEmpty()) {
-                    components.AnimationComponent.AnimationClip clip = animComp.getClip(current);
-                    if (clip != null && targetObject != null) {
-                        components.SpriteComponent sprite = targetObject.GetComponent(components.SpriteComponent.class);
-                        if (sprite != null && clip.frameX != null && clip.frameX.length > 0) {
-                            sprite.sourceX = clip.frameX[0];
-                            sprite.sourceY = clip.frameY[0];
-                            sprite.sourceWidth = clip.frameWidth;
-                            sprite.sourceHeight = clip.frameHeight;
-                        }
-                    }
-                }
-                if (Main.editorPanel != null) Main.editorPanel.repaint();
-                if (Main.activeScene != null) Main.activeScene.markDirty();
-            });
-
-            JLabel frameInfoLabel = new JLabel("Frame: " + animComp.getCurrentFrameIndex());
-            frameInfoLabel.setForeground(Color.CYAN);
-
-            animButtonPanel.add(playBtn);
-            animButtonPanel.add(stopBtn);
-            animButtonPanel.add(frameInfoLabel);
-
-            // Use a wrapper panel that spans both columns
-            JPanel animControlsWrapper = new JPanel(new BorderLayout());
-            animControlsWrapper.setBackground(Color.DARK_GRAY);
-            animControlsWrapper.add(animButtonPanel, BorderLayout.CENTER);
-
-            // Add a blank label to fill the label column, then the wrapper on the right
-            dynamicPropertiesPanel.add(new JLabel(""));
-            dynamicPropertiesPanel.add(animControlsWrapper);
-
+            main.inspector.AnimationComponentInspector.buildControls(dynamicPropertiesPanel, animComp, targetObject);
         }
 
         // --- Regular public fields ---
@@ -1196,139 +1099,27 @@ public class PropertiesWindowPanel extends JPanel {
 
     /**
      * Builds a button that opens a popup color palette with preset swatches.
-     * Clicking a swatch fills the field and commits immediately.
-     * Includes a "More..." button to open the full JColorChooser.
+     * Delegates to {@link main.inspector.ColorInspectorUI#buildPaletteButton}.
      */
     private JButton buildColorPaletteButton(JTextField fieldInput, Field field, ScriptObject scriptInstance) {
-        JButton paletteBtn = new JButton();
-        paletteBtn.setPreferredSize(new Dimension(SettingsManager.getScaledSize(22), SettingsManager.getScaledSize(20)));
-        paletteBtn.setBackground(getCurrentColor(field, scriptInstance));
-        paletteBtn.setOpaque(true);
-        paletteBtn.setBorder(BorderFactory.createLineBorder(Color.GRAY));
-        paletteBtn.setToolTipText("Open color palette");
-
-        paletteBtn.addActionListener(evt -> {
-            // Update button color to current value before showing popup
-            paletteBtn.setBackground(getCurrentColor(field, scriptInstance));
-
-            // Preset color swatches
-            java.awt.Color[] swatches = {
-                Color.BLACK, Color.DARK_GRAY, Color.GRAY, Color.LIGHT_GRAY, Color.WHITE,
-                new Color(128, 0, 0), Color.RED, new Color(255, 128, 0), Color.ORANGE, Color.YELLOW,
-                new Color(0, 128, 0), Color.GREEN, new Color(0, 255, 128), Color.CYAN, new Color(0, 128, 255),
-                new Color(0, 0, 128), Color.BLUE, new Color(128, 0, 255), Color.MAGENTA, new Color(255, 0, 128),
-                new Color(64, 0, 0), new Color(128, 64, 0), new Color(64, 128, 64), new Color(0, 64, 64),
-                new Color(64, 64, 128), new Color(128, 64, 64), new Color(64, 64, 64), new Color(192, 192, 192),
-                new Color(128, 128, 0), new Color(0, 128, 128), new Color(128, 0, 128), new Color(0, 64, 0),
-                new Color(64, 128, 0), new Color(0, 0, 64), new Color(128, 128, 64), new Color(64, 128, 128),
-                new Color(139, 69, 19), new Color(160, 82, 45), new Color(210, 180, 140), new Color(255, 228, 196)
-            };
-
-            // Build palette panel
-            JPanel palettePanel = new JPanel(new GridLayout(8, 5, 2, 2));
-            palettePanel.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
-
-            for (java.awt.Color swatch : swatches) {
-                JPanel swatchPanel = new JPanel();
-                swatchPanel.setPreferredSize(new Dimension(SettingsManager.getScaledSize(20), SettingsManager.getScaledSize(20)));
-                swatchPanel.setBackground(swatch);
-                swatchPanel.setOpaque(true);
-                swatchPanel.setBorder(BorderFactory.createLineBorder(Color.DARK_GRAY));
-                swatchPanel.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
-                swatchPanel.addMouseListener(new java.awt.event.MouseAdapter() {
-                    @Override
-                    public void mouseClicked(java.awt.event.MouseEvent e) {
-                        try {
-                            applyColor(fieldInput, field, scriptInstance, swatch, paletteBtn);
-                            // Close the popup via the JPopupMenu reference, not window ancestor
-                            javax.swing.JPopupMenu popupMenu = (javax.swing.JPopupMenu) 
-                                javax.swing.SwingUtilities.getAncestorOfClass(javax.swing.JPopupMenu.class, swatchPanel);
-                            if (popupMenu != null) {
-                                popupMenu.setVisible(false);
-                            }
-                        } catch (Exception ex) {
-                            ex.printStackTrace();
-                        }
-                    }
-                });
-                palettePanel.add(swatchPanel);
-            }
-
-            // "More..." button to open full color chooser
-            JPanel bottomPanel = new JPanel(new BorderLayout());
-            bottomPanel.setBackground(Color.DARK_GRAY);
-            JButton moreBtn = new JButton("More...");
-            moreBtn.addActionListener(e2 -> {
-                try {
-                    java.awt.Color current = getCurrentColor(field, scriptInstance);
-                    java.awt.Color chosen = javax.swing.JColorChooser.showDialog(
-                        paletteBtn, "Choose " + field.getName(), current);
-                    if (chosen != null) {
-                        applyColor(fieldInput, field, scriptInstance, chosen, paletteBtn);
-                    }
-                    // Close the popup via the JPopupMenu reference
-                    javax.swing.JPopupMenu popupMenu = (javax.swing.JPopupMenu) 
-                        javax.swing.SwingUtilities.getAncestorOfClass(javax.swing.JPopupMenu.class, bottomPanel);
-                    if (popupMenu != null) {
-                        popupMenu.setVisible(false);
-                    }
-                } catch (Exception ex) {
-                    ex.printStackTrace();
-                }
-            });
-            bottomPanel.add(moreBtn, BorderLayout.CENTER);
-
-            JPanel content = new JPanel(new BorderLayout());
-            content.setBackground(Color.DARK_GRAY);
-            content.add(palettePanel, BorderLayout.CENTER);
-            content.add(bottomPanel, BorderLayout.SOUTH);
-
-            // Show popup
-            javax.swing.JPopupMenu popup = new javax.swing.JPopupMenu();
-            popup.setLayout(new BorderLayout());
-            popup.add(content);
-            popup.show(paletteBtn, 0, paletteBtn.getHeight());
-        });
-
-        return paletteBtn;
+        return main.inspector.ColorInspectorUI.buildPaletteButton(fieldInput, field, scriptInstance);
     }
 
     /**
-     * Reads the current color value from the field (works for both Color and hex String fields).
+     * Reads the current color value from the field.
+     * Delegates to {@link main.inspector.ColorInspectorUI#getCurrentColor}.
      */
     private java.awt.Color getCurrentColor(Field field, ScriptObject scriptInstance) {
-        try {
-            Object val = field.get(scriptInstance);
-            if (val instanceof java.awt.Color) {
-                return (java.awt.Color) val;
-            } else if (val instanceof String) {
-                return parseColorText((String) val);
-            }
-        } catch (Exception ignored) {}
-        return java.awt.Color.WHITE;
+        return main.inspector.ColorInspectorUI.getCurrentColor(field, scriptInstance);
     }
 
     /**
-     * Applies a selected color to the field (handles both Color and hex String fields)
-     * and updates the UI.
+     * Applies a selected color to the field and updates the UI.
+     * Delegates to {@link main.inspector.ColorInspectorUI#applyColor}.
      */
     private void applyColor(JTextField fieldInput, Field field, ScriptObject scriptInstance,
                             java.awt.Color color, JButton paletteBtn) {
-        paletteBtn.setBackground(color);
-        String hex = colorToHex(color);
-        fieldInput.setText(hex);
-        try {
-            Class<?> type = field.getType();
-            if (type == java.awt.Color.class) {
-                field.set(scriptInstance, color);
-            } else if (type == String.class) {
-                field.set(scriptInstance, hex);
-            }
-            if (Main.activeScene != null) Main.activeScene.markDirty();
-            if (Main.editorPanel != null) Main.editorPanel.repaint();
-        } catch (Exception ex) {
-            ex.printStackTrace();
-        }
+        main.inspector.ColorInspectorUI.applyColor(fieldInput, field, scriptInstance, color, paletteBtn);
     }
 
     /**
