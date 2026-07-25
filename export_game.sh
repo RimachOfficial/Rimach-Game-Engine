@@ -30,6 +30,7 @@ SCENE_FILE="${SCENE_FILE:-scenes/DEMO_scene.json}"
 GAME_NAME="${GAME_NAME:-RimachGame}"
 MAIN_CLASS="main.StandalonePlayer"
 CLASSPATH="lib/gson-2.14.0.jar"
+PLATFORM="${PLATFORM:-linux}"
 
 BUILD_DIR="build/export"
 CLASSES_DIR="$BUILD_DIR/classes"
@@ -58,12 +59,14 @@ while [[ $# -gt 0 ]]; do
     case "$1" in
         --scene)     SCENE_FILE="$2";  shift 2 ;;
         --name)      GAME_NAME="$2";   shift 2 ;;
+        --platform)  PLATFORM="$2";   shift 2 ;;
         --help|-h)
-            echo "Usage: $0 [--scene <path>] [--name <name>]"
+            echo "Usage: $0 [--scene <path>] [--name <name>] [--platform linux|windows]"
             echo ""
-            echo "  --scene <path>   Scene JSON file to bundle  (default: scenes/DEMO_scene.json)"
-            echo "  --name <name>    Output executable name      (default: RimachGame)"
-            echo "  --help, -h       Show this help message"
+            echo "  --scene <path>    Scene JSON file to bundle   (default: scenes/DEMO_scene.json)"
+            echo "  --name <name>     Output executable name       (default: RimachGame)"
+            echo "  --platform <type> Target platform: linux|windows  (default: linux)"
+            echo "  --help, -h        Show this help message"
             exit 0
             ;;
         *) echo "Unknown argument: $1"; exit 1 ;;
@@ -80,6 +83,7 @@ echo "============================================"
 echo "  Scene:    $SCENE_FILE"
 echo "  Game:     $GAME_NAME"
 echo "  Main:     $MAIN_CLASS"
+echo "  Platform: $PLATFORM"
 echo ""
 
 # =============================================
@@ -196,46 +200,127 @@ cd "$SCRIPT_DIR"
 echo -e "${COLOR_GREEN}  ✓ Fat JAR created: $JAR_FILE${COLOR_RESET}"
 
 # =============================================
-# PACKAGE WITH JPACKAGE
+# PACKAGE FOR TARGET PLATFORM
 # =============================================
 
-echo -e "${COLOR_YELLOW}[6/6] Creating native executable with jpackage...${COLOR_RESET}"
+echo -e "${COLOR_YELLOW}[6/6] Packaging for $PLATFORM...${COLOR_RESET}"
 
 mkdir -p "$DIST_DIR"
 
-# Determine the scene name for the default --scene arg
+# Determine the scene basename for the default --scene arg
 SCENE_BASENAME=$(basename "$SCENE_FILE")
 
-jpackage \
-    --type app-image \
-    --name "$GAME_NAME" \
-    --input "$BUILD_DIR" \
-    --main-jar "$GAME_NAME.jar" \
-    --main-class "$MAIN_CLASS" \
-    --dest "$DIST_DIR" \
-    --resource-dir "$BUILD_DIR" \
-    --add-modules java.base,java.desktop,java.logging,jdk.unsupported \
-    --java-options "--add-opens java.base/java.lang=ALL-UNNAMED" \
-    --verbose 2>&1 || {
-    echo -e "${COLOR_RED}  ✗ jpackage failed${COLOR_RESET}"
-    exit 1
-}
+case "$PLATFORM" in
+    linux)
+        jpackage \
+            --type app-image \
+            --name "$GAME_NAME" \
+            --input "$BUILD_DIR" \
+            --main-jar "$GAME_NAME.jar" \
+            --main-class "$MAIN_CLASS" \
+            --dest "$DIST_DIR" \
+            --resource-dir "$BUILD_DIR" \
+            --add-modules java.base,java.desktop,java.logging,jdk.unsupported \
+            --java-options "--add-opens java.base/java.lang=ALL-UNNAMED" \
+            --verbose 2>&1 || {
+            echo -e "${COLOR_RED}  ✗ jpackage failed${COLOR_RESET}"
+            exit 1
+        }
 
-echo ""
-echo -e "${COLOR_GREEN}============================================${COLOR_RESET}"
-echo -e "${COLOR_GREEN}  Export complete!${COLOR_RESET}"
-echo -e "${COLOR_GREEN}============================================${COLOR_RESET}"
-echo ""
-echo "  Native app at:    $DIST_DIR/$GAME_NAME/"
-if [ -f "$DIST_DIR/$GAME_NAME/$GAME_NAME" ]; then
-    echo "  Executable:       $DIST_DIR/$GAME_NAME/$GAME_NAME"
-elif [ -f "$DIST_DIR/$GAME_NAME/bin/$GAME_NAME" ]; then
-    echo "  Executable:       $DIST_DIR/$GAME_NAME/bin/$GAME_NAME"
-fi
-echo ""
-echo "  Scene bundled:    $SCENE_FILE"
-echo "  Assets bundled:   assets/"
-echo ""
-echo "  To run manually without jpackage:"
-echo "    java -cp $CLASSES_DIR:lib/gson-2.14.0.jar $MAIN_CLASS --scene $SCENE_BASENAME --assets ./assets"
-echo ""
+        echo ""
+        echo -e "${COLOR_GREEN}============================================${COLOR_RESET}"
+        echo -e "${COLOR_GREEN}  Export complete!${COLOR_RESET}"
+        echo -e "${COLOR_GREEN}============================================${COLOR_RESET}"
+        echo ""
+        echo "  Native app at:    $DIST_DIR/$GAME_NAME/"
+        if [ -f "$DIST_DIR/$GAME_NAME/$GAME_NAME" ]; then
+            echo "  Executable:       $DIST_DIR/$GAME_NAME/$GAME_NAME"
+        elif [ -f "$DIST_DIR/$GAME_NAME/bin/$GAME_NAME" ]; then
+            echo "  Executable:       $DIST_DIR/$GAME_NAME/bin/$GAME_NAME"
+        fi
+        echo ""
+        echo "  Scene bundled:    $SCENE_FILE"
+        echo "  Assets bundled:   assets/"
+        echo ""
+        echo "  To run manually without jpackage:"
+        echo "    java -cp $CLASSES_DIR:lib/gson-2.14.0.jar $MAIN_CLASS --scene $SCENE_BASENAME --assets ./assets"
+        echo ""
+        ;;
+
+    windows)
+        OUTDIR="$DIST_DIR/${GAME_NAME}_windows"
+        rm -rf "$OUTDIR"
+        mkdir -p "$OUTDIR/assets/textures"
+        mkdir -p "$OUTDIR/assets/tilemaps"
+        mkdir -p "$OUTDIR/assets/tilemap_configs"
+        mkdir -p "$OUTDIR/assets/slicing_configs"
+        mkdir -p "$OUTDIR/scenes"
+
+        # Copy the fat JAR
+        cp "$JAR_FILE" "$OUTDIR/"
+
+        # Copy assets
+        if [ -d "assets/textures" ] && [ "$(ls -A assets/textures 2>/dev/null)" ]; then
+            cp -r assets/textures/* "$OUTDIR/assets/textures/" 2>/dev/null || true
+        fi
+        if [ -d "assets/tilemaps" ] && [ "$(ls -A assets/tilemaps 2>/dev/null)" ]; then
+            cp -r assets/tilemaps/* "$OUTDIR/assets/tilemaps/" 2>/dev/null || true
+        fi
+        if [ -d "assets/tilemap_configs" ] && [ "$(ls -A assets/tilemap_configs 2>/dev/null)" ]; then
+            cp -r assets/tilemap_configs/* "$OUTDIR/assets/tilemap_configs/" 2>/dev/null || true
+        fi
+        if [ -d "assets/slicing_configs" ] && [ "$(ls -A assets/slicing_configs 2>/dev/null)" ]; then
+            cp -r assets/slicing_configs/* "$OUTDIR/assets/slicing_configs/" 2>/dev/null || true
+        fi
+
+        # Copy scene file
+        cp "$SCENE_FILE" "$OUTDIR/scenes/$SCENE_BASENAME"
+
+        # Create run.bat for Windows
+        cat > "$OUTDIR/run.bat" <<BAT
+@echo off
+REM =============================================
+REM ${GAME_NAME} — Windows Launcher
+REM =============================================
+java -jar ${GAME_NAME}.jar --scene scenes\\${SCENE_BASENAME} --assets assets
+if errorlevel 1 (
+    echo.
+    echo ERROR: Make sure Java 17+ is installed.
+    echo Download from: https://adoptium.net/
+    pause
+)
+BAT
+
+        # Create a README
+        cat > "$OUTDIR/README.txt" <<README
+${GAME_NAME}
+
+How to play:
+  1. Make sure Java 17+ is installed (https://adoptium.net/)
+  2. Double-click run.bat
+
+Or from command prompt:
+  java -jar ${GAME_NAME}.jar --scene scenes/${SCENE_BASENAME} --assets assets
+
+Assets: assets/
+Scene:  scenes/${SCENE_BASENAME}
+README
+
+        echo ""
+        echo -e "${COLOR_GREEN}============================================${COLOR_RESET}"
+        echo -e "${COLOR_GREEN}  Export complete!${COLOR_RESET}"
+        echo -e "${COLOR_GREEN}============================================${COLOR_RESET}"
+        echo ""
+        echo "  Windows bundle at:    $OUTDIR/"
+        echo "  Launcher:             $OUTDIR/run.bat"
+        echo ""
+        echo "  Zip the whole folder to distribute:"
+        echo "    cd $DIST_DIR && zip -r ${GAME_NAME}_windows.zip ${GAME_NAME}_windows/"
+        echo ""
+        ;;
+
+    *)
+        echo -e "${COLOR_RED}  ✗ Unknown platform: $PLATFORM (use linux or windows)${COLOR_RESET}"
+        exit 1
+        ;;
+esac

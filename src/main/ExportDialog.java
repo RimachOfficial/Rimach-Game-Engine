@@ -46,6 +46,7 @@ public class ExportDialog extends JDialog {
 
     private final JComboBox<String> sceneCombo;
     private final JTextField nameField;
+    private final JComboBox<String> platformCombo;
     private final JTextArea outputArea;
     private final JButton exportBtn;
     private final JButton closeBtn;
@@ -92,6 +93,11 @@ public class ExportDialog extends JDialog {
         configPanel.add(new JLabel(" Game name:"));
         nameField = new JTextField("MyGame");
         configPanel.add(nameField);
+
+        // Target platform
+        configPanel.add(new JLabel(" Platform:"));
+        platformCombo = new JComboBox<>(new String[]{"Linux", "Windows"});
+        configPanel.add(platformCombo);
 
         add(configPanel, BorderLayout.NORTH);
 
@@ -172,12 +178,16 @@ public class ExportDialog extends JDialog {
         exportBtn.setEnabled(false);
         outputArea.setText("");
 
-        // Build the command: ./export_game.sh --scene scenes/<file> --name <name>
+        // Determine platform arg
+        String platformArg = platformCombo.getSelectedItem().toString().toLowerCase();
+
+        // Build the command: ./export_game.sh --scene scenes/<file> --name <name> --platform <platform>
         String scenePath = "scenes/" + sceneName;
         ProcessBuilder pb = new ProcessBuilder(
             "./export_game.sh",
             "--scene", scenePath,
-            "--name", gameName
+            "--name", gameName,
+            "--platform", platformArg
         );
         pb.directory(new File(System.getProperty("user.dir")));
         pb.redirectErrorStream(true);
