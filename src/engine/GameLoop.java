@@ -74,8 +74,8 @@ public class GameLoop {
     /** The maximum tick duration in the current window (nanos). */
     private volatile long maxTickTime = 0;
 
-    /** Threshold in nanoseconds above which a slow-tick warning is logged (default 16ms). */
-    private volatile long slowTickThreshold = 16_000_000;
+    /** Threshold in nanoseconds above which a slow-tick warning is logged (default ≈16.67ms = 60 FPS budget). */
+    private volatile long slowTickThreshold = (long) NS_PER_TICK;
 
     /** Whether to log slow ticks to stderr. Default true. */
     private volatile boolean warnOnSlowTick = true;
@@ -198,13 +198,29 @@ public class GameLoop {
                 fpsTimer = nowMs;
             }
 
-            // Yield CPU to avoid 100% usage
-            try {
-                Thread.sleep(2);
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                running = false;
+            // --- Frame-pacing sleep ---
+            // Calculate how much of the frame budget remains and sleep only that long,
+            // ensuring consistent intervals between renders instead of a fixed 2ms nap.
+            long elapsedNanos = System.nanoTime() - lastTime;
+            long remainingNanos = (long) NS_PER_TICK - elapsedNanos;
+
+            if (remainingNanos > 1_000_000) {
+                // Sleep for most of the remaining time (Thread.sleep isn't precise for < ~1ms)
+                long sleepMs = (remainingNanos - 1_000_000) / 1_000_000;
+                if (sleepMs > 0) {
+                    try {
+                        Thread.sleep(sleepMs);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        running = false;
+                    }
+                }
+                // Spin-wait the last ~1ms for precision
+                while (System.nanoTime() - lastTime < NS_PER_TICK - 500_000) {
+                    // busy-wait
+                }
             }
+            // If remainingNanos <= 1ms, we're already out of budget — render immediately next frame
         }
     }
 

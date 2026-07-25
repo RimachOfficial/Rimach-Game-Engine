@@ -152,6 +152,7 @@ public class Scene {
 	public void saveScene(String filePathwWithFileName) {
 		Gson gson = new GsonBuilder()
 			    .registerTypeAdapter(ScriptObject.class, new ScriptObjectAdapter())
+			    .registerTypeAdapter(java.awt.Color.class, new ScriptObjectAdapter.ColorAdapter())
 			    .setPrettyPrinting()
 			    .create();
         
@@ -179,6 +180,7 @@ public class Scene {
 	public static Scene loadScene(String filePathWithFileName) {
 	    Gson gson = new GsonBuilder()
 	            .registerTypeAdapter(ScriptObject.class, new ScriptObjectAdapter())
+	            .registerTypeAdapter(java.awt.Color.class, new ScriptObjectAdapter.ColorAdapter())
 	            .setPrettyPrinting()
 	            .create();
 

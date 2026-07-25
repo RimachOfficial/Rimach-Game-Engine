@@ -6,6 +6,7 @@ import engine.GameObject;
 import engine.Scene;
 import engine.ScriptObject;
 import engine.ScriptObjectAdapter;
+import java.awt.Color;
 
 /**
  * Command to duplicate a GameObject (including all children and scripts)
@@ -45,6 +46,7 @@ public class DuplicateObjectCommand implements Command {
         // Serialize the original (including entire child hierarchy and scripts)
         Gson gson = new GsonBuilder()
                 .registerTypeAdapter(ScriptObject.class, new ScriptObjectAdapter())
+                .registerTypeAdapter(Color.class, new ScriptObjectAdapter.ColorAdapter())
                 .create();
 
         // Store JSON for potential redo (in case the copy reference is lost)

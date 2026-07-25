@@ -10,7 +10,9 @@ import components.UIChatBoxComponent;
 import components.UIColliderComponent;
 import components.UILabelComponent;
 import components.UIShapeComponent;
+import components.ParticleEffectComponent;
 import engine.GameObject;
+import engine.ParticleEmitter;
 import engine.BoundingBox;
 import java.util.ArrayList;
 import java.util.List;
@@ -83,6 +85,12 @@ public class TestComponents {
 
         // UIShapeComponent
         testUIShapeComponent_Defaults();
+
+        // ParticleEffectComponent
+        testParticleEffectComponent_Defaults();
+        testParticleEffectComponent_BuildConfig();
+        testParticleEffectComponent_EmitBurst();
+        testParticleEffectComponent_EmitDirectional();
 
         results.add("Passed: " + passed + "/" + (passed + failed));
     }
@@ -404,6 +412,83 @@ public class TestComponents {
         assertEqual("UIShapeComponent: default offsetY", 0, shape.offsetY);
         assertEqual("UIShapeComponent: default hexColor", "#FF0000", shape.hexColor);
         assertFalse("UIShapeComponent: default isOval", shape.isOval);
+    }
+
+    // ==========================================
+    // ParticleEffectComponent Tests
+    // ==========================================
+
+    private void testParticleEffectComponent_Defaults() {
+        ParticleEffectComponent pec = new ParticleEffectComponent();
+        assertFalse("ParticleEffectComponent: default emitOnUpdate", pec.emitOnUpdate);
+        assertEqual("ParticleEffectComponent: default particlesPerSecond", 20f, pec.particlesPerSecond);
+        assertEqual("ParticleEffectComponent: default burstCount", 5, pec.burstCount);
+        assertEqual("ParticleEffectComponent: default lifetimeMin", 0.5f, pec.lifetimeMin);
+        assertEqual("ParticleEffectComponent: default lifetimeMax", 1.5f, pec.lifetimeMax);
+        assertEqual("ParticleEffectComponent: default speedMin", 20f, pec.speedMin);
+        assertEqual("ParticleEffectComponent: default speedMax", 80f, pec.speedMax);
+        assertEqual("ParticleEffectComponent: default gravity", 0f, pec.gravity);
+        assertEqual("ParticleEffectComponent: default startSize", 4f, pec.startSize);
+        assertEqual("ParticleEffectComponent: default endSize", 1f, pec.endSize);
+        assertTrue("ParticleEffectComponent: default fadeOut", pec.fadeOut);
+        assertEqual("ParticleEffectComponent: execution order", -20, pec.getExecutionOrder());
+        assertEqual("ParticleEffectComponent: render order", 0, pec.getRenderOrder());
+    }
+
+    private void testParticleEffectComponent_BuildConfig() {
+        ParticleEmitter.clear();
+        ParticleEffectComponent pec = new ParticleEffectComponent();
+        pec.lifetimeMin = 0.2f;
+        pec.lifetimeMax = 0.5f;
+        pec.speedMin = 10;
+        pec.speedMax = 30;
+        pec.gravity = 50f;
+        pec.startSize = 6f;
+        pec.endSize = 2f;
+        pec.fadeOut = false;
+
+        // Emit via component — triggers buildConfig internally
+        pec.burstCount = 3;
+        pec.emitBurst();
+        assertEqual("ParticleEffectComponent: emitBurst produces particles", 3, ParticleEmitter.getParticleCount());
+
+        // Clean up
+        ParticleEmitter.clear();
+    }
+
+    private void testParticleEffectComponent_EmitBurst() {
+        ParticleEmitter.clear();
+        ParticleEffectComponent pec = new ParticleEffectComponent();
+        pec.burstCount = 7;
+        pec.lifetimeMin = 1f;
+        pec.lifetimeMax = 1f;
+        pec.speedMin = 0;
+        pec.speedMax = 0;
+
+        pec.emitBurst();
+        assertEqual("ParticleEffectComponent: emitBurst count", 7, ParticleEmitter.getParticleCount());
+
+        ParticleEmitter.clear();
+    }
+
+    private void testParticleEffectComponent_EmitDirectional() {
+        ParticleEmitter.clear();
+        ParticleEffectComponent pec = new ParticleEffectComponent();
+        pec.burstCount = 4;
+        pec.lifetimeMin = 1f;
+        pec.lifetimeMax = 1f;
+        pec.speedMin = 50;
+        pec.speedMax = 50;
+
+        // Emit rightward (angle=0)
+        pec.emitDirectional(0f, 0.1f);
+        assertEqual("ParticleEffectComponent: emitDirectional count", 4, ParticleEmitter.getParticleCount());
+
+        // Update one frame — particles should still be alive
+        ParticleEmitter.update(0.016f);
+        assertEqual("ParticleEffectComponent: directional particles alive", 4, ParticleEmitter.getParticleCount());
+
+        ParticleEmitter.clear();
     }
 
     // ==========================================

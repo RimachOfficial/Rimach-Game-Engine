@@ -15,6 +15,7 @@ import engine.Camera;
 import engine.GameLoop;
 import engine.GameObject;
 import engine.InputManager;
+import engine.ParticleEmitter;
 import engine.ScreenShake;
 import engine.TimerManager;
 
@@ -92,6 +93,7 @@ public class GamePreviewWindow extends JFrame {
             updateScene();
             TimerManager.update(deltaSec);
             ScreenShake.update(deltaSec);
+            ParticleEmitter.update(deltaSec);
         });
         
         gameLoop.start(() -> {
@@ -111,6 +113,7 @@ public class GamePreviewWindow extends JFrame {
             gameLoop.stop();
             gameLoop = null;
         }
+        ParticleEmitter.clear();
         SwingUtilities.invokeLater(() -> updateEditorFps(0));
         
         // Restore GamePanel's Camera and InputManager as the active instances
@@ -174,7 +177,10 @@ public class GamePreviewWindow extends JFrame {
                     }
                 }
             }
-            
+
+            // Render particles in world space (camera transform still active)
+            ParticleEmitter.render(g2);
+
             // Undo screen shake first, then restore camera transform
             g2.translate(-ScreenShake.getOffsetX(), -ScreenShake.getOffsetY());
             camera.restoreTransform(g2);

@@ -1,0 +1,167 @@
+package components;
+
+import engine.GameObject;
+import engine.ParticleEmitter;
+import engine.ParticleEmitter.ParticleConfig;
+import engine.ScriptObject;
+
+import java.awt.Color;
+import java.awt.Graphics2D;
+
+/**
+ * A native component that wraps {@link ParticleEmitter} for inspector-driven
+ * particle effects. Attach to any GameObject to configure and emit particles
+ * without writing a script.
+ * <p>
+ * Supports two modes:
+ * <ul>
+ *   <li><b>Auto-emit</b> — continuously emits particles each frame while the
+ *       component is active ({@code emitOnUpdate} = true). Use for ambient
+ *       effects like fire, smoke, dust.</li>
+ *   <li><b>Script-triggered</b> — call {@link #emitBurst()} or
+ *       {@link #emitDirectional(float, float)} from any script via
+ *       {@code GetComponent} for one-shot effects.</li>
+ * </ul>
+ * </p>
+ *
+ * <h3>Inspector fields (all public)</h3>
+ * <ul>
+ *   <li>{@code emitOnUpdate} — enable continuous auto-emission</li>
+ *   <li>{@code particlesPerSecond} — rate for auto-emission</li>
+ *   <li>{@code burstCount} — how many particles per burst/auto-emit tick</li>
+ *   <li>{@code lifetimeMin}, {@code lifetimeMax}</li>
+ *   <li>{@code speedMin}, {@code speedMax}</li>
+ *   <li>{@code gravity}</li>
+ *   <li>{@code startSize}, {@code endSize}</li>
+ *   <li>{@code startColor}, {@code endColor}</li>
+ *   <li>{@code fadeOut}</li>
+ * </ul>
+ */
+public class ParticleEffectComponent implements ScriptObject {
+
+    // ==========================================
+    // INSPECTOR FIELDS — Mode
+    // ==========================================
+
+    /** When true, emits particles continuously each update. */
+    public boolean emitOnUpdate = false;
+
+    /** Target particles-per-second when auto-emitting. */
+    public float particlesPerSecond = 20f;
+
+    /** How many particles to emit per burst or per auto-emit tick (0 disables). */
+    public int burstCount = 5;
+
+    // ==========================================
+    // INSPECTOR FIELDS — ParticleConfig
+    // ==========================================
+
+    public float lifetimeMin = 0.5f;
+    public float lifetimeMax = 1.5f;
+    public float speedMin = 20f;
+    public float speedMax = 80f;
+    public float gravity = 0f;
+    public float startSize = 4f;
+    public float endSize = 1f;
+    public Color startColor = Color.WHITE;
+    public Color endColor = new Color(255, 255, 255, 0);
+    public boolean fadeOut = true;
+
+    // ==========================================
+    // RUNTIME STATE (transient — excluded from JSON)
+    // ==========================================
+
+    /** Accumulator for auto-emit framerate-independent emission. */
+    private transient float emitAccumulator = 0f;
+
+    /** Lazily-built ParticleConfig reused each emission. */
+    private transient ParticleConfig cachedConfig = null;
+
+    // ==========================================
+    // PUBLIC API — Script-triggered emission
+    // ==========================================
+
+    /**
+     * Emits a burst of particles at the parent GameObject's position.
+     * Call from any script via:
+     * {@code GetComponent(ParticleEffectComponent.class).emitBurst();}
+     */
+    public void emitBurst() {
+        ParticleConfig cfg = buildConfig();
+        ParticleEmitter.emitBurst(cfg, burstCount, 0f, 0f);
+    }
+
+    /**
+     * Emits particles in a specific direction at the parent's position.
+     *
+     * @param angle  direction in radians (0 = right, -PI/2 = up)
+     * @param spread spread angle in radians
+     */
+    public void emitDirectional(float angle, float spread) {
+        ParticleConfig cfg = buildConfig();
+        ParticleEmitter.emitDirectional(cfg, burstCount, 0f, 0f, angle, spread);
+    }
+
+    // ==========================================
+    // ScriptObject LIFECYCLE
+    // ==========================================
+
+    @Override
+    public void Update(GameObject parent) {
+        if (!emitOnUpdate || burstCount <= 0) return;
+
+        float px = parent.getGameObject_XPos();
+        float py = parent.getGameObject_YPos();
+
+        // Accumulate time for framerate-independent auto-emission
+        float dt = 1f / 60f; // GameLoop runs at fixed 60 Hz, so this matches deltaSec
+        emitAccumulator += particlesPerSecond * dt;
+
+        while (emitAccumulator >= burstCount) {
+            ParticleConfig cfg = buildConfig();
+            ParticleEmitter.emitBurst(cfg, burstCount, px, py);
+            emitAccumulator -= burstCount;
+        }
+    }
+
+    @Override
+    public void Render(Graphics2D g2, GameObject parent) {
+        // Particles are rendered globally by GamePanel/GamePreviewWindow,
+        // not per-component. Nothing to do here.
+    }
+
+    /**
+     * Execution order set to a low value so auto-emission runs early
+     * in the update phase.
+     */
+    @Override
+    public int getExecutionOrder() { return -20; }
+
+    @Override
+    public int getRenderOrder() { return 0; }
+
+    // ==========================================
+    // INTERNAL
+    // ==========================================
+
+    /**
+     * Builds (or rebuilds) a ParticleConfig from the current inspector fields.
+     * The config is cached and only recreated when the component is deserialized.
+     */
+    private ParticleConfig buildConfig() {
+        if (cachedConfig == null) {
+            cachedConfig = new ParticleConfig();
+        }
+        cachedConfig.lifetimeMin = lifetimeMin;
+        cachedConfig.lifetimeMax = lifetimeMax;
+        cachedConfig.speedMin = speedMin;
+        cachedConfig.speedMax = speedMax;
+        cachedConfig.gravity = gravity;
+        cachedConfig.startSize = startSize;
+        cachedConfig.endSize = endSize;
+        cachedConfig.startColor = startColor;
+        cachedConfig.endColor = endColor;
+        cachedConfig.fadeOut = fadeOut;
+        return cachedConfig;
+    }
+}

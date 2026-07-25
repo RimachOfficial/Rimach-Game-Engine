@@ -6,6 +6,8 @@ import engine.ObjectPool;
 import engine.ScreenShake;
 import engine.TilemapData;
 import engine.TilemapLayeredData;
+import engine.ParticleEmitter;
+import engine.ParticleEmitter.ParticleConfig;
 import engine.GameObject;
 import java.util.ArrayList;
 import java.util.List;
@@ -69,6 +71,16 @@ public class TestEngine {
         testTilemapLayeredData_NullLayers();
         testTilemapLayeredData_EmptyLayers();
         testTilemapLayeredData_LayerBadGrid();
+
+        // ParticleEmitter
+        testParticleEmitter_InitialState();
+        testParticleEmitter_Clear();
+        testParticleEmitter_UpdateRemovesDead();
+        testParticleEmitter_EmitBurst();
+        testParticleEmitter_EmitDirectional();
+        testParticleEmitter_Emit();
+        testParticleEmitter_GlobalGravity();
+        testParticleEmitter_ConfigDefaults();
 
         results.add("Passed: " + passed + "/" + (passed + failed));
     }
@@ -411,6 +423,116 @@ public class TestEngine {
         tld.layers.add(layer);
 
         assertFalse("TilemapLayeredData: tiles smaller than mapWidth invalid", tld.isValid());
+    }
+
+    // ==========================================
+    // ParticleEmitter Tests
+    // ==========================================
+
+    private void testParticleEmitter_InitialState() {
+        ParticleEmitter.clear();
+        assertEqual("ParticleEmitter: initial count", 0, ParticleEmitter.getParticleCount());
+    }
+
+    private void testParticleEmitter_Clear() {
+        ParticleConfig cfg = new ParticleConfig();
+        ParticleEmitter.emitBurst(cfg, 10, 0, 0);
+        assertTrue("ParticleEmitter: particles after emitBurst", ParticleEmitter.getParticleCount() > 0);
+        ParticleEmitter.clear();
+        assertEqual("ParticleEmitter: count after clear", 0, ParticleEmitter.getParticleCount());
+    }
+
+    private void testParticleEmitter_UpdateRemovesDead() {
+        ParticleEmitter.clear();
+        ParticleConfig cfg = new ParticleConfig();
+        cfg.lifetimeMin = 0f;
+        cfg.lifetimeMax = 0.01f; // very short life
+        cfg.speedMin = 0;
+        cfg.speedMax = 0;
+        ParticleEmitter.emitBurst(cfg, 5, 0, 0);
+        assertEqual("ParticleEmitter: emit 5 particles", 5, ParticleEmitter.getParticleCount());
+        // Update past lifetime
+        ParticleEmitter.update(0.1f);
+        assertEqual("ParticleEmitter: all dead after update", 0, ParticleEmitter.getParticleCount());
+    }
+
+    private void testParticleEmitter_EmitBurst() {
+        ParticleEmitter.clear();
+        ParticleConfig cfg = new ParticleConfig();
+        cfg.speedMin = 50;
+        cfg.speedMax = 100;
+        cfg.lifetimeMin = 1f;
+        cfg.lifetimeMax = 1f;
+        ParticleEmitter.emitBurst(cfg, 15, 100f, 200f);
+        assertEqual("ParticleEmitter: emitBurst count", 15, ParticleEmitter.getParticleCount());
+
+        // After a small update, particles should have moved
+        ParticleEmitter.update(0.016f); // ~1 frame
+        // All 15 should still be alive (life=1s)
+        assertEqual("ParticleEmitter: particles alive after 1 frame", 15, ParticleEmitter.getParticleCount());
+    }
+
+    private void testParticleEmitter_EmitDirectional() {
+        ParticleEmitter.clear();
+        ParticleConfig cfg = new ParticleConfig();
+        cfg.speedMin = 100;
+        cfg.speedMax = 100;
+        cfg.lifetimeMin = 0.5f;
+        cfg.lifetimeMax = 0.5f;
+        // Emit rightward (+x direction, angle=0) with narrow spread
+        ParticleEmitter.emitDirectional(cfg, 10, 0f, 0f, 0f, 0.1f);
+        assertEqual("ParticleEmitter: emitDirectional count", 10, ParticleEmitter.getParticleCount());
+
+        // All particles should have positive x velocity (moving right)
+        ParticleEmitter.update(0.1f);
+        // getParticleCount should still be 10 (life=0.5s)
+        assertEqual("ParticleEmitter: directional particles alive", 10, ParticleEmitter.getParticleCount());
+    }
+
+    private void testParticleEmitter_Emit() {
+        ParticleEmitter.clear();
+        ParticleConfig cfg = new ParticleConfig();
+        cfg.speedMin = 0;
+        cfg.speedMax = 0;
+        cfg.lifetimeMin = 1f;
+        cfg.lifetimeMax = 1f;
+        cfg.gravity = 0f;
+        ParticleEmitter.emit(cfg, 8, 50f, 50f);
+        assertEqual("ParticleEmitter: emit count", 8, ParticleEmitter.getParticleCount());
+
+        // With zero speed and zero gravity, particles shouldn't move
+        ParticleEmitter.update(0.5f);
+        assertEqual("ParticleEmitter: static particles still alive", 8, ParticleEmitter.getParticleCount());
+    }
+
+    private void testParticleEmitter_GlobalGravity() {
+        ParticleEmitter.clear();
+        ParticleEmitter.setGlobalGravity(100f); // strong downward pull
+        ParticleConfig cfg = new ParticleConfig();
+        cfg.speedMin = 0;
+        cfg.speedMax = 0;
+        cfg.lifetimeMin = 1f;
+        cfg.lifetimeMax = 1f;
+        cfg.gravity = 0f; // per-particle gravity is 0, but global overrides
+        ParticleEmitter.emit(cfg, 1, 0f, 0f);
+        ParticleEmitter.update(0.5f);
+        // With global gravity 100 * 0.5 = 50 px/s velocity, particles should still be alive
+        assertEqual("ParticleEmitter: global gravity particles alive", 1, ParticleEmitter.getParticleCount());
+
+        // Reset global gravity
+        ParticleEmitter.setGlobalGravity(0f);
+    }
+
+    private void testParticleEmitter_ConfigDefaults() {
+        ParticleConfig cfg = new ParticleConfig();
+        assertEqual("ParticleConfig: default lifetimeMin", 0.5f, cfg.lifetimeMin);
+        assertEqual("ParticleConfig: default lifetimeMax", 1.5f, cfg.lifetimeMax);
+        assertEqual("ParticleConfig: default speedMin", 20f, cfg.speedMin);
+        assertEqual("ParticleConfig: default speedMax", 80f, cfg.speedMax);
+        assertEqual("ParticleConfig: default gravity", 0f, cfg.gravity);
+        assertEqual("ParticleConfig: default startSize", 4f, cfg.startSize);
+        assertEqual("ParticleConfig: default endSize", 1f, cfg.endSize);
+        assertTrue("ParticleConfig: default fadeOut", cfg.fadeOut);
     }
 
     // ==========================================

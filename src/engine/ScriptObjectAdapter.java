@@ -111,6 +111,43 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
         ScriptClassLoader.reload();
     }
 
+    // ==========================================
+    // COLOR ADAPTER — hex #AARRGGBB serialization
+    // ==========================================
+
+    /**
+     * Gson adapter for {@link java.awt.Color} that serializes to/from a hex string
+     * in {@code #AARRGGBB} format. This avoids Gson's default object-array
+     * representation which produces unreadable JSON and can fail on deserialization.
+     * <p>
+     * Example: {@code Color.RED} becomes {@code "#FFFF0000"}.
+     * </p>
+     */
+    public static final class ColorAdapter implements JsonSerializer<java.awt.Color>, JsonDeserializer<java.awt.Color> {
+        private static final String HEX_PREFIX = "#";
+
+        @Override
+        public JsonElement serialize(java.awt.Color src, Type typeOfSrc, JsonSerializationContext context) {
+            return new JsonPrimitive(String.format("%s%02X%02X%02X%02X",
+                HEX_PREFIX, src.getAlpha(), src.getRed(), src.getGreen(), src.getBlue()));
+        }
+
+        @Override
+        public java.awt.Color deserialize(JsonElement json, Type typeOfT, JsonDeserializationContext context)
+                throws JsonParseException {
+            String hex = json.getAsString();
+            if (!hex.startsWith(HEX_PREFIX) || hex.length() != 9) {
+                throw new JsonParseException("Invalid Color hex: " + hex + " (expected #AARRGGBB)");
+            }
+            int argb = Integer.parseUnsignedInt(hex.substring(1), 16);
+            int alpha = (argb >> 24) & 0xFF;
+            int red   = (argb >> 16) & 0xFF;
+            int green = (argb >> 8) & 0xFF;
+            int blue  = argb & 0xFF;
+            return new java.awt.Color(red, green, blue, alpha);
+        }
+    }
+
     @Override
     public JsonElement serialize(ScriptObject src, Type typeOfSrc, JsonSerializationContext context) {
         JsonObject result = new JsonObject();

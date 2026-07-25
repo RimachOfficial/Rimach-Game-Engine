@@ -19,6 +19,7 @@ import engine.GameLoop;
 import engine.GameObject;
 import engine.InputManager;
 import engine.TimerManager;
+import engine.ParticleEmitter;
 import engine.ScreenShake;
 
 public class GamePanel extends JPanel {
@@ -228,6 +229,9 @@ public class GamePanel extends JPanel {
      * via the X button. Resets GamePanel's UI state to match the Stop button logic.
      */
     public void onGamePreviewWindowClosing() {
+        // Clear any remaining particles from the stopped game loop
+        engine.ParticleEmitter.clear();
+
         // Reset UI button state and toolbar color
         java.awt.Container parent = this.getParent();
         if (parent != null) {
@@ -306,6 +310,7 @@ public class GamePanel extends JPanel {
             updateEachObject();
             TimerManager.update(deltaSec);
             ScreenShake.update(deltaSec);
+            ParticleEmitter.update(deltaSec);
         });
 
         gameLoop.start(() -> {
@@ -328,6 +333,7 @@ public class GamePanel extends JPanel {
             gameLoop.stop();
             gameLoop = null;
         }
+        engine.ParticleEmitter.clear();
         SwingUtilities.invokeLater(() -> {
             if (fpsLabel != null)
                 fpsLabel.setText("FPS: 0");
@@ -440,6 +446,11 @@ public class GamePanel extends JPanel {
                     script.Render(g2, obj);
                 }
             }
+        }
+
+        // Render particles in world space (camera transform still active)
+        if (inGameplay) {
+            ParticleEmitter.render(g2);
         }
 
         if (inGameplay) {

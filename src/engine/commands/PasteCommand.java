@@ -6,6 +6,7 @@ import engine.GameObject;
 import engine.Scene;
 import engine.ScriptObject;
 import engine.ScriptObjectAdapter;
+import java.awt.Color;
 import main.Main;
 
 public class PasteCommand implements Command {
@@ -46,6 +47,7 @@ public class PasteCommand implements Command {
 
         Gson gson = new GsonBuilder()
                 .registerTypeAdapter(ScriptObject.class, new ScriptObjectAdapter())
+                .registerTypeAdapter(Color.class, new ScriptObjectAdapter.ColorAdapter())
                 .create();
 
         GameObject pasted = gson.fromJson(this.clipboardJson, GameObject.class);

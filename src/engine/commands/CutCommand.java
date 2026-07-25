@@ -3,6 +3,7 @@ package engine.commands;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import engine.GameObject;
+import engine.ScriptObjectAdapter;
 import main.Main;
 
 /**
@@ -35,6 +36,7 @@ public class CutCommand implements Command {
         // Serialize the object (including children and scripts) for clipboard
         Gson gson = new GsonBuilder()
                 .registerTypeAdapter(engine.ScriptObject.class, new engine.ScriptObjectAdapter())
+                .registerTypeAdapter(java.awt.Color.class, new ScriptObjectAdapter.ColorAdapter())
                 .create();
         this.objectJson = gson.toJson(obj);
     }

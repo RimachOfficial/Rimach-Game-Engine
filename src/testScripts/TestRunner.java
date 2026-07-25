@@ -110,6 +110,13 @@ public class TestRunner {
             totalFailed++;
         }
 
+        try {
+            runTest("TestSerialization", TestSerialization.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestSerialization failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
         // Print all collected results
         for (String line : allResults) {
             System.out.println(line);

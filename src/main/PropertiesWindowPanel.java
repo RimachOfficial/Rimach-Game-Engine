@@ -603,7 +603,8 @@ public class PropertiesWindowPanel extends JPanel {
             "FollowParentTransform",
             "SpriteComponent",
             "AnimationComponent",
-            "TilemapComponent"
+            "TilemapComponent",
+            "ParticleEffectComponent"
         };
         
         
