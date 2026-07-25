@@ -138,15 +138,15 @@ public class GamePreviewWindow extends JFrame {
                 cs.clear();
 
                 // Auto-find and register a TilemapComponent if one exists and isn't registered
-                if (cs.getTilemap() == null) {
-                    for (GameObject obj : main.Main.activeScene.getAllGameObjectsFlat()) {
-                        components.TilemapComponent tm = obj.GetComponent(components.TilemapComponent.class);
-                        if (tm != null) {
-                            cs.setTilemap(tm);
-                            break;
-                        }
+                components.TilemapComponent found = null;
+                for (GameObject obj : main.Main.activeScene.getAllGameObjectsFlat()) {
+                    components.TilemapComponent tm = obj.GetComponent(components.TilemapComponent.class);
+                    if (tm != null) {
+                        found = tm;
+                        break;
                     }
                 }
+                cs.setTilemap(found);
             }
 
             // 2. Per-phase sweeps across ALL objects (global phase ordering)

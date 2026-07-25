@@ -407,6 +407,7 @@ public class EnemyAI implements ScriptObject {
         if (cs != null) {
             cs.moveAndCollide(parent, moveX, moveY);
         } else {
+            // Fallback if no collision system: move directly
             parent.setGameObject_XPos(parent.getGameObject_XPos() + moveX);
             parent.setGameObject_YPos(parent.getGameObject_YPos() + moveY);
         }

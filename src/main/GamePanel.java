@@ -360,21 +360,23 @@ public class GamePanel extends JPanel {
 
         if (main.Main.activeScene == null || main.Main.activeScene.GetGameObjects() == null) return;
 
-        // 1. Ensure the tilemap is registered with the collision system
+        // 1. Ensure the tilemap is registered with the collision system.
+        //    Re-register EVERY frame so that scene reloads or hot-swaps of the
+        //    tilemap component are picked up immediately (the CollisionSystem is
+        //    a static singleton that survives scene loads).
         engine.CollisionSystem cs = main.Main.getCollisionSystem();
         if (cs != null) {
             cs.clear();
 
-            // Auto-find and register a TilemapComponent if one exists and isn't registered
-            if (cs.getTilemap() == null) {
-                for (GameObject obj : main.Main.activeScene.getAllGameObjectsFlat()) {
-                    components.TilemapComponent tm = obj.GetComponent(components.TilemapComponent.class);
-                    if (tm != null) {
-                        cs.setTilemap(tm);
-                        break;
-                    }
+            components.TilemapComponent found = null;
+            for (GameObject obj : main.Main.activeScene.getAllGameObjectsFlat()) {
+                components.TilemapComponent tm = obj.GetComponent(components.TilemapComponent.class);
+                if (tm != null) {
+                    found = tm;
+                    break;
                 }
             }
+            cs.setTilemap(found);
         }
 
         // 2. Per-phase sweeps across ALL objects (global phase ordering)

@@ -89,6 +89,9 @@ public class TilemapComponent implements ScriptObject {
     /** Tracks the last path we attempted to load, so we can detect changes and hot-reload. */
     private transient String lastLoadedPath = null;
 
+    /** Last modified timestamp of the tilemap file (for hot-reload on content change). */
+    private transient long lastModified = 0L;
+
     // ==========================================
     // JSON LOADING
     // ==========================================
@@ -126,8 +129,10 @@ public class TilemapComponent implements ScriptObject {
             return;
         }
 
-        // Record this path as loaded (even if it fails, we don't retry until path changes)
+        // Record this path and its modification timestamp
         lastLoadedPath = tilemapFilePath;
+        File tileFile = new File(tilemapFilePath);
+        lastModified = tileFile.lastModified();
 
         Gson gson = new Gson();
         try (FileReader reader = new FileReader(tilemapFilePath)) {
@@ -179,11 +184,33 @@ public class TilemapComponent implements ScriptObject {
     // ScriptObject — Lazy Load & Update
     // ==========================================
 
+    /**
+     * Returns true if the tilemap needs to be reloaded — either because the
+     * file path changed, or because the file content changed on disk since
+     * the last load.
+     */
+    private boolean shouldReload() {
+        // Path changed
+        if (!java.util.Objects.equals(tilemapFilePath, lastLoadedPath)) {
+            return true;
+        }
+        // Same path, but file modified on disk (editor save, external edit, etc.)
+        if (tilemapFilePath != null && !tilemapFilePath.isEmpty()) {
+            File f = new File(tilemapFilePath);
+            long mod = f.lastModified();
+            if (mod != 0L && mod != lastModified) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     @Override
     public void Update(GameObject parent) {
         // Hot-reload: if the path was changed externally (e.g. via the editor's
-        // property panel or a script), reload the tilemap automatically.
-        if (!java.util.Objects.equals(tilemapFilePath, lastLoadedPath)) {
+        // property panel or a script), or if the file content changed on disk,
+        // reload the tilemap automatically.
+        if (shouldReload()) {
             internalLoad();
         }
     }
@@ -235,7 +262,7 @@ public class TilemapComponent implements ScriptObject {
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
         // Hot-reload (also handles first load in editor view where Update() is never called)
-        if (!java.util.Objects.equals(tilemapFilePath, lastLoadedPath)) {
+        if (shouldReload()) {
             internalLoad();
         }
 
@@ -540,6 +567,22 @@ public class TilemapComponent implements ScriptObject {
         if (tilemapData != null) return tilemapData.mapHeight;
         if (tilemapLayeredData != null) return tilemapLayeredData.mapHeight;
         return 0;
+    }
+
+    /**
+     * Returns the total pixel width of the tilemap (getMapWidth() * getTileWidth()).
+     * Returns 0 if no tilemap is loaded.
+     */
+    public int getMapPixelWidth() {
+        return getMapWidth() * getTileWidth();
+    }
+
+    /**
+     * Returns the total pixel height of the tilemap (getMapHeight() * getTileHeight()).
+     * Returns 0 if no tilemap is loaded.
+     */
+    public int getMapPixelHeight() {
+        return getMapHeight() * getTileHeight();
     }
 
     /**

@@ -337,6 +337,10 @@ public final class CollisionSystem {
     /**
      * Returns true if the given object's bounding box overlaps a blocked
      * tile on the registered tilemap.
+     * <p>
+     * Uses tile-range overlap rather than point sampling to avoid OOB false-positives
+     * at map edges when the collider extends beyond the map boundary.
+     * </p>
      */
     private boolean isOnBlockedTile(GameObject obj) {
         if (tilemap == null) return false;
@@ -344,24 +348,38 @@ public final class CollisionSystem {
         if (entry == null) return false;
 
         BoundingBox box = entry.box;
-        int stepX = tilemap.getTileWidth();
-        int stepY = tilemap.getTileHeight();
-        if (stepX <= 0 || stepY <= 0) return false;
+        int tw = tilemap.getTileWidth();
+        int th = tilemap.getTileHeight();
+        int mapW = tilemap.getMapWidth();
+        int mapH = tilemap.getMapHeight();
+        if (tw <= 0 || th <= 0) return false;
 
-        float maxX = box.x + box.width - 1;
-        float maxY = box.y + box.height - 1;
+        // Determine tile columns and rows that the bounding box overlaps.
+        // Use floor for the min (left/top) and ceil-1 for the max (right/bottom)
+        // so that any pixel touching a tile counts as overlapping it.
+        int minCol = (int) Math.floor(box.x / tw);
+        int maxCol = (int) Math.floor((box.x + box.width - 1) / tw);
+        int minRow = (int) Math.floor(box.y / th);
+        int maxRow = (int) Math.floor((box.y + box.height - 1) / th);
 
-        // Grid of sample points across the bounding box
-        for (float x = box.x; x < maxX; x += stepX) {
-            for (float y = box.y; y < maxY; y += stepY) {
-                if (tilemap.isBlocked(x, y)) return true;
+        // Clamp to valid map tile range — don't treat OOB as blocked;
+        // the map boundary IS the world boundary.
+        minCol = Math.max(0, minCol);
+        maxCol = Math.min(mapW - 1, maxCol);
+        minRow = Math.max(0, minRow);
+        maxRow = Math.min(mapH - 1, maxRow);
+
+        // Check each tile in the overlapping range
+        for (int col = minCol; col <= maxCol; col++) {
+            for (int row = minRow; row <= maxRow; row++) {
+                // Convert tile center to world position to avoid edge rounding issues
+                float worldX = col * tw;
+                float worldY = row * th;
+                if (tilemap.isBlocked(worldX, worldY)) return true;
             }
-            if (tilemap.isBlocked(x, maxY)) return true;
         }
-        for (float y = box.y; y < maxY; y += stepY) {
-            if (tilemap.isBlocked(maxX, y)) return true;
-        }
-        return tilemap.isBlocked(maxX, maxY);
+
+        return false;
     }
 
     /**
