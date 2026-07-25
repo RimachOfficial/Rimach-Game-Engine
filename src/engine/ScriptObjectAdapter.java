@@ -82,6 +82,7 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
                     return loaded;
                 }
                 
+                // First, try loading from the filesystem (bin/ directory) for hot-reload
                 try {
                     String path = "bin/" + name.replace('.', '/') + ".class";
                     File file = new File(path);
@@ -91,10 +92,13 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
                         return defineClass(name, bytes, 0, bytes.length);
                     }
                 } catch (IOException e) {
-                    throw new ClassNotFoundException("Could not read class file for " + name, e);
+                    // Fall through to parent classloader
                 }
                 
-                throw new ClassNotFoundException(name);
+                // Not found on filesystem — delegate to parent classloader (JAR/classpath).
+                // This ensures exported builds work from any working directory and
+                // when the class is bundled inside a jpackage app image.
+                return super.loadClass(name);
             }
             
             // For all other classes, use the normal parent-first delegation
