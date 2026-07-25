@@ -4,6 +4,8 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.PriorityQueue;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ForkJoinPool;
 
 /**
  * A grid-based A* pathfinding utility.
@@ -156,6 +158,26 @@ public final class Pathfinding {
             }
         }
         return grid;
+    }
+
+    /**
+     * Async variant of {@link #findPath(int, int, int, int, boolean[][])}.
+     * Runs the A* search on the common ForkJoinPool, returning a CompletableFuture.
+     * <p>
+     * Use this to avoid blocking the game thread on expensive pathfinding.
+     * Check {@code future.isDone()} in Update() and only grab the result when ready.
+     * </p>
+     *
+     * @param startX grid x of start cell
+     * @param startY grid y of start cell
+     * @param endX   grid x of end cell
+     * @param endY   grid y of end cell
+     * @param grid   2D walkability grid where {@code true = walkable}
+     * @return a CompletableFuture that completes with the path result
+     */
+    public static CompletableFuture<List<Point>> findPathAsync(int startX, int startY, int endX, int endY, boolean[][] grid) {
+        return CompletableFuture.supplyAsync(() -> findPath(startX, startY, endX, endY, grid),
+            ForkJoinPool.commonPool());
     }
 
     /**

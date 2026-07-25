@@ -65,30 +65,31 @@ public class GameObject {
     
     /**
      * Executes all script phases in order: EarlyUpdate -> Update -> LateUpdate -> FixedUpdate.
-     * Scripts are sorted by {@link ScriptObject#getExecutionOrder()} (stable sort).
+     * <p>
+     * <b>Note:</b> Script sorting is no longer performed here. The engine's
+     * {@link ParallelDispatcher} sorts scripts once per dispatch cycle and
+     * calls the phases directly. This method exists for legacy/fallback use
+     * and simply iterates the raw script list (insertion order).
+     * </p>
      */
     public void UpdateEachScriptTheGameObjectHas() {
-        // Sort scripts by execution order (stable sort preserves insertion order for equal priorities)
-        java.util.List<ScriptObject> sortedScripts = new java.util.ArrayList<>(this.scripts);
-        sortedScripts.sort(java.util.Comparator.comparingInt(ScriptObject::getExecutionOrder));
-
         // Phase 1: EarlyUpdate
-        for (ScriptObject s : sortedScripts) {
+        for (ScriptObject s : this.scripts) {
             s.EarlyUpdate(this);
         }
 
         // Phase 2: Update
-        for (ScriptObject s : sortedScripts) {
+        for (ScriptObject s : this.scripts) {
             s.Update(this);
         }
 
         // Phase 3: LateUpdate
-        for (ScriptObject s : sortedScripts) {
+        for (ScriptObject s : this.scripts) {
             s.LateUpdate(this);
         }
 
         // Phase 4: FixedUpdate (currently runs once per frame; can be moved to fixed timestep later)
-        for (ScriptObject s : sortedScripts) {
+        for (ScriptObject s : this.scripts) {
             s.FixedUpdate(this);
         }
 
@@ -99,14 +100,16 @@ public class GameObject {
     }
 
     /**
-     * Renders all scripts sorted by {@link ScriptObject#getRenderOrder()}.
-     * Lower values render first (behind).
+     * Renders all scripts in insertion order.
+     * <p>
+     * <b>Note:</b> Sorting by render order is now done once per frame at the
+     * {@link ParallelRenderer} level. This method simply iterates the raw
+     * script list. Use {@link ScriptObject#getRenderOrder()} for per-component
+     * ordering if needed.
+     * </p>
      */
     public void RenderEachScriptTheGameObjectHas(java.awt.Graphics2D g2) {
-        java.util.List<ScriptObject> sortedScripts = new java.util.ArrayList<>(this.scripts);
-        sortedScripts.sort(java.util.Comparator.comparingInt(ScriptObject::getRenderOrder));
-
-        for (ScriptObject s : sortedScripts) {
+        for (ScriptObject s : this.scripts) {
             s.Render(g2, this);
         }
 
@@ -226,6 +229,15 @@ public class GameObject {
      * <p>
      * If a script does not have the method, it is silently skipped.
      * The method is invoked with {@code setAccessible(true)} so private methods are callable.
+     * </p>
+     *
+     * <p><b>Performance note:</b> This method uses reflection ({@link Method#invoke}) on every
+     * call. It is suitable for editor messages or one-off events (e.g. on collision enter/exit,
+     * triggered by {@link components.UIColliderComponent}). <b>Do not call this from hot loops</b>
+     * such as {@link ScriptObject#Update(GameObject)} or {@link ScriptObject#FixedUpdate(GameObject)},
+     * as the reflection overhead will degrade frame rate. For per-frame communication, cache the
+     * component reference via {@link #GetComponent(Class)} or {@link #FindComponent(String, Class)}.
+     * </p>
      *
      * @param methodName the name of the method to invoke
      * @param args       variable arguments to pass to the method

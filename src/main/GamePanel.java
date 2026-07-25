@@ -304,23 +304,27 @@ public class GamePanel extends JPanel {
         if (gameLoop != null && gameLoop.isRunning())
             return;
 
+        // Start the background particle simulation thread
+        engine.ParticleEmitter.startBackgroundThread();
+
         gameLoop = new GameLoop(deltaSec -> {
             // Update camera first so rendering sees the latest position
             camera.update(deltaSec);
             updateEachObject();
             TimerManager.update(deltaSec);
             ScreenShake.update(deltaSec);
-            ParticleEmitter.update(deltaSec);
         });
 
-        gameLoop.start(() -> {
+        // Capture local copy so the lambda doesn't NPE if stopGame() nulls the field
+        final GameLoop capturedLoop = gameLoop;
+        capturedLoop.start(() -> {
             SwingUtilities.invokeLater(this::repaint);
             // Signal the editor's 2FPS idle timer that cached data is stale
             if (Main.editorPanel != null) {
                 Main.editorPanel.markDirty();
             }
             // Push FPS to label (GameLoop tracks it internally)
-            String fpsText = "FPS: " + gameLoop.getFps();
+            String fpsText = "FPS: " + capturedLoop.getFps();
             SwingUtilities.invokeLater(() -> {
                 if (fpsLabel != null)
                     fpsLabel.setText(fpsText);
@@ -437,7 +441,6 @@ public class GamePanel extends JPanel {
 
         flatList.clear();
         flattenHierarchy(main.Main.activeScene.GetGameObjects(), flatList);
-
         flatList.sort(java.util.Comparator.comparingInt(GameObject::getRenderLayer));
 
         for (GameObject obj : flatList) {

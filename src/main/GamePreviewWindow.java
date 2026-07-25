@@ -88,18 +88,22 @@ public class GamePreviewWindow extends JFrame {
     private void startGame() {
         if (gameLoop != null && gameLoop.isRunning()) return;
         
+        // Start the background particle simulation thread
+        engine.ParticleEmitter.startBackgroundThread();
+        
         gameLoop = new GameLoop(deltaSec -> {
             camera.update(deltaSec);
             updateScene();
             TimerManager.update(deltaSec);
             ScreenShake.update(deltaSec);
-            ParticleEmitter.update(deltaSec);
         });
         
-        gameLoop.start(() -> {
+        // Capture local copy so the lambda doesn't NPE if stopGame() nulls the field
+        final GameLoop capturedLoop = gameLoop;
+        capturedLoop.start(() -> {
             SwingUtilities.invokeLater(canvas::repaint);
             // Push FPS to editor toolbar
-            final int fps = gameLoop.getFps();
+            final int fps = capturedLoop.getFps();
             SwingUtilities.invokeLater(() -> updateEditorFps(fps));
             // Signal the editor's 2FPS idle timer that cached data is stale
             if (Main.editorPanel != null) {

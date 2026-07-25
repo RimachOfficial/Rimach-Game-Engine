@@ -20,6 +20,52 @@ public class Scene {
 	/** Tracks whether the scene has unsaved changes since last save. */
 	private transient boolean isDirty = false;
 	
+	// ==========================================
+	// CACHED FLAT LIST (Fix 5: avoid repeated hierarchy traversals)
+	// ==========================================
+
+	/**
+	 * Cached flat list of all GameObjects in the hierarchy.
+	 * Rebuilt lazily when {@link #flatListDirty} is true.
+	 * This avoids O(N × depth) recursion every frame for render/dispatch.
+	 */
+	private transient ArrayList<GameObject> flatListCache = null;
+
+	/**
+	 * Flag indicating the flat list cache is stale and must be rebuilt
+	 * on the next call to {@link #getCachedFlatList()}.
+	 */
+	private transient boolean flatListDirty = true;
+
+	/**
+	 * Invalidates the flat list cache.
+	 * Must be called whenever the hierarchy changes:
+	 * {@link #Add_GameObjects(GameObject)}, {@link #Add_GameObjects(GameObject, GameObject)},
+	 * {@link #remove_GameObject(GameObject)}, {@link #Clear()},
+	 * or when a parent/child relationship is modified directly.
+	 */
+	private void invalidateFlatList() {
+		flatListDirty = true;
+	}
+
+	/**
+	 * Returns a flat list of all GameObjects in the scene hierarchy,
+	 * using a cached copy that is rebuilt only when the hierarchy changes.
+	 * <p>
+	 * This replaces repeated calls to {@link #getAllGameObjectsFlat()}
+	 * which traverses the entire tree each time.
+	 * </p>
+	 *
+	 * @return a flat list of all GameObjects (root + children, recursively)
+	 */
+	public ArrayList<GameObject> getCachedFlatList() {
+		if (flatListDirty || flatListCache == null) {
+			flatListCache = getAllGameObjectsFlat();
+			flatListDirty = false;
+		}
+		return flatListCache;
+	}
+	
 	public String getFilePath() {
 	    return this.filePath;
 	}
@@ -72,6 +118,7 @@ public class Scene {
             gameObjects.add(obj);
         }
         
+        invalidateFlatList();
         notifyListeners();
         
         // Mark editor as needing a re-sort
@@ -108,6 +155,7 @@ public class Scene {
             gameObjects.remove(removeObj);
         }
         
+        invalidateFlatList();
         notifyListeners();
         
         // Mark editor as needing a re-sort
@@ -118,6 +166,7 @@ public class Scene {
 	
     public void Clear() {
         gameObjects.clear();
+        invalidateFlatList();
         notifyListeners();
         
         // Mark editor as needing a re-sort
@@ -135,6 +184,11 @@ public class Scene {
 	 * Returns a flat list of ALL GameObjects in the scene hierarchy,
 	 * including both root objects and their nested children (recursively).
 	 * Use this for collision queries so nested child objects are not invisible.
+	 * <p>
+	 * <b>Performance note:</b> This method traverses the full hierarchy each
+	 * call. For repeated access per frame, use {@link #getCachedFlatList()}
+	 * which returns a precomputed copy that is rebuilt only when the hierarchy changes.
+	 * </p>
 	 */
 	public ArrayList<GameObject> getAllGameObjectsFlat() {
 	    ArrayList<GameObject> flat = new ArrayList<>();
@@ -204,6 +258,9 @@ public class Scene {
 	            // that were serialized as nested data are now detached copies. This step replaces them
 	            // with the real component instances from the scene.
 	            loadedScene.resolveScriptCrossReferences();
+	            
+	            // Invalidate flat list on fresh load so it gets rebuilt on first access
+	            loadedScene.invalidateFlatList();
 	        }
 	        
 	        return loadedScene;
