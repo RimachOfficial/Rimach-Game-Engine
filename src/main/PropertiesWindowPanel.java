@@ -927,6 +927,27 @@ public class PropertiesWindowPanel extends JPanel {
                     
                     dynamicPropertiesPanel.add(fieldLabel);
                     dynamicPropertiesPanel.add(filePickerPanel);
+                } else if (field.getType() == java.awt.Color.class || isHexColorField(field)) {
+                    // Color or hex String field: palette button on left + text field on right
+                    JTextField fieldInput = new JTextField();
+                    try {
+                        Object value = field.get(selectedScript);
+                        fieldInput.setText(value != null ? value.toString() : "#FFFFFF");
+                    } catch (IllegalAccessException e) {
+                        continue;
+                    }
+                    registerDynamicSubmitBehavior(fieldInput, field, selectedScript);
+
+                    JPanel colorPanel = new JPanel(new BorderLayout(4, 0));
+                    colorPanel.setBackground(Color.DARK_GRAY);
+
+                    JButton paletteBtn = buildColorPaletteButton(fieldInput, field, selectedScript);
+
+                    colorPanel.add(paletteBtn, BorderLayout.WEST);
+                    colorPanel.add(fieldInput, BorderLayout.CENTER);
+
+                    dynamicPropertiesPanel.add(fieldLabel);
+                    dynamicPropertiesPanel.add(colorPanel);
                 } else {
                     JTextField fieldInput = new JTextField();
                     try {
@@ -1230,6 +1251,8 @@ public class PropertiesWindowPanel extends JPanel {
                 field.set(scriptInstance, Boolean.parseBoolean(newText));
             } else if (type == String.class) {
                 field.set(scriptInstance, newText);
+            } else if (type == java.awt.Color.class) {
+                field.set(scriptInstance, parseColorText(newText));
             }
             
             // Create undoable command for this property change
@@ -1259,7 +1282,222 @@ public class PropertiesWindowPanel extends JPanel {
             isApplying = false;
         }
     }
-    
-    
-    
+
+    /**
+     * Returns true if the field is a String-typed color field
+     * (hexColor, bgHexColor, textHexColor).
+     */
+    private static boolean isHexColorField(Field field) {
+        if (field.getType() != String.class) return false;
+        String name = field.getName();
+        return name.equals("hexColor") || name.equals("bgHexColor") || name.equals("textHexColor");
+    }
+
+    /**
+     * Builds a button that opens a popup color palette with preset swatches.
+     * Clicking a swatch fills the field and commits immediately.
+     * Includes a "More..." button to open the full JColorChooser.
+     */
+    private JButton buildColorPaletteButton(JTextField fieldInput, Field field, ScriptObject scriptInstance) {
+        JButton paletteBtn = new JButton();
+        paletteBtn.setPreferredSize(new Dimension(SettingsManager.getScaledSize(22), SettingsManager.getScaledSize(20)));
+        paletteBtn.setBackground(getCurrentColor(field, scriptInstance));
+        paletteBtn.setOpaque(true);
+        paletteBtn.setBorder(BorderFactory.createLineBorder(Color.GRAY));
+        paletteBtn.setToolTipText("Open color palette");
+
+        paletteBtn.addActionListener(evt -> {
+            // Update button color to current value before showing popup
+            paletteBtn.setBackground(getCurrentColor(field, scriptInstance));
+
+            // Preset color swatches
+            java.awt.Color[] swatches = {
+                Color.BLACK, Color.DARK_GRAY, Color.GRAY, Color.LIGHT_GRAY, Color.WHITE,
+                new Color(128, 0, 0), Color.RED, new Color(255, 128, 0), Color.ORANGE, Color.YELLOW,
+                new Color(0, 128, 0), Color.GREEN, new Color(0, 255, 128), Color.CYAN, new Color(0, 128, 255),
+                new Color(0, 0, 128), Color.BLUE, new Color(128, 0, 255), Color.MAGENTA, new Color(255, 0, 128),
+                new Color(64, 0, 0), new Color(128, 64, 0), new Color(64, 128, 64), new Color(0, 64, 64),
+                new Color(64, 64, 128), new Color(128, 64, 64), new Color(64, 64, 64), new Color(192, 192, 192),
+                new Color(128, 128, 0), new Color(0, 128, 128), new Color(128, 0, 128), new Color(0, 64, 0),
+                new Color(64, 128, 0), new Color(0, 0, 64), new Color(128, 128, 64), new Color(64, 128, 128),
+                new Color(139, 69, 19), new Color(160, 82, 45), new Color(210, 180, 140), new Color(255, 228, 196)
+            };
+
+            // Build palette panel
+            JPanel palettePanel = new JPanel(new GridLayout(8, 5, 2, 2));
+            palettePanel.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
+
+            for (java.awt.Color swatch : swatches) {
+                JPanel swatchPanel = new JPanel();
+                swatchPanel.setPreferredSize(new Dimension(SettingsManager.getScaledSize(20), SettingsManager.getScaledSize(20)));
+                swatchPanel.setBackground(swatch);
+                swatchPanel.setOpaque(true);
+                swatchPanel.setBorder(BorderFactory.createLineBorder(Color.DARK_GRAY));
+                swatchPanel.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+                swatchPanel.addMouseListener(new java.awt.event.MouseAdapter() {
+                    @Override
+                    public void mouseClicked(java.awt.event.MouseEvent e) {
+                        try {
+                            applyColor(fieldInput, field, scriptInstance, swatch, paletteBtn);
+                            // Close the popup via the JPopupMenu reference, not window ancestor
+                            javax.swing.JPopupMenu popupMenu = (javax.swing.JPopupMenu) 
+                                javax.swing.SwingUtilities.getAncestorOfClass(javax.swing.JPopupMenu.class, swatchPanel);
+                            if (popupMenu != null) {
+                                popupMenu.setVisible(false);
+                            }
+                        } catch (Exception ex) {
+                            ex.printStackTrace();
+                        }
+                    }
+                });
+                palettePanel.add(swatchPanel);
+            }
+
+            // "More..." button to open full color chooser
+            JPanel bottomPanel = new JPanel(new BorderLayout());
+            bottomPanel.setBackground(Color.DARK_GRAY);
+            JButton moreBtn = new JButton("More...");
+            moreBtn.addActionListener(e2 -> {
+                try {
+                    java.awt.Color current = getCurrentColor(field, scriptInstance);
+                    java.awt.Color chosen = javax.swing.JColorChooser.showDialog(
+                        paletteBtn, "Choose " + field.getName(), current);
+                    if (chosen != null) {
+                        applyColor(fieldInput, field, scriptInstance, chosen, paletteBtn);
+                    }
+                    // Close the popup via the JPopupMenu reference
+                    javax.swing.JPopupMenu popupMenu = (javax.swing.JPopupMenu) 
+                        javax.swing.SwingUtilities.getAncestorOfClass(javax.swing.JPopupMenu.class, bottomPanel);
+                    if (popupMenu != null) {
+                        popupMenu.setVisible(false);
+                    }
+                } catch (Exception ex) {
+                    ex.printStackTrace();
+                }
+            });
+            bottomPanel.add(moreBtn, BorderLayout.CENTER);
+
+            JPanel content = new JPanel(new BorderLayout());
+            content.setBackground(Color.DARK_GRAY);
+            content.add(palettePanel, BorderLayout.CENTER);
+            content.add(bottomPanel, BorderLayout.SOUTH);
+
+            // Show popup
+            javax.swing.JPopupMenu popup = new javax.swing.JPopupMenu();
+            popup.setLayout(new BorderLayout());
+            popup.add(content);
+            popup.show(paletteBtn, 0, paletteBtn.getHeight());
+        });
+
+        return paletteBtn;
+    }
+
+    /**
+     * Reads the current color value from the field (works for both Color and hex String fields).
+     */
+    private java.awt.Color getCurrentColor(Field field, ScriptObject scriptInstance) {
+        try {
+            Object val = field.get(scriptInstance);
+            if (val instanceof java.awt.Color) {
+                return (java.awt.Color) val;
+            } else if (val instanceof String) {
+                return parseColorText((String) val);
+            }
+        } catch (Exception ignored) {}
+        return java.awt.Color.WHITE;
+    }
+
+    /**
+     * Applies a selected color to the field (handles both Color and hex String fields)
+     * and updates the UI.
+     */
+    private void applyColor(JTextField fieldInput, Field field, ScriptObject scriptInstance,
+                            java.awt.Color color, JButton paletteBtn) {
+        paletteBtn.setBackground(color);
+        String hex = colorToHex(color);
+        fieldInput.setText(hex);
+        try {
+            Class<?> type = field.getType();
+            if (type == java.awt.Color.class) {
+                field.set(scriptInstance, color);
+            } else if (type == String.class) {
+                field.set(scriptInstance, hex);
+            }
+            if (Main.activeScene != null) Main.activeScene.markDirty();
+            if (Main.editorPanel != null) Main.editorPanel.repaint();
+        } catch (Exception ex) {
+            ex.printStackTrace();
+        }
+    }
+
+    /**
+     * Converts a Color to a hex string for display in the inspector.
+     */
+    private static String colorToHex(java.awt.Color color) {
+        if (color == null) return "#FFFFFF";
+        return String.format("#%02X%02X%02X", color.getRed(), color.getGreen(), color.getBlue());
+    }
+
+    /**
+     * Parses a color string to a Color object.
+     * Supports three formats:
+     * <ul>
+     *   <li>{@code java.awt.Color[r=255,g=255,b=255]} — full toString() format</li>
+     *   <li>{@code [r=255,g=255,b=255]} — abbreviated bracket format</li>
+     *   <li>{@code #RRGGBB} or {@code #AARRGGBB} — hex format (with or without #)</li>
+     * </ul>
+     * Returns white on parse failure.
+     */
+    private static java.awt.Color parseColorText(String text) {
+        if (text == null || text.isBlank()) return java.awt.Color.WHITE;
+        String cleaned = text.trim();
+
+        // Format 1: java.awt.Color[r=255,g=255,b=255]
+        if (cleaned.startsWith("java.awt.Color[r=") || cleaned.startsWith("[r=")) {
+            try {
+                // Extract just the r,g,b [,a] portion
+                String inner;
+                if (cleaned.startsWith("java.awt.Color[")) {
+                    inner = cleaned.substring("java.awt.Color[".length());
+                } else {
+                    inner = cleaned.substring(1); // strip leading [
+                }
+                if (inner.endsWith("]")) {
+                    inner = inner.substring(0, inner.length() - 1);
+                }
+                String[] parts = inner.split(",");
+                int r = 0, g = 0, b = 0, a = 255;
+                for (String part : parts) {
+                    part = part.trim();
+                    if (part.startsWith("r=")) r = Integer.parseInt(part.substring(2));
+                    else if (part.startsWith("g=")) g = Integer.parseInt(part.substring(2));
+                    else if (part.startsWith("b=")) b = Integer.parseInt(part.substring(2));
+                    else if (part.startsWith("a=")) a = Integer.parseInt(part.substring(2));
+                }
+                return new java.awt.Color(r, g, b, a);
+            } catch (Exception e) {
+                // Fall through to hex parsing
+            }
+        }
+
+        // Format 2: hex (#RRGGBB or #AARRGGBB, with or without #)
+        return parseHexColor(cleaned);
+    }
+
+    /**
+     * Parses a hex color string (e.g. "#FF0000", "FF0000") to a Color.
+     * Returns white on parse failure.
+     */
+    private static java.awt.Color parseHexColor(String hex) {
+        if (hex == null || hex.isBlank()) return java.awt.Color.WHITE;
+        String cleaned = hex.trim();
+        if (!cleaned.startsWith("#")) {
+            cleaned = "#" + cleaned;
+        }
+        try {
+            return java.awt.Color.decode(cleaned);
+        } catch (NumberFormatException e) {
+            return java.awt.Color.WHITE;
+        }
+    }
 }

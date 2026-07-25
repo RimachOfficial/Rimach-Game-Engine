@@ -74,9 +74,6 @@ public class ParticleEffectComponent implements ScriptObject {
     /** Accumulator for auto-emit framerate-independent emission. */
     private transient float emitAccumulator = 0f;
 
-    /** Lazily-built ParticleConfig reused each emission. */
-    private transient ParticleConfig cachedConfig = null;
-
     // ==========================================
     // PUBLIC API — Script-triggered emission
     // ==========================================
@@ -161,23 +158,22 @@ public class ParticleEffectComponent implements ScriptObject {
     // ==========================================
 
     /**
-     * Builds (or rebuilds) a ParticleConfig from the current inspector fields.
-     * The config is cached and only recreated when the component is deserialized.
+     * Builds a ParticleConfig from the current inspector field values.
+     * A new config is created each call — the cost is negligible since it's
+     * just copying primitives and object references.
      */
     private ParticleConfig buildConfig() {
-        if (cachedConfig == null) {
-            cachedConfig = new ParticleConfig();
-        }
-        cachedConfig.lifetimeMin = lifetimeMin;
-        cachedConfig.lifetimeMax = lifetimeMax;
-        cachedConfig.speedMin = speedMin;
-        cachedConfig.speedMax = speedMax;
-        cachedConfig.gravity = gravity;
-        cachedConfig.startSize = startSize;
-        cachedConfig.endSize = endSize;
-        cachedConfig.startColor = startColor;
-        cachedConfig.endColor = endColor;
-        cachedConfig.fadeOut = fadeOut;
-        return cachedConfig;
+        ParticleConfig cfg = new ParticleConfig();
+        cfg.lifetimeMin = lifetimeMin;
+        cfg.lifetimeMax = lifetimeMax;
+        cfg.speedMin = speedMin;
+        cfg.speedMax = speedMax;
+        cfg.gravity = gravity;
+        cfg.startSize = startSize;
+        cfg.endSize = endSize;
+        cfg.startColor = startColor;
+        cfg.endColor = endColor;
+        cfg.fadeOut = fadeOut;
+        return cfg;
     }
 }

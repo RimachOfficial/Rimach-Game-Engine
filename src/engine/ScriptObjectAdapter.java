@@ -136,15 +136,27 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
         public java.awt.Color deserialize(JsonElement json, Type typeOfT, JsonDeserializationContext context)
                 throws JsonParseException {
             String hex = json.getAsString();
-            if (!hex.startsWith(HEX_PREFIX) || hex.length() != 9) {
-                throw new JsonParseException("Invalid Color hex: " + hex + " (expected #AARRGGBB)");
+            if (!hex.startsWith(HEX_PREFIX)) {
+                throw new JsonParseException("Invalid Color hex: " + hex + " (expected #RRGGBB or #AARRGGBB)");
             }
-            int argb = Integer.parseUnsignedInt(hex.substring(1), 16);
-            int alpha = (argb >> 24) & 0xFF;
-            int red   = (argb >> 16) & 0xFF;
-            int green = (argb >> 8) & 0xFF;
-            int blue  = argb & 0xFF;
-            return new java.awt.Color(red, green, blue, alpha);
+            try {
+                // Support both #RRGGBB (7 chars) and #AARRGGBB (9 chars)
+                if (hex.length() == 9) {
+                    int argb = Integer.parseUnsignedInt(hex.substring(1), 16);
+                    int alpha = (argb >> 24) & 0xFF;
+                    int red   = (argb >> 16) & 0xFF;
+                    int green = (argb >> 8) & 0xFF;
+                    int blue  = argb & 0xFF;
+                    return new java.awt.Color(red, green, blue, alpha);
+                } else if (hex.length() == 7) {
+                    int rgb = Integer.parseUnsignedInt(hex.substring(1), 16);
+                    return new java.awt.Color(rgb);
+                } else {
+                    throw new JsonParseException("Invalid Color hex length: " + hex + " (expected 7 or 9 chars with #)");
+                }
+            } catch (NumberFormatException e) {
+                throw new JsonParseException("Invalid Color hex: " + hex, e);
+            }
         }
     }
 

@@ -407,7 +407,6 @@ public final class ParticleEmitter {
             return Integer.compare(alphaA >> 3, alphaB >> 3);
         });
 
-        float halfSprite = SPRITE_RADIUS;
         int lastQuantizedAlpha = -1;
 
         for (int idx : indices) {
@@ -428,28 +427,12 @@ public final class ParticleEmitter {
             }
 
             g2.setColor(new Color(c.getRed(), c.getGreen(), c.getBlue(), 255));
-            float drawSize = s * 2f;
-            if (drawSize <= halfSprite * 2f) {
-                // Use the cached sprite, scaling it to the particle's size.
-                // The sprite is drawn centered on the particle position.
-                int sx = Math.round(snap.xs[idx] - drawSize / 2f);
-                int sy = Math.round(snap.ys[idx] - drawSize / 2f);
-                int sw = Math.round(drawSize);
-                int sh = Math.round(drawSize);
-                // When drawing at a different size, use nearest-neighbor for
-                // crisp pixels or bilinear for smooth scaling. Bilinear is fine
-                // for particles (small, fast-moving).
-                g2.drawImage(CIRCLE_SPRITE, sx, sy, sw, sh, null);
-            } else {
-                // For unusually large particles (rare), fall back to fillOval
-                // to avoid blur from upscaling the small sprite.
-                g2.fillOval(
-                    Math.round(snap.xs[idx] - s),
-                    Math.round(snap.ys[idx] - s),
-                    Math.round(s * 2f),
-                    Math.round(s * 2f)
-                );
-            }
+            g2.fillOval(
+                Math.round(snap.xs[idx] - s),
+                Math.round(snap.ys[idx] - s),
+                Math.round(s * 2f),
+                Math.round(s * 2f)
+            );
         }
 
         g2.setComposite(originalComposite);
