@@ -195,6 +195,7 @@ public class AnimationComponent implements ScriptObject {
         currentClip = clipName;
         currentFrameIndex = 0;
         frameTimer = 0f;
+        lastNanoTime = System.nanoTime(); // Reset timer reference to avoid delta spike across pauses
         playing = true;
     }
 

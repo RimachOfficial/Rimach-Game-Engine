@@ -32,6 +32,17 @@ public class Main {
     public static EditorPanel editorPanel;
     private static JTabbedPane viewportTabs;
     
+    /** Engine-wide collision system with spatial grid partitioning. */
+    private static final engine.CollisionSystem collisionSystem = new engine.CollisionSystem();
+
+    /**
+     * Returns the engine-wide collision system.
+     * Used by components and scripts to register colliders each frame.
+     */
+    public static engine.CollisionSystem getCollisionSystem() {
+        return collisionSystem;
+    }
+
     /** The outer vertical split pane containing the viewport+side panels and the file system at bottom. */
     private static JSplitPane verticalSplit;
     /** The horizontal split pane containing the object panel and the center column. */

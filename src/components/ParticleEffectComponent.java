@@ -82,24 +82,40 @@ public class ParticleEffectComponent implements ScriptObject {
     // ==========================================
 
     /**
-     * Emits a burst of particles at the parent GameObject's position.
+     * Emits a burst of particles at a given world position.
      * Call from any script via:
-     * {@code GetComponent(ParticleEffectComponent.class).emitBurst();}
+     * {@code GetComponent(ParticleEffectComponent.class).emitBurst(x, y);}
      */
-    public void emitBurst() {
+    public void emitBurst(float x, float y) {
         ParticleConfig cfg = buildConfig();
-        ParticleEmitter.emitBurst(cfg, burstCount, 0f, 0f);
+        ParticleEmitter.emitBurst(cfg, burstCount, x, y);
     }
 
     /**
-     * Emits particles in a specific direction at the parent's position.
+     * Emits a burst of particles at the parent GameObject's position.
+     */
+    public void emitBurst(GameObject parent) {
+        if (parent == null) return;
+        emitBurst(parent.getGameObject_XPos(), parent.getGameObject_YPos());
+    }
+
+    /**
+     * Emits particles in a specific direction at a given position.
      *
      * @param angle  direction in radians (0 = right, -PI/2 = up)
      * @param spread spread angle in radians
      */
-    public void emitDirectional(float angle, float spread) {
+    public void emitDirectional(float x, float y, float angle, float spread) {
         ParticleConfig cfg = buildConfig();
-        ParticleEmitter.emitDirectional(cfg, burstCount, 0f, 0f, angle, spread);
+        ParticleEmitter.emitDirectional(cfg, burstCount, x, y, angle, spread);
+    }
+
+    /**
+     * Emits particles in a specific direction at the parent's position.
+     */
+    public void emitDirectional(GameObject parent, float angle, float spread) {
+        if (parent == null) return;
+        emitDirectional(parent.getGameObject_XPos(), parent.getGameObject_YPos(), angle, spread);
     }
 
     // ==========================================

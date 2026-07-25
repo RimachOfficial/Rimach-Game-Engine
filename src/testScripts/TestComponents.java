@@ -449,7 +449,7 @@ public class TestComponents {
 
         // Emit via component — triggers buildConfig internally
         pec.burstCount = 3;
-        pec.emitBurst();
+        pec.emitBurst(0f, 0f);
         assertEqual("ParticleEffectComponent: emitBurst produces particles", 3, ParticleEmitter.getParticleCount());
 
         // Clean up
@@ -465,7 +465,7 @@ public class TestComponents {
         pec.speedMin = 0;
         pec.speedMax = 0;
 
-        pec.emitBurst();
+        pec.emitBurst(0f, 0f);
         assertEqual("ParticleEffectComponent: emitBurst count", 7, ParticleEmitter.getParticleCount());
 
         ParticleEmitter.clear();
@@ -481,7 +481,7 @@ public class TestComponents {
         pec.speedMax = 50;
 
         // Emit rightward (angle=0)
-        pec.emitDirectional(0f, 0.1f);
+        pec.emitDirectional(0f, 0f, 0f, 0.1f);
         assertEqual("ParticleEffectComponent: emitDirectional count", 4, ParticleEmitter.getParticleCount());
 
         // Update one frame — particles should still be alive

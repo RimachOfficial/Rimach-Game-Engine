@@ -58,6 +58,9 @@ public class CameraFollowComponent implements ScriptObject {
 
     private transient boolean hasSnapped = false;
 
+    /** Cached original camera speed before snap override. */
+    private transient float originalCameraSpeed = -1f;
+
     // Use a higher execution order so this runs after movement scripts (default order = 0)
     @Override
     public int getExecutionOrder() {
@@ -69,18 +72,25 @@ public class CameraFollowComponent implements ScriptObject {
         Camera cam = Camera.getCurrent();
         if (cam == null) return;
 
+        // Store original camera speed once so we can restore later
+        if (originalCameraSpeed < 0f) {
+            originalCameraSpeed = cam.getSmoothSpeed();
+        }
+
         // Bind the camera's follow target to this GameObject
         cam.setFollowTarget(parent);
-
-        // Override smooth speed if set
-        if (smoothSpeed > 0f) {
-            cam.setSmoothSpeed(smoothSpeed);
-        }
 
         // Snapping on start — teleport the camera to the target instantly
         if (snapOnStart && !hasSnapped) {
             hasSnapped = true;
             cam.setSmoothSpeed(1.0f);
+        } else {
+            // Restore configured or original speed on subsequent frames
+            if (smoothSpeed > 0f) {
+                cam.setSmoothSpeed(smoothSpeed);
+            } else if (originalCameraSpeed > 0f) {
+                cam.setSmoothSpeed(originalCameraSpeed);
+            }
         }
     }
 

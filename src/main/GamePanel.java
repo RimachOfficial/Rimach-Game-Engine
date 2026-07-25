@@ -356,12 +356,30 @@ public class GamePanel extends JPanel {
         // Ensure this panel's InputManager is active during script updates
         InputManager.setCurrent(inputManager);
 
-        if (main.Main.activeScene != null && main.Main.activeScene.GetGameObjects() != null) {
-            // Iterate only root objects — UpdateEachScriptTheGameObjectHas() already
-            // recurses into children, so flattening would cause double-processing.
-            for (GameObject obj : main.Main.activeScene.GetGameObjects()) {
-                obj.UpdateEachScriptTheGameObjectHas();
+        if (main.Main.activeScene == null || main.Main.activeScene.GetGameObjects() == null) return;
+
+        // 1. Clear the collision system for this frame
+        engine.CollisionSystem cs = main.Main.getCollisionSystem();
+        if (cs != null) {
+            cs.clear();
+        }
+
+        // 2. Run all script phases (EarlyUpdate → Update → LateUpdate → FixedUpdate)
+        //    EarlyUpdate registers colliders via UIColliderComponent;
+        //    Update performs movement.
+        for (GameObject obj : main.Main.activeScene.GetGameObjects()) {
+            obj.UpdateEachScriptTheGameObjectHas();
+        }
+
+        // 3. Save pre-collision positions for per-axis slide resolution
+        //    and resolve entity-entity collisions via spatial grid
+        if (cs != null) {
+            java.util.Map<GameObject, int[]> prevPositions = new java.util.HashMap<>();
+            for (GameObject obj : main.Main.activeScene.getAllGameObjectsFlat()) {
+                if (!obj.isActive()) continue;
+                prevPositions.put(obj, new int[]{obj.getGameObject_XPos(), obj.getGameObject_YPos()});
             }
+            cs.resolveAll(prevPositions);
         }
     }
 

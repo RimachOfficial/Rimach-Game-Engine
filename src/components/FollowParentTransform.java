@@ -64,6 +64,11 @@ public class FollowParentTransform implements ScriptObject {
 
         parent.setGameObject_XPos(par.getGameObject_XPos() + offsetX);
         parent.setGameObject_YPos(par.getGameObject_YPos() + offsetY);
+
+        // Clear the positionChanged flag AFTER setting position, so that
+        // setGameObject_XPos/YPos doesn't re-trigger it and cause
+        // recalculateOffset to corrupt the offset on the next frame.
+        parent.clearPositionChanged();
     }
 
     @Override
@@ -82,6 +87,10 @@ public class FollowParentTransform implements ScriptObject {
 
         parent.setGameObject_XPos(par.getGameObject_XPos() + offsetX);
         parent.setGameObject_YPos(par.getGameObject_YPos() + offsetY);
+
+        // Clear the positionChanged flag AFTER setting position, so that
+        // setGameObject_XPos/YPos doesn't re-trigger it.
+        parent.clearPositionChanged();
     }
 
     // ==========================================

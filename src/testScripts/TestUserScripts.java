@@ -288,8 +288,9 @@ public class TestUserScripts {
     private void testEnemyAI_Defaults() {
         EnemyAI ai = new EnemyAI();
         assertEqual("EnemyAI: default playerObjectName", "Player", ai.playerObjectName);
-        assertEqual("EnemyAI: default speed", 3, ai.speed);
-        assertEqual("EnemyAI: default repathInterval", 0.5f, ai.repathInterval);
+        assertEqual("EnemyAI: default patrolSpeed", 2, ai.patrolSpeed);
+        assertEqual("EnemyAI: default chaseSpeed", 4, ai.chaseSpeed);
+        assertEqual("EnemyAI: default detectionRange", 150f, ai.detectionRange);
     }
 
     // ==========================================

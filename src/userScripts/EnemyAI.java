@@ -88,6 +88,21 @@ public class EnemyAI implements ScriptObject {
     private transient int spawnX, spawnY;
     private static final float RETURN_TO_SPAWN_DIST = 32f;  // pixels — close enough to resume patrol
 
+    // ---- Path recalculation throttling — distance-based trigger ----
+    /** Tracks the last target position that triggered a path recalc. */
+    private transient int lastPathTargetX = Integer.MIN_VALUE;
+    private transient int lastPathTargetY = Integer.MIN_VALUE;
+    /** Minimum distance the target must move before a path recalc is forced (pixels). */
+    private static final float PATH_RECALC_DIST_THRESHOLD = 32f;
+    /** Distance tolerance for arriving at a waypoint (avoids exact-equality jitter). */
+    private static final float WAYPOINT_ARRIVAL_TOLERANCE = 3.5f;
+
+    // ---- Separation steering constants ----
+    /** Radius for separation force (pixels). */
+    private static final float SEPARATION_RADIUS = 40f;
+    /** Strength of the separation repulsion force (pixels/sec). */
+    private static final float SEPARATION_STRENGTH = 30f;
+
     // ---- Return-to-spawn pathfinding ----
     private transient List<Pathfinding.Point> returnToSpawnPath = null;
     private transient int returnToSpawnPathIndex = 0;
@@ -374,10 +389,21 @@ public class EnemyAI implements ScriptObject {
         if (!needsRecalc && recalculatePathTimer >= PATH_RECALC_INTERVAL) {
             needsRecalc = true;
         }
+        // Distance-based trigger: recalculate if player moved significantly
+        if (!needsRecalc) {
+            int playerGX = player.getGameObject_XPos();
+            int playerGY = player.getGameObject_YPos();
+            float d = MathUtils.distance(lastPathTargetX, lastPathTargetY, playerGX, playerGY);
+            if (d > PATH_RECALC_DIST_THRESHOLD) {
+                needsRecalc = true;
+            }
+        }
 
         if (needsRecalc) {
             recalculatePathTimer = 0f;
             currentPathIndex = 0;
+            lastPathTargetX = player.getGameObject_XPos();
+            lastPathTargetY = player.getGameObject_YPos();
 
             // If no walkability grid is available, fall back to direct movement
             if (walkableGrid == null || tilemap == null) {
@@ -427,6 +453,8 @@ public class EnemyAI implements ScriptObject {
     /**
      * Smoothly eases toward the next waypoint in the current path.
      * Advances to the next waypoint when the enemy is close enough.
+     * Uses distance tolerance to prevent node overshooting jitter,
+     * and adds separation steering to prevent enemy stacking.
      */
     private void followPath(GameObject parent) {
         if (currentPath == null || currentPathIndex >= currentPath.size()) return;
@@ -436,15 +464,35 @@ public class EnemyAI implements ScriptObject {
         float cx = parent.getGameObject_XPos();
         float cy = parent.getGameObject_YPos();
 
+        // --- Apply separation steering force (anti-stacking) ---
+        float sepX = 0f, sepY = 0f;
+        if (main.Main.activeScene != null) {
+            for (GameObject other : main.Main.activeScene.getAllGameObjectsFlat()) {
+                if (other == parent) continue;
+                // Only separate from other enemies (objects with EnemyAI)
+                if (other.GetComponent(EnemyAI.class) == null) continue;
+
+                float dx = parent.getGameObject_XPos() - other.getGameObject_XPos();
+                float dy = parent.getGameObject_YPos() - other.getGameObject_YPos();
+                float dist = MathUtils.distance(0, 0, dx, dy);
+                if (dist > 0 && dist < SEPARATION_RADIUS) {
+                    float strength = (1f - dist / SEPARATION_RADIUS) * SEPARATION_STRENGTH * cachedDeltaSec;
+                    sepX += (dx / dist) * strength;
+                    sepY += (dy / dist) * strength;
+                }
+            }
+        }
+
         float t = lerpCoeff(chaseSpeed, lerpSmoothFactor);
-        float nx = MathUtils.lerp(cx, target.x, t);
-        float ny = MathUtils.lerp(cy, target.y, t);
+        float nx = MathUtils.lerp(cx, target.x + sepX, t);
+        float ny = MathUtils.lerp(cy, target.y + sepY, t);
 
         parent.setGameObject_XPos(Math.round(nx));
         parent.setGameObject_YPos(Math.round(ny));
 
+        // Distance-tolerance arrival check — prevents oscillation jitter
         float distToTarget = MathUtils.distance(nx, ny, target.x, target.y);
-        if (distToTarget <= 1.5f) {
+        if (distToTarget <= WAYPOINT_ARRIVAL_TOLERANCE) {
             currentPathIndex++;
         }
     }

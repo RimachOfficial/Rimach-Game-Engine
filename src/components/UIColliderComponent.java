@@ -87,6 +87,9 @@ public class UIColliderComponent implements ScriptObject {
     /** Whether tilemap init has been attempted. */
     private transient boolean tilemapInitAttempted = false;
 
+    /** Reference to the engine-wide collision system, resolved once per frame. */
+    private transient engine.CollisionSystem collisionSystem = null;
+
     // ==========================================
     // ScriptObject LIFECYCLE
     // ==========================================
@@ -96,6 +99,14 @@ public class UIColliderComponent implements ScriptObject {
         // Always save position for entity collision resolution
         prevX = parent.getGameObject_XPos();
         prevY = parent.getGameObject_YPos();
+
+        // Register with the engine-wide CollisionSystem for spatial-grid collision
+        if (collisionSystem == null) {
+            collisionSystem = main.Main.getCollisionSystem();
+        }
+        if (collisionSystem != null) {
+            collisionSystem.registerCollider(parent, getBoundingBox(parent));
+        }
 
         if (enableTileCollision) {
             if (!tilemapInitAttempted) {
@@ -131,54 +142,10 @@ public class UIColliderComponent implements ScriptObject {
         }
 
         // ================================================================
-        // STEP 2: Entity-entity collision resolution (per-axis slide)
-        // Prevents this object from overlapping other colliders in the scene
-        // (e.g. enemies clipping into the player or into each other).
+        // Entity-entity collision is now handled by the engine-wide
+        // CollisionSystem (spatial grid) after all scripts have updated.
+        // This per-component resolution is removed to avoid O(N²) overhead.
         // ================================================================
-        resolveEntityCollision(parent);
-    }
-
-    /**
-     * Per-axis entity-entity collision resolution.
-     * Tests X movement with Y held at the frame-start position, then tests Y
-     * movement with the resolved X. This allows sliding along other entities
-     * just like sliding along tilemap walls.
-     */
-    private void resolveEntityCollision(GameObject parent) {
-        if (Main.activeScene == null) return;
-
-        List<GameObject> allObjects = Main.activeScene.getAllGameObjectsFlat();
-        if (allObjects == null || allObjects.isEmpty()) return;
-
-        int currX = parent.getGameObject_XPos();
-        int currY = parent.getGameObject_YPos();
-
-        // --- Test X with Y held at frame-start ---
-        parent.setGameObject_YPos(prevY);
-        parent.setGameObject_XPos(currX);
-        if (isOverlappingAny(parent, allObjects)) {
-            parent.setGameObject_XPos(prevX); // revert only X
-        }
-
-        // --- Test Y with resolved X ---
-        int resolvedX = parent.getGameObject_XPos();
-        parent.setGameObject_YPos(currY);
-        parent.setGameObject_XPos(resolvedX);
-        if (isOverlappingAny(parent, allObjects)) {
-            parent.setGameObject_YPos(prevY); // revert only Y
-        }
-    }
-
-    /**
-     * Returns true if the parent's collider overlaps any other collider
-     * in the given list (excluding itself).
-     */
-    private boolean isOverlappingAny(GameObject parent, List<GameObject> others) {
-        for (GameObject other : others) {
-            if (other == parent) continue;
-            if (isOverlapping(parent, other)) return true;
-        }
-        return false;
     }
 
     @Override
