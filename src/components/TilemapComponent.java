@@ -467,8 +467,8 @@ public class TilemapComponent implements ScriptObject {
         int mh = getMapHeight();
         if (tw <= 0 || th <= 0) return false;
 
-        int col = (int) (pixelX / tw);
-        int row = (int) (pixelY / th);
+        int col = (int) Math.floor(pixelX / tw);
+        int row = (int) Math.floor(pixelY / th);
         if (col < 0 || col >= mw) return true;
         if (row < 0 || row >= mh) return true;
 
@@ -551,7 +551,7 @@ public class TilemapComponent implements ScriptObject {
     public int pixelToTileX(float pixelX) {
         int tw = getTileWidth();
         if (tw <= 0) return -1;
-        int col = (int) (pixelX / tw);
+        int col = (int) Math.floor(pixelX / tw);
         if (col < 0 || col >= getMapWidth()) return -1;
         return col;
     }
@@ -565,7 +565,7 @@ public class TilemapComponent implements ScriptObject {
     public int pixelToTileY(float pixelY) {
         int th = getTileHeight();
         if (th <= 0) return -1;
-        int row = (int) (pixelY / th);
+        int row = (int) Math.floor(pixelY / th);
         if (row < 0 || row >= getMapHeight()) return -1;
         return row;
     }

@@ -351,9 +351,7 @@ public class TestComponents {
         assertEqual("UIColliderComponent: default offsetX", 0, col.offsetX);
         assertEqual("UIColliderComponent: default offsetY", 0, col.offsetY);
         assertTrue("UIColliderComponent: default showDebug", col.showDebug);
-        assertFalse("UIColliderComponent: default enableTileCollision", col.enableTileCollision);
-        assertTrue("UIColliderComponent: default checkCorners", col.checkCorners);
-        assertEqual("UIColliderComponent: execution order", 10, col.getExecutionOrder());
+        assertEqual("UIColliderComponent: execution order", 0, col.getExecutionOrder());
     }
 
     private void testUIColliderComponent_BoundingBox() {

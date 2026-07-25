@@ -14,8 +14,10 @@ import java.awt.Graphics2D;
  * - 'Render' allows you to draw custom graphics directly to the screen.
  * 
  * Collision Detection:
- * - Attach a UIColliderComponent to this object and the target object.
- * - Use isOverlapping() to check for collisions before moving.
+ * - Attach a UIColliderComponent for automatic tilemap and entity collision.
+ * - Entity-entity collision is resolved by the engine's CollisionSystem
+ *   using a spatial grid for efficiency. No per-script collision loops needed.
+ * - Use isOverlapping() to detect overlaps (read-only) for triggers/damage.
  */
 public class SampleScript implements ScriptObject {
     
@@ -35,35 +37,13 @@ public class SampleScript implements ScriptObject {
 
     @Override
     public void Update(GameObject parent) {
-        // --- Collision-aware movement example ---
-        // Retrieve this object's collider component
-        UIColliderComponent collider = parent.GetComponent(UIColliderComponent.class);
-        
-        // Calculate the next position
-        int nextX = parent.getGameObject_XPos() + speed;
-        
-        // Check if moving would cause a collision
-        boolean canMove = true;
-        if (collider != null) {
-            // Temporarily move to the next position and check all other objects
-            parent.setGameObject_XPos(nextX);
-            
-            for (GameObject other : getSceneObjects(parent)) {
-                if (other == parent) continue;
-                if (collider.isOverlapping(parent, other)) {
-                    canMove = false;
-                    break;
-                }
-            }
-            
-            // Revert if blocked, keep the new position if clear
-            if (!canMove) {
-                parent.setGameObject_XPos(parent.getGameObject_XPos() - speed);
-            }
-        } else {
-            // No collider attached — move freely
-            parent.setGameObject_XPos(nextX);
-        }
+        // --- Free movement — collision is resolved by the engine ---
+        // UIColliderComponent handles tilemap collision in its own Update().
+        // The engine's CollisionSystem handles entity-entity collision
+        // via spatial grid after all scripts have run.
+        //
+        // So scripts just move freely!
+        parent.setGameObject_XPos(parent.getGameObject_XPos() + speed);
     }
 
     @Override

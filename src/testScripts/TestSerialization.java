@@ -220,8 +220,6 @@ public class TestSerialization {
         collider.offsetX = -20;
         collider.offsetY = -10;
         collider.showDebug = false;
-        collider.enableTileCollision = true;
-        collider.checkCorners = false;
         player.Add_Script(collider);
 
         // ParticleEffectComponent — non-default with Color

@@ -338,6 +338,8 @@ public class GamePanel extends JPanel {
             gameLoop = null;
         }
         engine.ParticleEmitter.clear();
+        // Clear stale static state from runtime scripts
+        userScripts.EnemyAI.clearAll();
         SwingUtilities.invokeLater(() -> {
             if (fpsLabel != null)
                 fpsLabel.setText("FPS: 0");
@@ -358,28 +360,46 @@ public class GamePanel extends JPanel {
 
         if (main.Main.activeScene == null || main.Main.activeScene.GetGameObjects() == null) return;
 
-        // 1. Clear the collision system for this frame
+        // 1. Ensure the tilemap is registered with the collision system
         engine.CollisionSystem cs = main.Main.getCollisionSystem();
         if (cs != null) {
             cs.clear();
-        }
 
-        // 2. Run all script phases (EarlyUpdate → Update → LateUpdate → FixedUpdate)
-        //    EarlyUpdate registers colliders via UIColliderComponent;
-        //    Update performs movement.
-        for (GameObject obj : main.Main.activeScene.GetGameObjects()) {
-            obj.UpdateEachScriptTheGameObjectHas();
-        }
-
-        // 3. Save pre-collision positions for per-axis slide resolution
-        //    and resolve entity-entity collisions via spatial grid
-        if (cs != null) {
-            java.util.Map<GameObject, int[]> prevPositions = new java.util.HashMap<>();
-            for (GameObject obj : main.Main.activeScene.getAllGameObjectsFlat()) {
-                if (!obj.isActive()) continue;
-                prevPositions.put(obj, new int[]{obj.getGameObject_XPos(), obj.getGameObject_YPos()});
+            // Auto-find and register a TilemapComponent if one exists and isn't registered
+            if (cs.getTilemap() == null) {
+                for (GameObject obj : main.Main.activeScene.getAllGameObjectsFlat()) {
+                    components.TilemapComponent tm = obj.GetComponent(components.TilemapComponent.class);
+                    if (tm != null) {
+                        cs.setTilemap(tm);
+                        break;
+                    }
+                }
             }
-            cs.resolveAll(prevPositions);
+        }
+
+        // 2. Per-phase sweeps across ALL objects (global phase ordering)
+        //    Phase order: EarlyUpdate → Update → FixedUpdate → LateUpdate
+        //    This guarantees colliders are registered (EarlyUpdate) BEFORE
+        //    any overlap queries run (Update/FixedUpdate).
+
+        // Phase 1: EarlyUpdate — register colliders, input polling
+        for (GameObject obj : main.Main.activeScene.GetGameObjects()) {
+            obj.runPhaseEarlyUpdate();
+        }
+
+        // Phase 2: Update — gameplay logic, overlap detection
+        for (GameObject obj : main.Main.activeScene.GetGameObjects()) {
+            obj.runPhaseUpdate();
+        }
+
+        // Phase 3: FixedUpdate — physics, moveAndCollide
+        for (GameObject obj : main.Main.activeScene.GetGameObjects()) {
+            obj.runPhaseFixedUpdate();
+        }
+
+        // Phase 4: LateUpdate — camera follow, UI positioning
+        for (GameObject obj : main.Main.activeScene.GetGameObjects()) {
+            obj.runPhaseLateUpdate();
         }
     }
 

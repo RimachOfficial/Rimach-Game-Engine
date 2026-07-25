@@ -29,8 +29,8 @@ import java.util.concurrent.ForkJoinPool;
  * <h3>Dynamic Obstacles (Callback Overload)</h3>
  * <p>
  * In addition to the fixed boolean grid method, a callback-based overload is
- * available: {@link #findPath(int, int, int, int, WalkableCallback)}. Instead of
- * passing a pre-built grid, you provide a {@link WalkableCallback} function that
+ * available: {@link #findPath(int, int, int, int, WalkableCallback, int, int)}.
+ * Instead of passing a pre-built grid, you provide a {@link WalkableCallback} function that
  * is queried on-demand during A* expansion. This allows dynamic obstacles
  * (e.g., moving entities, player position) to be incorporated without rebuilding
  * the entire grid each frame.
@@ -80,6 +80,89 @@ public final class Pathfinding {
         boolean isWalkable(int gridX, int gridY);
     }
 
+    // ==========================================
+    // INTERNAL HELPER — shared A* core loop
+    // ==========================================
+
+    /**
+     * Shared A* search loop used by both grid-based and callback-based overloads.
+     * <p>
+     * The walkability of each cell is determined by the provided {@code isWalkable}
+     * callback. The grid dimensions are given by {@code width} x {@code height}.
+     * </p>
+     *
+     * @param startX     grid x of start cell
+     * @param startY     grid y of start cell
+     * @param endX       grid x of end cell
+     * @param endY       grid y of end cell
+     * @param isWalkable callback to test walkability (must handle bounds internally)
+     * @param width      number of columns in the grid
+     * @param height     number of rows in the grid
+     * @return ordered list of Points, or empty list if no path
+     */
+    private static List<Point> astarSearch(int startX, int startY, int endX, int endY,
+                                           WalkableCallback isWalkable, int width, int height) {
+        // A* open set
+        PriorityQueue<Node> openSet = new PriorityQueue<>();
+        boolean[][] closedSet = new boolean[width][height];
+        boolean[][] inOpenSet  = new boolean[width][height];
+        Node[][] cameFrom = new Node[width][height];
+        float[][] gScore = new float[width][height];
+
+        for (int x = 0; x < width; x++) {
+            for (int y = 0; y < height; y++) {
+                gScore[x][y] = Float.MAX_VALUE;
+            }
+        }
+
+        gScore[startX][startY] = 0;
+        Node startNode = new Node(startX, startY, heuristic(startX, startY, endX, endY));
+        openSet.add(startNode);
+        inOpenSet[startX][startY] = true;
+
+        // 4-directional movement (change to 8 for diagonals)
+        int[] dx = {1, -1, 0, 0};
+        int[] dy = {0, 0, 1, -1};
+
+        while (!openSet.isEmpty()) {
+            Node current = openSet.poll();
+            inOpenSet[current.x][current.y] = false;
+
+            if (current.x == endX && current.y == endY) {
+                return reconstructPath(cameFrom, current);
+            }
+
+            closedSet[current.x][current.y] = true;
+
+            for (int i = 0; i < 4; i++) {
+                int nx = current.x + dx[i];
+                int ny = current.y + dy[i];
+
+                if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+                if (closedSet[nx][ny]) continue;
+                if (!isWalkable.isWalkable(nx, ny)) continue;
+
+                float tentativeG = gScore[current.x][current.y] + 1f;
+                if (tentativeG < gScore[nx][ny]) {
+                    cameFrom[nx][ny] = current;
+                    gScore[nx][ny] = tentativeG;
+                    float f = tentativeG + heuristic(nx, ny, endX, endY);
+
+                    if (!inOpenSet[nx][ny]) {
+                        openSet.add(new Node(nx, ny, f));
+                        inOpenSet[nx][ny] = true;
+                    }
+                }
+            }
+        }
+
+        return Collections.emptyList(); // no path found
+    }
+
+    // ==========================================
+    // GRID-BASED PATHFINDING
+    // ==========================================
+
     /**
      * Finds a path from {@code (startX, startY)} to {@code (endX, endY)}
      * on the given walkability grid using A*.
@@ -101,12 +184,12 @@ public final class Pathfinding {
             return Collections.emptyList();
         }
 
-        int rows = grid.length;
-        int cols = grid[0].length;
+        int width  = grid.length;      // grid.length is the number of columns (X dimension)
+        int height = grid[0].length;   // grid[0].length is the number of rows (Y dimension)
 
         // Validate bounds
-        if (startX < 0 || startX >= rows || startY < 0 || startY >= cols ||
-            endX < 0 || endX >= rows || endY < 0 || endY >= cols) {
+        if (startX < 0 || startX >= width || startY < 0 || startY >= height ||
+            endX < 0 || endX >= width || endY < 0 || endY >= height) {
             return Collections.emptyList();
         }
 
@@ -115,58 +198,13 @@ public final class Pathfinding {
             return Collections.emptyList();
         }
 
-        // A* open set
-        PriorityQueue<Node> openSet = new PriorityQueue<>();
-        boolean[][] closedSet = new boolean[rows][cols];
-        Node[][] cameFrom = new Node[rows][cols];
-        float[][] gScore = new float[rows][cols];
-
-        for (int x = 0; x < rows; x++) {
-            for (int y = 0; y < cols; y++) {
-                gScore[x][y] = Float.MAX_VALUE;
-            }
-        }
-
-        gScore[startX][startY] = 0;
-        openSet.add(new Node(startX, startY, heuristic(startX, startY, endX, endY)));
-
-        // 4-directional movement (change to 8 for diagonals)
-        int[] dx = {1, -1, 0, 0};
-        int[] dy = {0, 0, 1, -1};
-
-        while (!openSet.isEmpty()) {
-            Node current = openSet.poll();
-
-            if (current.x == endX && current.y == endY) {
-                return reconstructPath(cameFrom, current);
-            }
-
-            closedSet[current.x][current.y] = true;
-
-            for (int i = 0; i < 4; i++) {
-                int nx = current.x + dx[i];
-                int ny = current.y + dy[i];
-
-                if (nx < 0 || nx >= rows || ny < 0 || ny >= cols) continue;
-                if (closedSet[nx][ny]) continue;
-                if (!grid[nx][ny]) continue;
-
-                float tentativeG = gScore[current.x][current.y] + 1f;
-                if (tentativeG < gScore[nx][ny]) {
-                    cameFrom[nx][ny] = current;
-                    gScore[nx][ny] = tentativeG;
-                    float f = tentativeG + heuristic(nx, ny, endX, endY);
-
-                    Node neighbor = new Node(nx, ny, f);
-                    if (!openSet.contains(neighbor)) {
-                        openSet.add(neighbor);
-                    }
-                }
-            }
-        }
-
-        return Collections.emptyList(); // no path found
+        // Wrap grid in a callback and delegate to shared core
+        return astarSearch(startX, startY, endX, endY, (x, y) -> grid[x][y], width, height);
     }
+
+    // ==========================================
+    // DYNAMIC OBSTACLE GRID BUILDER
+    // ==========================================
 
     /**
      * Creates a grid for pathfinding by cloning the base walkability grid and
@@ -197,10 +235,11 @@ public final class Pathfinding {
         if (obstacleBoxes == null) return grid;
 
         for (BoundingBox box : obstacleBoxes) {
-            int minGX = Math.max(0, (int)(box.x / cellSize));
-            int minGY = Math.max(0, (int)(box.y / cellSize));
-            int maxGX = Math.min(gridW - 1, (int)((box.x + box.width - 1) / cellSize));
-            int maxGY = Math.min(gridH - 1, (int)((box.y + box.height - 1) / cellSize));
+            // Use Math.floor to handle negative coordinates correctly
+            int minGX = Math.max(0, (int)Math.floor(box.x / cellSize));
+            int minGY = Math.max(0, (int)Math.floor(box.y / cellSize));
+            int maxGX = Math.min(gridW - 1, (int)Math.floor((box.x + box.width - 1) / cellSize));
+            int maxGY = Math.min(gridH - 1, (int)Math.floor((box.y + box.height - 1) / cellSize));
             for (int gx = minGX; gx <= maxGX; gx++) {
                 for (int gy = minGY; gy <= maxGY; gy++) {
                     grid[gx][gy] = false;
@@ -209,6 +248,10 @@ public final class Pathfinding {
         }
         return grid;
     }
+
+    // ==========================================
+    // ASYNC VARIANT
+    // ==========================================
 
     /**
      * Async variant of {@link #findPath(int, int, int, int, boolean[][])}.
@@ -230,9 +273,14 @@ public final class Pathfinding {
             ForkJoinPool.commonPool());
     }
 
+    // ==========================================
+    // CONVENIENCE METHOD (GameObject → world-space)
+    // ==========================================
+
     /**
      * Convenience method: finds a path between two GameObjects using a grid
-     * with the given cell size. Converts world pixel positions to grid cells.
+     * with the given cell size. Converts world pixel positions to grid cells
+     * using Math.floor (handles negative coordinates) and clamps to grid bounds.
      *
      * @param start    the starting GameObject
      * @param end      the target GameObject
@@ -242,11 +290,21 @@ public final class Pathfinding {
      */
     public static List<Point> findPath(GameObject start, GameObject end, boolean[][] grid, int cellSize) {
         if (start == null || end == null) return Collections.emptyList();
+        if (grid == null || grid.length == 0 || grid[0].length == 0) return Collections.emptyList();
 
-        int startGridX = start.getGameObject_XPos() / cellSize;
-        int startGridY = start.getGameObject_YPos() / cellSize;
-        int endGridX = end.getGameObject_XPos() / cellSize;
-        int endGridY = end.getGameObject_YPos() / cellSize;
+        int width  = grid.length;
+        int height = grid[0].length;
+
+        // Convert pixel positions to tile coords using Math.floor, then clamp
+        int startGridX = (int)Math.floor(start.getGameObject_XPos() / (float)cellSize);
+        int startGridY = (int)Math.floor(start.getGameObject_YPos() / (float)cellSize);
+        int endGridX   = (int)Math.floor(end.getGameObject_XPos() / (float)cellSize);
+        int endGridY   = (int)Math.floor(end.getGameObject_YPos() / (float)cellSize);
+
+        startGridX = Math.max(0, Math.min(width  - 1, startGridX));
+        startGridY = Math.max(0, Math.min(height - 1, startGridY));
+        endGridX   = Math.max(0, Math.min(width  - 1, endGridX));
+        endGridY   = Math.max(0, Math.min(height - 1, endGridY));
 
         List<Point> gridPath = findPath(startGridX, startGridY, endGridX, endGridY, grid);
 
@@ -303,57 +361,8 @@ public final class Pathfinding {
             return Collections.emptyList();
         }
 
-        // A* open set
-        PriorityQueue<Node> openSet = new PriorityQueue<>();
-        boolean[][] closedSet = new boolean[gridWidth][gridHeight];
-        Node[][] cameFrom = new Node[gridWidth][gridHeight];
-        float[][] gScore = new float[gridWidth][gridHeight];
-
-        for (int x = 0; x < gridWidth; x++) {
-            for (int y = 0; y < gridHeight; y++) {
-                gScore[x][y] = Float.MAX_VALUE;
-            }
-        }
-
-        gScore[startX][startY] = 0;
-        openSet.add(new Node(startX, startY, heuristic(startX, startY, endX, endY)));
-
-        // 4-directional movement (change to 8 for diagonals)
-        int[] dx = {1, -1, 0, 0};
-        int[] dy = {0, 0, 1, -1};
-
-        while (!openSet.isEmpty()) {
-            Node current = openSet.poll();
-
-            if (current.x == endX && current.y == endY) {
-                return reconstructPath(cameFrom, current);
-            }
-
-            closedSet[current.x][current.y] = true;
-
-            for (int i = 0; i < 4; i++) {
-                int nx = current.x + dx[i];
-                int ny = current.y + dy[i];
-
-                if (nx < 0 || nx >= gridWidth || ny < 0 || ny >= gridHeight) continue;
-                if (closedSet[nx][ny]) continue;
-                if (!callback.isWalkable(nx, ny)) continue;
-
-                float tentativeG = gScore[current.x][current.y] + 1f;
-                if (tentativeG < gScore[nx][ny]) {
-                    cameFrom[nx][ny] = current;
-                    gScore[nx][ny] = tentativeG;
-                    float f = tentativeG + heuristic(nx, ny, endX, endY);
-
-                    Node neighbor = new Node(nx, ny, f);
-                    if (!openSet.contains(neighbor)) {
-                        openSet.add(neighbor);
-                    }
-                }
-            }
-        }
-
-        return Collections.emptyList(); // no path found
+        // Delegate to shared A* core
+        return astarSearch(startX, startY, endX, endY, callback, gridWidth, gridHeight);
     }
 
     // ==========================================

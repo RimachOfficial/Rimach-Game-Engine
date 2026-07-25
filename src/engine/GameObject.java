@@ -72,30 +72,64 @@ public class GameObject {
      * and simply iterates the raw script list (insertion order).
      * </p>
      */
+    /**
+     * Runs all 4 lifecycle phases (EarlyUpdate → Update → FixedUpdate → LateUpdate)
+     * on this object and its children, in the legacy interleaved manner.
+     * <p>
+     * <b>Deprecated:</b> Use the per-phase sweep methods instead, which are
+     * called by the engine's {@code updateEachObject()} for proper global
+     * phase ordering (all EarlyUpdates → all Updates → all FixedUpdates → all LateUpdates).
+     * </p>
+     */
+    @Deprecated
     public void UpdateEachScriptTheGameObjectHas() {
-        // Phase 1: EarlyUpdate
+        runPhaseEarlyUpdate();
+        runPhaseUpdate();
+        runPhaseFixedUpdate();
+        runPhaseLateUpdate();
+    }
+
+    // ==========================================
+    // PER-PHASE SWEEP METHODS
+    // ==========================================
+
+    /** Runs EarlyUpdate on this object and all descendants. */
+    public void runPhaseEarlyUpdate() {
         for (ScriptObject s : this.scripts) {
             s.EarlyUpdate(this);
         }
+        for (GameObject child : this.children) {
+            child.runPhaseEarlyUpdate();
+        }
+    }
 
-        // Phase 2: Update
+    /** Runs Update on this object and all descendants. */
+    public void runPhaseUpdate() {
         for (ScriptObject s : this.scripts) {
             s.Update(this);
         }
+        for (GameObject child : this.children) {
+            child.runPhaseUpdate();
+        }
+    }
 
-        // Phase 3: LateUpdate
+    /** Runs LateUpdate on this object and all descendants. */
+    public void runPhaseLateUpdate() {
         for (ScriptObject s : this.scripts) {
             s.LateUpdate(this);
         }
+        for (GameObject child : this.children) {
+            child.runPhaseLateUpdate();
+        }
+    }
 
-        // Phase 4: FixedUpdate (currently runs once per frame; can be moved to fixed timestep later)
+    /** Runs FixedUpdate on this object and all descendants. */
+    public void runPhaseFixedUpdate() {
         for (ScriptObject s : this.scripts) {
             s.FixedUpdate(this);
         }
-
-        // Recurse into children
         for (GameObject child : this.children) {
-            child.UpdateEachScriptTheGameObjectHas();
+            child.runPhaseFixedUpdate();
         }
     }
 

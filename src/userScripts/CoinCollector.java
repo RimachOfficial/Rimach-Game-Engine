@@ -12,23 +12,22 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.util.ArrayList;
 import java.util.List;
+import main.Main;
 import main.ConsolePanel;
 
 /**
  * Coin Collector Demo Script
  * 
- * Demonstrates the full new API:
- *   - parent.GetComponent(UIColliderComponent.class)     → single component lookup
- *   - parent.GetComponents(ScriptObject.class)             → multi-component lookup
- *   - GameObject.Find("Coin 1")                            → find an object by name
- *   - GameObject.FindComponent("Score Display", UILabelComponent.class) → find component on another object
- *   - collider.isOverlapping(parent, other)                → collision detection
- *   - ConsolePanel.writeLine()                             → engine console logging
+ * Demonstrates:
+ *   - Movement using engine CollisionSystem.moveAndCollide()
+ *   - Overlap detection via CollisionSystem.getOverlapping()
+ *   - GameObject.Find() to locate objects by name
+ *   - Console logging
  */
 public class CoinCollector implements ScriptObject {
 
     // ==========================================
-    // INSPECTOR VARIABLES (visible in editor)
+    // INSPECTOR VARIABLES
     // ==========================================
     public int speed = 5;
     public int score = 0;
@@ -36,6 +35,7 @@ public class CoinCollector implements ScriptObject {
     public float screenShakeIntencity;
     public float screenShakeDuration;
     public UILabelComponent scoreLabel;
+
     // ==========================================
     // RUNTIME STATE
     // ==========================================
@@ -46,18 +46,11 @@ public class CoinCollector implements ScriptObject {
     @Override
     public void Update(GameObject parent) {
         // ---------------------------------------------------------------
-        // DEMO 1: parent.GetComponent() — Get a specific component on self
+        // Demo: Get components and find coins
         // ---------------------------------------------------------------
         UIColliderComponent collider = parent.GetComponent(UIColliderComponent.class);
-        if (collider == null) {
-            // No collider attached — can't do collision checks
-            return;
-        }
+        if (collider == null) return;
 
-        // ---------------------------------------------------------------
-        // DEMO 2: parent.GetComponents() — List ALL scripts attached to self
-        // ---------------------------------------------------------------
-        // Run this once to log how many components we have
         if (!coinsFound) {
             ArrayList<ScriptObject> allScripts = parent.GetComponents(ScriptObject.class);
             ConsolePanel.writeLine("CoinCollector: Player has " + allScripts.size() + " script(s) attached.");
@@ -67,84 +60,70 @@ public class CoinCollector implements ScriptObject {
             coinsFound = true;
         }
 
-        // ---------------------------------------------------------------
-        // DEMO 3: GameObject.Find() — Find coin objects by name
-        // ---------------------------------------------------------------
-        // Refresh the coin list every few frames so newly added coins work
+        // Refresh coin list periodically
         if (coinList.isEmpty() || updateCount % 10 == 0) {
             coinList.clear();
-            // Try to find all three coins
             for (int i = 1; i <= 3; i++) {
                 GameObject coin = GameObject.Find("Coin " + i);
-                if (coin != null) {
-                    coinList.add(coin);
-                }
+                if (coin != null) coinList.add(coin);
             }
         }
         updateCount++;
 
         // ---------------------------------------------------------------
-        // INPUT: Arrow key movement (entity collision resolved by UIColliderComponent)
+        // INPUT: Arrow key movement using CollisionSystem
         // ---------------------------------------------------------------
         InputManager input = InputManager.getCurrent();
+        if (input == null) return;
+
         int dx = 0, dy = 0;
+        if (input.isKeyDown(java.awt.event.KeyEvent.VK_LEFT) || input.isKeyDown(java.awt.event.KeyEvent.VK_A)) dx = -speed;
+        if (input.isKeyDown(java.awt.event.KeyEvent.VK_RIGHT) || input.isKeyDown(java.awt.event.KeyEvent.VK_D)) dx = speed;
+        if (input.isKeyDown(java.awt.event.KeyEvent.VK_UP) || input.isKeyDown(java.awt.event.KeyEvent.VK_W)) dy = -speed;
+        if (input.isKeyDown(java.awt.event.KeyEvent.VK_DOWN) || input.isKeyDown(java.awt.event.KeyEvent.VK_S)) dy = speed;
 
-        if (input.isKeyDown(java.awt.event.KeyEvent.VK_LEFT) || input.isKeyDown(java.awt.event.KeyEvent.VK_A)) {
-            dx = -speed;
-        }
-        if (input.isKeyDown(java.awt.event.KeyEvent.VK_RIGHT) || input.isKeyDown(java.awt.event.KeyEvent.VK_D)) {
-            dx = speed;
-        }
-        if (input.isKeyDown(java.awt.event.KeyEvent.VK_UP) || input.isKeyDown(java.awt.event.KeyEvent.VK_W)) {
-            dy = -speed;
-        }
-        if (input.isKeyDown(java.awt.event.KeyEvent.VK_DOWN) || input.isKeyDown(java.awt.event.KeyEvent.VK_S)) {
-            dy = speed;
+        if (dx != 0 || dy != 0) {
+            engine.CollisionSystem cs = Main.getCollisionSystem();
+            if (cs != null) {
+                cs.moveAndCollide(parent, dx, dy);
+            } else {
+                parent.setGameObject_XPos(parent.getGameObject_XPos() + dx);
+                parent.setGameObject_YPos(parent.getGameObject_YPos() + dy);
+            }
         }
 
-        // Apply movement — UIColliderComponent (order +10) will resolve entity-vs-entity
-        // and tilemap collisions with per-axis slide, so we just move freely here.
-        parent.setGameObject_XPos(parent.getGameObject_XPos() + dx);
-        parent.setGameObject_YPos(parent.getGameObject_YPos() + dy);
-
-        // Check coin overlaps (collectible objects named "Coin N")
-        for (GameObject other : getSceneObjects(parent)) {
-            if (other == parent) continue;
-            if (collider.isOverlapping(parent, other)) {
+        // ---------------------------------------------------------------
+        // Overlap detection for coin collection (via CollisionSystem)
+        // ---------------------------------------------------------------
+        engine.CollisionSystem cs = Main.getCollisionSystem();
+        if (cs != null) {
+            List<GameObject> overlapping = cs.getOverlapping(parent);
+            for (GameObject other : overlapping) {
+                if (other == parent) continue;
                 String otherName = other.Get_GameObjectName();
                 if (otherName != null && otherName.startsWith("Coin ")) {
-                    collectCoin(other, parent, scoreLabel);
+                    collectCoin(other, parent);
                 }
             }
         }
     }
 
-    /**
-     * Called when the player overlaps a coin.
-     * Teleports the coin to a random position and increments the score.
-     */
-    private void collectCoin(GameObject coin, GameObject player, UILabelComponent scoreLabel) {
-        // Teleport the coin to a random position (within reasonable bounds)
+    private void collectCoin(GameObject coin, GameObject player) {
         int newX = MathUtils.randomRangeInt(100, 600);
         int newY = MathUtils.randomRangeInt(80, 450);
         coin.setGameObject_XPos(newX);
         coin.setGameObject_YPos(newY);
 
-        // Increment the score
         score++;
-
         ScreenShake.shake(screenShakeIntencity, screenShakeDuration);
 
-        // Update the score label
         if (scoreLabel != null) {
             scoreLabel.targetText = "Score: " + score;
-            scoreLabel.text = scoreLabel.targetText; // Render() draws from 'text', not 'targetText'
+            scoreLabel.text = scoreLabel.targetText;
         }
 
-        // Log to the console
         ConsolePanel.writeLine(collectedMessage + " → Score is now " + score);
 
-        // Demo 5: Show that GetComponent works on the coin too
         UIShapeComponent coinShape = coin.GetComponent(UIShapeComponent.class);
         if (coinShape != null) {
             ConsolePanel.writeLine("  (Coin shape: " + (coinShape.isOval ? "oval" : "rectangle") + ", color=" + coinShape.hexColor + ")");
@@ -153,22 +132,10 @@ public class CoinCollector implements ScriptObject {
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
-        // Draw player label
         g2.setColor(Color.WHITE);
         g2.drawString("Player [" + score + "]", parent.getGameObject_XPos() - 15, parent.getGameObject_YPos() - 25);
     }
 
-    /**
-     * Helper to retrieve all GameObjects in the active scene.
-     */
-    private List<GameObject> getSceneObjects(GameObject parent) {
-        if (main.Main.activeScene != null) {
-            return main.Main.activeScene.getAllGameObjectsFlat();
-        }
-        return new java.util.ArrayList<>();
-    }
-
-    // Lower execution order = runs before most other scripts
     @Override
     public int getExecutionOrder() { return -10; }
 
