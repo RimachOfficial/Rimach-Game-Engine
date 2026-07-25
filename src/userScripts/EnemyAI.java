@@ -446,7 +446,10 @@ public class EnemyAI implements ScriptObject {
             followPath(parent);
         } else {
             currentPath = null;
-            moveDirectlyToward(parent, player);
+            // FIX: Do not forcefully move directly if the path is blocked.
+            // If the player is unreachable, the AI should wait/idle instead of
+            // violently lerping into solid walls.
+            // REMOVED: moveDirectlyToward(parent, player);
         }
     }
 
@@ -584,7 +587,8 @@ public class EnemyAI implements ScriptObject {
             returnToSpawnFollowPath(parent);
         } else {
             returnToSpawnPath = null;
-            moveDirectlyTowardPoint(parent, spawnX, spawnY, patrolSpeed);
+            // FIX: Prevent blind wall-ramming when returning to spawn.
+            // REMOVED: moveDirectlyTowardPoint(parent, spawnX, spawnY, patrolSpeed);
         }
     }
 

@@ -171,6 +171,12 @@ public class UIColliderComponent implements ScriptObject {
      * Returns {@code true} if any part of this object's collider bounding box
      * overlaps a blocked tile on the tilemap.
      * <p>
+     * Uses a dynamic grid-sampling approach: iterates through the bounding box
+     * using the tile dimensions as the step size. This guarantees no tile is
+     * skipped regardless of collider size, scaling efficiently to any bounding
+     * box while remaining O(k) where k = tiles covered.
+     * </p>
+     * <p>
      * Positions outside the tilemap bounds are treated as blocked by
      * {@link TilemapComponent#isBlocked(float, float)}, so entities are
      * pushed back into the playable area.
@@ -179,22 +185,42 @@ public class UIColliderComponent implements ScriptObject {
     private boolean isOnBlockedTile(GameObject parent) {
         BoundingBox box = getBoundingBox(parent);
 
-        if (checkCorners) {
-            // Check all four corners of the bounding box
-            float x1 = box.x;
-            float y1 = box.y;
-            float x2 = box.x + box.width - 1;
-            float y2 = box.y + box.height - 1;
-
-            return tilemap.isBlocked(x1, y1)    // top-left
-                || tilemap.isBlocked(x2, y1)    // top-right
-                || tilemap.isBlocked(x1, y2)    // bottom-left
-                || tilemap.isBlocked(x2, y2);   // bottom-right
-        } else {
-            // Single-point check (top-left corner only) — faster but may let
-            // the player clip into walls from the side.
+        // Single-point check for optimization if checkCorners is disabled
+        if (!checkCorners) {
             return tilemap.isBlocked(box.x, box.y);
         }
+
+        // DYNAMIC & EFFICIENT CHECK:
+        // Step through the bounding box using the tile size to ensure we never
+        // skip a grid cell. Assumes square tiles from getTileWidth().
+        float stepX = tilemap.getTileWidth();
+        float stepY = stepX; // Assuming square tiles
+
+        float maxX = box.x + box.width - 1;
+        float maxY = box.y + box.height - 1;
+
+        // 1. Check a grid of points inside the box
+        for (float x = box.x; x < maxX; x += stepX) {
+            for (float y = box.y; y < maxY; y += stepY) {
+                if (tilemap.isBlocked(x, y)) {
+                    return true;
+                }
+            }
+            // 2. Guarantee the bottom edge is checked for this X column
+            if (tilemap.isBlocked(x, maxY)) {
+                return true;
+            }
+        }
+
+        // 3. Guarantee the right edge is checked for every Y row
+        for (float y = box.y; y < maxY; y += stepY) {
+            if (tilemap.isBlocked(maxX, y)) {
+                return true;
+            }
+        }
+
+        // 4. Finally, guarantee the absolute bottom-right corner is checked
+        return tilemap.isBlocked(maxX, maxY);
     }
 
     /**
