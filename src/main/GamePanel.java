@@ -126,7 +126,7 @@ public class GamePanel extends JPanel {
                 engine.Scene loaded = engine.Scene.loadScene(BACKUP_FILE);
                 if (loaded != null) {
                     loaded.setFilePath(prePlayScenePath);
-                    main.Main.activeScene = loaded;
+                    main.Main.setActiveScene(loaded);
                     attachSceneListener(main.Main.activeScene);
                     main.Main.objpl.RefreshList();
                     main.Main.pwp.showObject(null);

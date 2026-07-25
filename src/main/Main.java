@@ -43,6 +43,23 @@ public class Main {
         return collisionSystem;
     }
 
+    /**
+     * Sets the active scene and syncs it to {@link engine.EngineContext}.
+     * <p>
+     * This is the ONLY way to reassign the active scene. It ensures
+     * {@code EngineContext} always has the correct scene reference, so
+     * every script (user or native) that resolves via
+     * {@code EngineContext.getActiveScene()} sees the current scene.
+     * </p>
+     * <p>
+     * Call this instead of directly assigning {@code activeScene = ...}.
+     * </p>
+     */
+    public static void setActiveScene(Scene scene) {
+        activeScene = scene;
+        engine.EngineContext.initialize(collisionSystem, scene);
+    }
+
     /** The outer vertical split pane containing the viewport+side panels and the file system at bottom. */
     private static JSplitPane verticalSplit;
     /** The horizontal split pane containing the object panel and the center column. */
@@ -488,7 +505,7 @@ public class Main {
                 
                 if (loadedScene != null) 
                 {
-                    activeScene = loadedScene;
+                    setActiveScene(loadedScene);
                     
                     // Wire the editor refresh callback
                     activeScene.setEditorRefreshCallback(() -> editorPanel.markDirty());
@@ -533,7 +550,7 @@ public class Main {
             CommandManager.getInstance().clear();
             
             // Replace the active scene
-            activeScene = loadedScene;
+            setActiveScene(loadedScene);
             
             // Wire the editor refresh callback
             activeScene.setEditorRefreshCallback(() -> editorPanel.markDirty());
