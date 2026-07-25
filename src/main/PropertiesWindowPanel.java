@@ -3,7 +3,6 @@ package main;
 import engine.GameObject;
 import engine.ScriptObject;
 import engine.commands.ChangeLayerCommand;
-import engine.commands.ChangePropertyCommand;
 import engine.commands.CommandManager;
 import engine.commands.MoveObjectCommand;
 import engine.commands.RenameObjectCommand;
@@ -14,13 +13,9 @@ import java.awt.GridLayout;
 import java.io.File;
 import java.io.IOException;
 import java.lang.reflect.Field;
-import java.lang.reflect.Modifier;
-import java.net.URL;
-import java.net.URLClassLoader;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
-import javax.swing.JComboBox;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JList;
@@ -30,8 +25,6 @@ import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextField;
 import javax.swing.filechooser.FileNameExtensionFilter;
-import javax.tools.JavaCompiler;
-import javax.tools.ToolProvider;
 
 /**
  * Handles the Inspector UI panel, allowing modification of GameObject properties
@@ -174,7 +167,6 @@ public class PropertiesWindowPanel extends JPanel {
                 if (e.getClickCount() == 2 && targetObject != null) { 
                     int index = scriptsList.locationToIndex(e.getPoint());
                     if (index != -1) {
-                        // Grab the actual script object so we can read its package
                         ScriptObject script = targetObject.getGameObjectScripts().get(index);
                         String packageName = script.getClass().getPackage() != null ? 
                                              script.getClass().getPackage().getName() : "playerScripts";
@@ -191,7 +183,6 @@ public class PropertiesWindowPanel extends JPanel {
         });
     }
     
-    /**
     /**
      * Opens the specified script file using the operating system's default IDE/text editor.
      * Dynamically routes to the correct package directory.
@@ -476,7 +467,6 @@ public class PropertiesWindowPanel extends JPanel {
     private void handleAddComponent() {
         if (targetObject == null) return;
         
-        
         String[] allComponents = {
             "UILabelComponent", 
             "UIButtonComponent", 
@@ -490,7 +480,6 @@ public class PropertiesWindowPanel extends JPanel {
             "TilemapComponent",
             "ParticleEffectComponent"
         };
-        
         
         java.util.ArrayList<String> availableOptions = new java.util.ArrayList<>();
         
