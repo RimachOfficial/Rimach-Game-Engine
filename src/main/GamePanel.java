@@ -14,8 +14,10 @@ import javax.swing.SwingUtilities;
 
 import engine.Camera;
 import engine.GameLoop;
+import engine.GameLoopRunner;
 import engine.GameObject;
 import engine.InputManager;
+import engine.SceneRenderer;
 import engine.TimerManager;
 import engine.ParticleEmitter;
 import engine.ScreenShake;
@@ -302,47 +304,31 @@ public class GamePanel extends JPanel {
         if (gameLoop != null && gameLoop.isRunning())
             return;
 
-        // Start the background particle simulation thread
-        engine.ParticleEmitter.startBackgroundThread();
-
-        gameLoop = new GameLoop(dt -> {
-            // Push real delta to EngineContext for any script to read
-            engine.EngineContext.setDeltaSec(dt);
-            // Update camera first so rendering sees the latest position
-            camera.update();
-            updateEachObject();
-            TimerManager.update();
-            ScreenShake.update();
-        });
-
-        // Capture local copy so the lambda doesn't NPE if stopGame() nulls the field
-        final GameLoop capturedLoop = gameLoop;
-        capturedLoop.start(() -> {
-            SwingUtilities.invokeLater(this::repaint);
-            // Signal the editor's 2FPS idle timer that cached data is stale
-            if (Main.editorPanel != null) {
-                Main.editorPanel.markDirty();
+        gameLoop = GameLoopRunner.start(
+            camera,
+            main.Main.getCollisionSystem(),
+            main.Main.activeScene,
+            inputManager,
+            this::repaint,
+            fps -> {
+                SwingUtilities.invokeLater(() -> updateFpsLabel(fps));
+            },
+            () -> {
+                if (Main.editorPanel != null) {
+                    Main.editorPanel.markDirty();
+                }
             }
-            // Push FPS to label (GameLoop tracks it internally)
-            String fpsText = "FPS: " + capturedLoop.getFps();
-            SwingUtilities.invokeLater(() -> {
-                if (fpsLabel != null)
-                    fpsLabel.setText(fpsText);
-            });
-        });
+        );
     }
 
     public void stopGame() {
-        if (gameLoop != null) {
-            gameLoop.stop();
+        GameLoopRunner.stop(gameLoop, () -> {
             gameLoop = null;
-        }
-        engine.ParticleEmitter.clear();
-        // Clear stale static state from runtime scripts
-        userScripts.EnemyAI.clearAll();
-        SwingUtilities.invokeLater(() -> {
-            if (fpsLabel != null)
-                fpsLabel.setText("FPS: 0");
+            userScripts.EnemyAI.clearAll();
+            SwingUtilities.invokeLater(() -> {
+                if (fpsLabel != null)
+                    fpsLabel.setText("FPS: 0");
+            });
         });
     }
 
@@ -352,13 +338,6 @@ public class GamePanel extends JPanel {
             gamePreviewWindow.dispose();
             gamePreviewWindow = null;
         }
-    }
-
-    public void updateEachObject() {
-        // Ensure this panel's InputManager is active during script updates
-        InputManager.setCurrent(inputManager);
-
-        engine.SceneUpdater.updateFrame(main.Main.getCollisionSystem(), main.Main.activeScene);
     }
 
     public void AddLabelToScreen(String t, Object Anchor) {
@@ -384,45 +363,13 @@ public class GamePanel extends JPanel {
 
         java.awt.Graphics2D g2 = (java.awt.Graphics2D) g;
 
-        // Only apply camera transform during gameplay, not in the editor view
-        boolean inGameplay = gameLoop != null && gameLoop.isRunning();
+        // Update viewport size to match actual panel dimensions (handles resize)
+        camera.setViewportSize(getWidth(), getHeight());
 
-        if (inGameplay) {
-            // Update viewport size to match actual panel dimensions (handles resize)
-            camera.setViewportSize(getWidth(), getHeight());
-            
-            // Apply camera transform FIRST, then screen shake in camera space
-            camera.applyTransform(g2);
-            g2.translate(ScreenShake.getOffsetX(), ScreenShake.getOffsetY());
-        }
-
-        flatList.clear();
-        flatList.addAll(main.Main.activeScene.getCachedFlatList());
-        flatList.sort(java.util.Comparator.comparingInt(GameObject::getRenderLayer));
-
-        for (GameObject obj : flatList) {
-            if (obj.getGameObjectScripts() != null && !obj.getGameObjectScripts().isEmpty()) {
-                // Sort scripts by getRenderOrder() so per-object render priority is respected
-                java.util.ArrayList<engine.ScriptObject> sortedScripts = new java.util.ArrayList<>(obj.getGameObjectScripts());
-                sortedScripts.sort(java.util.Comparator.comparingInt(engine.ScriptObject::getRenderOrder));
-                for (engine.ScriptObject script : sortedScripts) {
-                    script.Render(g2, obj);
-                }
-            }
-        }
-
-        // Render particles in world space (camera transform still active)
-        if (inGameplay) {
-            ParticleEmitter.render(g2);
-        }
-
-        if (inGameplay) {
-            // Undo screen shake first, then restore camera transform
-            g2.translate(-ScreenShake.getOffsetX(), -ScreenShake.getOffsetY());
-            camera.restoreTransform(g2);
-        }
-
-        java.awt.Toolkit.getDefaultToolkit().sync();
+        // During gameplay, apply camera + screen shake + particles.
+        // In editor view, render objects without gameplay effects.
+        SceneRenderer.renderScene(g2, camera, main.Main.activeScene, flatList,
+            gameLoop != null && gameLoop.isRunning());
     }
 
 }

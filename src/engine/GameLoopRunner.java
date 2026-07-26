@@ -1,0 +1,110 @@
+package engine;
+
+import java.util.function.Consumer;
+
+/**
+ * Static helper that encapsulates the common game-loop lifecycle shared by
+ * {@code GamePanel}, {@code GamePreviewWindow}, and {@code StandalonePlayer}.
+ * <p>
+ * Eliminates duplicated start/stop logic: each host creates a {@link GameLoop}
+ * with the same tick body (push delta, set input manager, update camera, run
+ * scene update, update timers and screen shake), then starts it with the same
+ * pattern.
+ * </p>
+ */
+public final class GameLoopRunner {
+
+    private GameLoopRunner() {}
+
+    /**
+     * The standard tick callback that every game loop runs.
+     * <p>
+     * Pushes delta time to {@link EngineContext}, sets the active
+     * {@link InputManager}, updates the camera, runs
+     * {@link SceneUpdater#updateFrame} on the active scene, then updates
+     * {@link TimerManager} and {@link ScreenShake}.
+     * </p>
+     *
+     * @param dt              frame delta time in seconds
+     * @param camera          the active camera
+     * @param collisionSystem the collision system to pass to SceneUpdater
+     * @param scene           the active scene to update
+     * @param inputManager    the input manager to set as current (may be null)
+     */
+    public static void tick(float dt, Camera camera, CollisionSystem collisionSystem,
+                            Scene scene, InputManager inputManager) {
+        EngineContext.setDeltaSec(dt);
+        if (inputManager != null) {
+            InputManager.setCurrent(inputManager);
+        }
+        camera.update();
+        SceneUpdater.updateFrame(collisionSystem, scene);
+        TimerManager.update();
+        ScreenShake.update();
+    }
+
+    /**
+     * Creates a new {@link GameLoop} with the standard tick body and starts it.
+     * Also ensures the particle background thread is running.
+     *
+     * @param camera          the camera to update each tick
+     * @param collisionSystem the collision system for scene updates
+     * @param scene           the active scene
+     * @param inputManager    the input manager to set as current each tick (may be null)
+     * @param renderRequest   a Runnable that requests a repaint on the render target
+     * @param fpsConsumer     receives the FPS value once per second (may be null)
+     * @param editorPanel     an optional Runnable to mark the editor panel dirty (may be null)
+     * @return the started GameLoop (never null, already running)
+     */
+    public static GameLoop start(Camera camera, CollisionSystem collisionSystem, Scene scene,
+                                 InputManager inputManager,
+                                 Runnable renderRequest, Consumer<Integer> fpsConsumer,
+                                 Runnable editorPanel) {
+        ParticleEmitter.startBackgroundThread();
+
+        GameLoop loop = new GameLoop(
+            dt -> tick(dt, camera, collisionSystem, scene, inputManager));
+
+        final GameLoop captured = loop;
+        captured.start(() -> {
+            renderRequest.run();
+            if (fpsConsumer != null) {
+                final int fps = captured.getFps();
+                fpsConsumer.accept(fps);
+            }
+            if (editorPanel != null) {
+                editorPanel.run();
+            }
+        });
+
+        return loop;
+    }
+
+    /**
+     * Creates and starts a game loop without FPS-reporting or editor-panel-marking
+     * (suitable for {@code StandalonePlayer}).
+     */
+    public static GameLoop startSimple(Camera camera, CollisionSystem collisionSystem,
+                                        Scene scene, InputManager inputManager,
+                                        Runnable renderRequest) {
+        return start(camera, collisionSystem, scene, inputManager,
+                     renderRequest, null, null);
+    }
+
+    /**
+     * Stops a game loop: stops the loop, clears particles, and provides a
+     * cleanup callback for host-specific teardown.
+     *
+     * @param loop    the game loop to stop (may be null)
+     * @param cleanup optional host-specific cleanup run after stopping
+     */
+    public static void stop(GameLoop loop, Runnable cleanup) {
+        if (loop != null) {
+            loop.stop();
+        }
+        ParticleEmitter.clear();
+        if (cleanup != null) {
+            cleanup.run();
+        }
+    }
+}

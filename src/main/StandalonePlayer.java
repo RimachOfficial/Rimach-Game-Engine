@@ -12,10 +12,12 @@ import javax.swing.SwingUtilities;
 import engine.Camera;
 import engine.CollisionSystem;
 import engine.GameLoop;
+import engine.GameLoopRunner;
 import engine.GameObject;
 import engine.InputManager;
 import engine.ParticleEmitter;
 import engine.Scene;
+import engine.SceneRenderer;
 import engine.SceneUpdater;
 import engine.ScreenShake;
 import engine.TimerManager;
@@ -175,28 +177,12 @@ public class StandalonePlayer {
         // so every script (user or native) resolves them via EngineContext.
         engine.EngineContext.initialize(collisionSystem, activeScene);
 
-        ParticleEmitter.startBackgroundThread();
-
-        gameLoop = new GameLoop(dt -> {
-            engine.EngineContext.setDeltaSec(dt);
-            camera.update();
-            SceneUpdater.updateFrame(collisionSystem, activeScene);
-            TimerManager.update();
-            ScreenShake.update();
-        });
-
-        final GameLoop captured = gameLoop;
-        captured.start(() -> {
-            SwingUtilities.invokeLater(canvas::repaint);
-        });
+        gameLoop = GameLoopRunner.startSimple(
+            camera, collisionSystem, activeScene, inputManager, canvas::repaint);
     }
 
     public void stop() {
-        if (gameLoop != null) {
-            gameLoop.stop();
-            gameLoop = null;
-        }
-        ParticleEmitter.clear();
+        GameLoopRunner.stop(gameLoop, () -> gameLoop = null);
     }
 
     // ==========================================
@@ -227,32 +213,7 @@ public class StandalonePlayer {
             // Update viewport to match actual canvas size (handles resize)
             camera.setViewportSize(getWidth(), getHeight());
 
-            // Camera transform + screen shake
-            camera.applyTransform(g2);
-            g2.translate(ScreenShake.getOffsetX(), ScreenShake.getOffsetY());
-
-            // Gather + sort by render layer
-            flatList.clear();
-            flatList.addAll(activeScene.getCachedFlatList());
-            flatList.sort(Comparator.comparingInt(GameObject::getRenderLayer));
-
-            // Call Render on every script
-            for (GameObject obj : flatList) {
-                if (obj.getGameObjectScripts() != null) {
-                    for (engine.ScriptObject script : obj.getGameObjectScripts()) {
-                        script.Render(g2, obj);
-                    }
-                }
-            }
-
-            // Particles in world space
-            ParticleEmitter.render(g2);
-
-            // Undo shake + camera
-            g2.translate(-ScreenShake.getOffsetX(), -ScreenShake.getOffsetY());
-            camera.restoreTransform(g2);
-
-            Toolkit.getDefaultToolkit().sync();
+            SceneRenderer.renderScene(g2, camera, activeScene, flatList, true);
         }
     }
 }

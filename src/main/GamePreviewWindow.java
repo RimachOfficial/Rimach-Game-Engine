@@ -13,9 +13,11 @@ import javax.swing.SwingUtilities;
 
 import engine.Camera;
 import engine.GameLoop;
+import engine.GameLoopRunner;
 import engine.GameObject;
 import engine.InputManager;
 import engine.ParticleEmitter;
+import engine.SceneRenderer;
 import engine.ScreenShake;
 import engine.TimerManager;
 
@@ -87,53 +89,34 @@ public class GamePreviewWindow extends JFrame {
     
     private void startGame() {
         if (gameLoop != null && gameLoop.isRunning()) return;
-        
-        // Start the background particle simulation thread
-        engine.ParticleEmitter.startBackgroundThread();
-        
-        gameLoop = new GameLoop(dt -> {
-            // Push real delta to EngineContext for any script to read
-            engine.EngineContext.setDeltaSec(dt);
-            camera.update();
-            updateScene();
-            TimerManager.update();
-            ScreenShake.update();
-        });
-        
-        // Capture local copy so the lambda doesn't NPE if stopGame() nulls the field
-        final GameLoop capturedLoop = gameLoop;
-        capturedLoop.start(() -> {
-            SwingUtilities.invokeLater(canvas::repaint);
-            // Push FPS to editor toolbar
-            final int fps = capturedLoop.getFps();
-            SwingUtilities.invokeLater(() -> updateEditorFps(fps));
-            // Signal the editor's 2FPS idle timer that cached data is stale
-            if (Main.editorPanel != null) {
-                Main.editorPanel.markDirty();
+
+        gameLoop = GameLoopRunner.start(
+            camera,
+            Main.getCollisionSystem(),
+            Main.activeScene,
+            inputManager,
+            canvas::repaint,
+            fps -> SwingUtilities.invokeLater(() -> updateEditorFps(fps)),
+            () -> {
+                if (Main.editorPanel != null) {
+                    Main.editorPanel.markDirty();
+                }
             }
-        });
+        );
     }
     
     private void stopGame() {
-        if (gameLoop != null) {
-            gameLoop.stop();
+        GameLoopRunner.stop(gameLoop, () -> {
             gameLoop = null;
-        }
-        ParticleEmitter.clear();
-        SwingUtilities.invokeLater(() -> updateEditorFps(0));
-        
-        // Restore GamePanel's Camera and InputManager as the active instances
-        GamePanel gp = Main.getGamePanel();
-        if (gp != null) {
-            Camera.setCurrent(gp.getCamera());
-            InputManager.setCurrent(gp.getInputManager());
-        }
-    }
-    
-    private void updateScene() {
-        InputManager.setCurrent(inputManager);
-        
-        engine.SceneUpdater.updateFrame(main.Main.getCollisionSystem(), Main.activeScene);
+            SwingUtilities.invokeLater(() -> updateEditorFps(0));
+
+            // Restore GamePanel's Camera and InputManager as the active instances
+            GamePanel gp = Main.getGamePanel();
+            if (gp != null) {
+                Camera.setCurrent(gp.getCamera());
+                InputManager.setCurrent(gp.getInputManager());
+            }
+        });
     }
     
     /**
@@ -162,33 +145,7 @@ public class GamePreviewWindow extends JFrame {
             // Update viewport size to match current canvas size (handles resize)
             camera.setViewportSize(getWidth(), getHeight());
             
-            // Apply camera transform FIRST, then screen shake in camera space
-            camera.applyTransform(g2);
-            g2.translate(ScreenShake.getOffsetX(), ScreenShake.getOffsetY());
-            
-            flatList.clear();
-            flatList.addAll(Main.activeScene.getCachedFlatList());
-            flatList.sort(Comparator.comparingInt(GameObject::getRenderLayer));
-            
-            for (GameObject obj : flatList) {
-                if (obj.getGameObjectScripts() != null && !obj.getGameObjectScripts().isEmpty()) {
-                    // Sort scripts by getRenderOrder() so per-object render priority is respected
-                    java.util.ArrayList<engine.ScriptObject> sortedScripts = new java.util.ArrayList<>(obj.getGameObjectScripts());
-                    sortedScripts.sort(java.util.Comparator.comparingInt(engine.ScriptObject::getRenderOrder));
-                    for (engine.ScriptObject script : sortedScripts) {
-                        script.Render(g2, obj);
-                    }
-                }
-            }
-
-            // Render particles in world space (camera transform still active)
-            ParticleEmitter.render(g2);
-
-            // Undo screen shake first, then restore camera transform
-            g2.translate(-ScreenShake.getOffsetX(), -ScreenShake.getOffsetY());
-            camera.restoreTransform(g2);
-            
-            Toolkit.getDefaultToolkit().sync();
+            SceneRenderer.renderScene(g2, camera, Main.activeScene, flatList, true);
         }
         
     }
