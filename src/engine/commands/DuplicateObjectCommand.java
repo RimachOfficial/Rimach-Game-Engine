@@ -1,14 +1,11 @@
 package engine.commands;
 
 import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import engine.GameObject;
 import engine.Scene;
-import engine.ScriptObject;
 import engine.ScriptObjectAdapter;
 import engine.scene.HierarchyUtils;
 import engine.scene.NameResolver;
-import java.awt.Color;
 
 /**
  * Command to duplicate a GameObject (including all children and scripts)

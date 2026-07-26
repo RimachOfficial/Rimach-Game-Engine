@@ -112,6 +112,63 @@ public class TilemapComponent implements ScriptObject {
     }
 
     /**
+     * Resolves a tilemap file path against multiple possible base directories.
+     * Tries, in order:
+     *  1. The path as-is (absolute or relative to CWD)
+     *  2. Just the filename against SettingsManager.tilemapConfigsDir
+     *  3. The stripped path (without "assets/tilemap_configs/" prefix) against configsDir
+     *  4. Relative to hardcoded "assets/tilemap_configs/"
+     *
+     * Handles cases where the stored path includes an "assets/" prefix that
+     * duplicates the base directory (e.g. path="assets/tilemap_configs/x.json"
+     * when configsDir="lib/app/assets/tilemap_configs/" in a jpackage export).
+     *
+     * @return the first existing File, or the raw path if none exist
+     */
+    private File resolveTilemapFile(String path) {
+        if (path == null || path.isEmpty()) return null;
+
+        // 1. Try as-is (absolute or relative to CWD)
+        File f = new File(path);
+        if (f.exists()) return f;
+
+        String configsDir = main.SettingsManager.tilemapConfigsDir;
+        String justName = new java.io.File(path).getName();
+
+        // 2. Try just the filename against the configured tilemap configs dir.
+        //    This works for jpackage exports where configsDir is an absolute path
+        //    like ".../lib/app/assets/tilemap_configs/" and we only have the filename.
+        if (configsDir != null && !configsDir.isEmpty()) {
+            f = new File(configsDir, justName);
+            if (f.exists()) return f;
+        }
+
+        // 3. Strip "assets/tilemap_configs/" prefix (if present) and try against configsDir.
+        //    Handles scene paths like "assets/tilemap_configs/file.json" when
+        //    configsDir is already ".../tilemap_configs/".
+        String stripped = path;
+        if (stripped.startsWith("assets/tilemap_configs/")) {
+            stripped = stripped.substring("assets/tilemap_configs/".length());
+            if (configsDir != null && !configsDir.isEmpty()) {
+                f = new File(configsDir, stripped);
+                if (f.exists()) return f;
+            }
+        } else if (stripped.startsWith("assets/")) {
+            // Just "assets/" prefix (different subdirectory)
+            stripped = stripped.substring("assets/".length());
+            f = new File("assets/" + stripped);
+            if (f.exists()) return f;
+        }
+
+        // 4. Try relative to hardcoded assets/tilemap_configs/
+        f = new File("assets/tilemap_configs/" + justName);
+        if (f.exists()) return f;
+
+        // Fall back to the original path (will fail with a clear error)
+        return new File(path);
+    }
+
+    /**
      * Internal load that reads the JSON file via Gson and populates
      * {@link #tilemapData} or {@link #tilemapLayeredData}.
      * <p>
@@ -131,29 +188,30 @@ public class TilemapComponent implements ScriptObject {
 
         // Record this path and its modification timestamp
         lastLoadedPath = tilemapFilePath;
-        File tileFile = new File(tilemapFilePath);
+        File tileFile = resolveTilemapFile(tilemapFilePath);
         lastModified = tileFile.lastModified();
 
+        String resolvedPath = tileFile.getAbsolutePath();
         Gson gson = new Gson();
-        try (FileReader reader = new FileReader(tilemapFilePath)) {
+        try (FileReader reader = new FileReader(tileFile)) {
             // Try single-layer format first
             TilemapData data = gson.fromJson(reader, TilemapData.class);
             if (data != null && data.isValid()) {
                 this.tilemapData = data;
-                main.ConsolePanel.writeLine("TilemapComponent: Loaded single-layer tilemap from " + tilemapFilePath
+                main.ConsolePanel.writeLine("TilemapComponent: Loaded single-layer tilemap from " + resolvedPath
                     + " (" + data.mapWidth + "x" + data.mapHeight + " tiles, "
                     + data.tileWidth + "x" + data.tileHeight + "px)");
                 return;
             }
         } catch (IOException e) {
-            main.ConsolePanel.writeLine("TilemapComponent: Failed to load tilemap file: " + tilemapFilePath
+            main.ConsolePanel.writeLine("TilemapComponent: Failed to load tilemap file: " + resolvedPath
                 + " — " + e.getMessage());
             this.tilemapData = null;
             return;
         }
 
         // Try layered format
-        try (FileReader reader = new FileReader(tilemapFilePath)) {
+        try (FileReader reader = new FileReader(tileFile)) {
             TilemapLayeredData layeredData = gson.fromJson(reader, TilemapLayeredData.class);
             if (layeredData != null && layeredData.isValid()) {
                 this.tilemapLayeredData = layeredData;
@@ -164,15 +222,15 @@ public class TilemapComponent implements ScriptObject {
                         layerTilesetImages[i] = loadTilesetImage(layeredData.layers.get(i).tileSetTexturePath);
                     }
                 }
-                main.ConsolePanel.writeLine("TilemapComponent: Loaded layered tilemap from " + tilemapFilePath
+                main.ConsolePanel.writeLine("TilemapComponent: Loaded layered tilemap from " + resolvedPath
                     + " (" + layeredData.layers.size() + " layers, "
                     + layeredData.mapWidth + "x" + layeredData.mapHeight + " tiles)");
                 return;
             } else {
-                main.ConsolePanel.writeLine("TilemapComponent: Invalid or empty layered tilemap data in " + tilemapFilePath);
+                main.ConsolePanel.writeLine("TilemapComponent: Invalid or empty layered tilemap data in " + resolvedPath);
             }
         } catch (IOException e) {
-            main.ConsolePanel.writeLine("TilemapComponent: Failed to load layered tilemap file: " + tilemapFilePath
+            main.ConsolePanel.writeLine("TilemapComponent: Failed to load layered tilemap file: " + resolvedPath
                 + " — " + e.getMessage());
         }
 

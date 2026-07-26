@@ -1,10 +1,8 @@
 package engine.commands;
 
 import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
 import engine.EngineContext;
 import engine.GameObject;
-import engine.ScriptObject;
 import engine.ScriptObjectAdapter;
 
 /**

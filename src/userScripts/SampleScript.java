@@ -1,6 +1,5 @@
 package userScripts;
 
-import components.UIColliderComponent;
 import engine.GameObject;
 import engine.ScriptObject;
 import java.awt.Graphics2D;
@@ -53,14 +52,4 @@ public class SampleScript implements ScriptObject {
         g2.drawString(message, parent.getGameObject_XPos(), parent.getGameObject_YPos() - 20);
     }
     
-    /**
-     * Helper to retrieve all GameObjects in the active scene.
-     */
-    private java.util.List<GameObject> getSceneObjects(GameObject parent) {
-        engine.Scene scene = engine.EngineContext.getActiveScene();
-        if (scene != null) {
-            return scene.getAllGameObjectsFlat();
-        }
-        return new java.util.ArrayList<>();
-    }
 }

@@ -8,7 +8,6 @@ import engine.scene.NameResolver;
 import engine.collision.ColliderEntry;
 import engine.collision.MovementResolver;
 import engine.collision.SpatialGrid;
-import engine.math.BoundingBox;
 import components.FollowParentTransform;
 import java.util.ArrayList;
 import java.util.HashMap;

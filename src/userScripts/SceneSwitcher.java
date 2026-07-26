@@ -70,7 +70,7 @@ public class SceneSwitcher implements ScriptObject {
             if (collider == null) return;
 
             GameObject player = GameObject.Find(playerObjectName);
-            if (player != null && collider.isOverlapping(parent, player)) {
+            if (player != null && collider.getBoundingBox(parent).overlaps(collider.getBoundingBox(player))) {
                 hasTriggered = true;
                 ConsolePanel.writeLine("SceneSwitcher: Player entered '" + parent.Get_GameObjectName() + "' — switching scene...");
                 loadNextScene();

@@ -54,23 +54,23 @@ public class TestCollision {
         // A at (100,100) size 50x50 → box [100..150, 100..150]
         // B at (200,100) size 50x50 → box [200..250, 100..150]
         // Gap of 50px → no overlap
-        assertFalse("non-overlapping objects", colliderA.isOverlapping(objA, objB));
+        assertFalse("non-overlapping objects", colliderA.getBoundingBox(objA).overlaps(colliderB.getBoundingBox(objB)));
 
         // --- Test 2: Overlapping objects ---
         objB.setGameObject_XPos(120);
         // B at (120,100) size 50x50 → box [120..170, 100..150]
         // A box [100..150, 100..150] → overlaps in [120..150, 100..150]
-        assertTrue("overlapping objects", colliderA.isOverlapping(objA, objB));
+        assertTrue("overlapping objects", colliderA.getBoundingBox(objA).overlaps(colliderB.getBoundingBox(objB)));
 
         // --- Test 3: Edge-touching (should NOT count as overlap with strict BoundingBox) ---
         objB.setGameObject_XPos(150);
         // B at (150,100) size 50x50 → box [150..200, 100..150]
         // A box [100..150, 100..150] → touching at x=150 edge
         // BoundingBox.overlaps() uses strict comparisons, so touching edges = no overlap
-        assertFalse("edge-touching objects (strict bounds)", colliderA.isOverlapping(objA, objB));
+        assertFalse("edge-touching objects (strict bounds)", colliderA.getBoundingBox(objA).overlaps(colliderB.getBoundingBox(objB)));
 
         // --- Test 4: Null other object ---
-        assertFalse("null other object", colliderA.isOverlapping(objA, null));
+        assertFalse("null other object", colliderA.getBoundingBox(objA).overlaps(null));
 
         // --- Test 5: getBoundingBox correctness ---
         objA.setGameObject_XPos(300);
@@ -85,8 +85,8 @@ public class TestCollision {
         assertEqual("bounding box height", 50f, box.height);
 
         // --- Test 6: containsPoint ---
-        assertTrue("contains point inside", colliderA.containsPoint(objA, 320, 430));
-        assertFalse("contains point outside", colliderA.containsPoint(objA, 100, 100));
+        assertTrue("contains point inside", colliderA.getBoundingBox(objA).containsPoint(320, 430));
+        assertFalse("contains point outside", colliderA.getBoundingBox(objA).containsPoint(100, 100));
 
         results.add("Passed: " + passed + "/" + (passed + failed));
     }

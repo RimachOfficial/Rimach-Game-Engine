@@ -170,6 +170,17 @@ fi
 # Copy the scene file renaming it to scene.json for the default lookup path
 cp "$SCENE_FILE" "$BUILD_DIR/scenes/$(basename "$SCENE_FILE")"
 
+# Rewrite any hardcoded absolute paths in the copied scene JSON to relative paths.
+# This ensures the scene works when the exported game is run from any directory
+# or on a different machine (e.g. Windows friend's PC).
+SCENE_COPY="$BUILD_DIR/scenes/$(basename "$SCENE_FILE")"
+if [ -f "$SCENE_COPY" ]; then
+    sed -i "s|/home/[^/]*/[^/]*/assets/|assets/|g" "$SCENE_COPY" 2>/dev/null || true
+    sed -i "s|/home/[^/]*/[^/]*/Native_Game/||g" "$SCENE_COPY" 2>/dev/null || true
+    # Strip any remaining absolute paths that look like Linux home dirs
+    sed -i 's|"/home/[a-zA-Z][a-zA-Z]*/|"|g' "$SCENE_COPY" 2>/dev/null || true
+fi
+
 echo -e "${COLOR_GREEN}  ✓ Assets and scene files copied${COLOR_RESET}"
 
 # =============================================

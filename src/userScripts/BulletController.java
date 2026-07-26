@@ -1,6 +1,5 @@
 package userScripts;
 
-import components.UIColliderComponent;
 import engine.GameObject;
 import engine.ScriptObject;
 import engine.TimerManager;

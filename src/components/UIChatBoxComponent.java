@@ -1,6 +1,5 @@
 package components;
 
-import engine.EngineContext;
 import engine.GameObject;
 import engine.ScriptObject;
 import engine.math.ColorUtils;

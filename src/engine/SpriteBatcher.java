@@ -49,9 +49,6 @@ public final class SpriteBatcher {
     /** Queued draw commands for the current frame. */
     private final List<DrawCommand> commands = new ArrayList<>(256);
 
-    /** Initial estimate for the commands list growth. */
-    private static final int INITIAL_CAPACITY = 256;
-
     private SpriteBatcher() {}
 
     /**

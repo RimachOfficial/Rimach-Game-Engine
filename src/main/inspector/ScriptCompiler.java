@@ -2,7 +2,6 @@ package main.inspector;
 
 import engine.ScriptObject;
 import main.ConsolePanel;
-import main.PropertiesWindowPanel;
 import javax.tools.JavaCompiler;
 import javax.tools.ToolProvider;
 import java.io.ByteArrayOutputStream;

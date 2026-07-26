@@ -1,6 +1,5 @@
 package main;
 
-import java.awt.GridLayout;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JDialog;
@@ -11,8 +10,6 @@ import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JTextField;
-
-import engine.commands.CommandManager;
 
 /**
  * Creates and manages the editor's menu bar (File, Edit, Tools, Help).

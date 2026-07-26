@@ -3,9 +3,7 @@ package main;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
-import java.io.ByteArrayOutputStream;
-import java.io.File;
-import java.io.PrintStream;
+
 
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;

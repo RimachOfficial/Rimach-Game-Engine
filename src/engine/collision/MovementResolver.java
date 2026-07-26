@@ -61,7 +61,6 @@ public final class MovementResolver {
         }
 
         // ---- Test Y movement (with resolved X) ----
-        int resolvedX = obj.getGameObject_XPos();
         obj.setGameObject_YPos(origY + dy);
         updateEntryBox(entry, obj);
 

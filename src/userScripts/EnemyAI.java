@@ -9,10 +9,8 @@ import engine.ScriptObject;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 import engine.EngineContext;
-import main.ConsolePanel;
 
 /**
  * Zombie AI with separation, tile collision, and A* pathfinding.

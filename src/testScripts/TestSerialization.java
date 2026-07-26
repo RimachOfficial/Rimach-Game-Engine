@@ -1,8 +1,5 @@
 package testScripts;
 
-import com.google.gson.Gson;
-import com.google.gson.GsonBuilder;
-
 import components.AnimationComponent;
 import components.CameraFollowComponent;
 import components.FollowParentTransform;
@@ -18,7 +15,6 @@ import components.UIShapeComponent;
 import engine.GameObject;
 import engine.Scene;
 import engine.ScriptObject;
-import engine.ScriptObjectAdapter;
 
 import java.awt.Color;
 import java.io.File;
@@ -375,7 +371,6 @@ public class TestSerialization {
         assertEqual("Total GameObject count (including children)", originalTotalCount, loadedTotalCount);
     }
 
-    @SuppressWarnings("unchecked")
     private void verifyComponentFields(Scene loaded) {
         // Build a name-to-components map from the loaded scene
         List<GameObject> flatLoaded = loaded.getAllGameObjectsFlat();
@@ -708,16 +703,6 @@ public class TestSerialization {
     // ==========================================
     // ASSERTION HELPERS
     // ==========================================
-
-    private void assertTrue(String label, boolean condition) {
-        if (condition) { results.add("  PASS: " + label); passed++; }
-        else { results.add("  FAIL: " + label + " (expected true)"); failed++; }
-    }
-
-    private void assertFalse(String label, boolean condition) {
-        if (!condition) { results.add("  PASS: " + label); passed++; }
-        else { results.add("  FAIL: " + label + " (expected false)"); failed++; }
-    }
 
     private void assertEqual(String label, int expected, int actual) {
         if (expected == actual) { results.add("  PASS: " + label); passed++; }

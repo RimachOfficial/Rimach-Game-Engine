@@ -92,11 +92,6 @@ public final class Pathfinding {
         return engine.pathfinding.AStarSolver.search(startX, startY, endX, endY, isWalkable, width, height);
     }
 
-    /** Delegates to {@link engine.pathfinding.AStarSolver#heuristic}. */
-    private static float heuristic(int x1, int y1, int x2, int y2) {
-        return engine.pathfinding.AStarSolver.heuristic(x1, y1, x2, y2);
-    }
-
     // ==========================================
     // GRID-BASED PATHFINDING
     // ==========================================

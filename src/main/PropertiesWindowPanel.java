@@ -596,49 +596,4 @@ public class PropertiesWindowPanel extends JPanel {
     }
 
 
-    /**
-     * Builds a button that opens a popup color palette with preset swatches.
-     * Delegates to {@link main.inspector.ColorInspectorUI#buildPaletteButton}.
-     */
-    private JButton buildColorPaletteButton(JTextField fieldInput, Field field, ScriptObject scriptInstance) {
-        return main.inspector.ColorInspectorUI.buildPaletteButton(fieldInput, field, scriptInstance);
-    }
-
-    /**
-     * Reads the current color value from the field.
-     * Delegates to {@link main.inspector.ColorInspectorUI#getCurrentColor}.
-     */
-    private java.awt.Color getCurrentColor(Field field, ScriptObject scriptInstance) {
-        return main.inspector.ColorInspectorUI.getCurrentColor(field, scriptInstance);
-    }
-
-    /**
-     * Applies a selected color to the field and updates the UI.
-     * Delegates to {@link main.inspector.ColorInspectorUI#applyColor}.
-     */
-    private void applyColor(JTextField fieldInput, Field field, ScriptObject scriptInstance,
-                            java.awt.Color color, JButton paletteBtn) {
-        main.inspector.ColorInspectorUI.applyColor(fieldInput, field, scriptInstance, color, paletteBtn);
-    }
-
-    /**
-     * Delegates to {@link engine.math.ColorUtils#colorToHex}.
-     */
-    private static String colorToHex(java.awt.Color color) {
-        return engine.math.ColorUtils.colorToHex(color);
-    }
-
-    /**
-     * Delegates to {@link engine.math.ColorUtils#parseColorText}.
-     */
-    private static java.awt.Color parseColorText(String text) {
-        return engine.math.ColorUtils.parseColorText(text);
-    }
-
-    /**
-     * Delegates to {@link engine.math.ColorUtils#isHexColorField}.
-     */
-    private static boolean isHexColorField(java.lang.reflect.Field field) {
-        return engine.math.ColorUtils.isHexColorField(field);
-    }
 }

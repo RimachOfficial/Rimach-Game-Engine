@@ -1,7 +1,5 @@
 package engine;
 
-import engine.particles.Particle;
-import engine.particles.ParticleConfig;
 import engine.particles.ParticleShape;
 import engine.particles.ParticleSimulator;
 import engine.particles.ParticleRenderer;

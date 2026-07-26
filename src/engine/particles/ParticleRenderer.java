@@ -3,9 +3,7 @@ package engine.particles;
 import java.awt.AlphaComposite;
 import java.awt.Color;
 import java.awt.Graphics2D;
-import java.awt.RenderingHints;
 import java.awt.Composite;
-import java.awt.image.BufferedImage;
 import java.util.Arrays;
 
 /**
@@ -19,36 +17,7 @@ import java.util.Arrays;
  */
 public final class ParticleRenderer {
 
-    private static final int SPRITE_SIZE = 64;
-    private static final BufferedImage CIRCLE_SPRITE = createCircleSprite();
-    private static final float SPRITE_RADIUS = SPRITE_SIZE / 2f;
-
     private ParticleRenderer() {}
-
-    private static BufferedImage createCircleSprite() {
-        BufferedImage img = new BufferedImage(SPRITE_SIZE, SPRITE_SIZE, BufferedImage.TYPE_INT_ARGB);
-        Graphics2D g2 = img.createGraphics();
-        try {
-            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            float cx = SPRITE_RADIUS;
-            float cy = SPRITE_RADIUS;
-            float radius = SPRITE_RADIUS;
-            java.awt.RadialGradientPaint gradient = new java.awt.RadialGradientPaint(
-                cx, cy, radius,
-                new float[] { 0f, 0.7f, 1f },
-                new Color[] {
-                    new Color(255, 255, 255, 255),
-                    new Color(255, 255, 255, 255),
-                    new Color(255, 255, 255, 0)
-                }
-            );
-            g2.setPaint(gradient);
-            g2.fillOval(0, 0, SPRITE_SIZE, SPRITE_SIZE);
-        } finally {
-            g2.dispose();
-        }
-        return img;
-    }
 
     /**
      * Renders all particles from the given snapshot. Call once per frame

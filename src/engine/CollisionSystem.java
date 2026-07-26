@@ -4,7 +4,6 @@ import components.TilemapComponent;
 import engine.collision.ColliderEntry;
 import engine.collision.MovementResolver;
 import engine.collision.SpatialGrid;
-import engine.collision.TilemapCollider;
 import engine.math.BoundingBox;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -228,42 +227,6 @@ public final class CollisionSystem {
     // ==========================================
     // INTERNAL
     // ==========================================
-
-    /**
-     * Updates the bounding box of an already-registered entry to match
-     * the object's current position (preserving width/height).
-     */
-    private void updateEntryBox(GameObject obj) {
-        ColliderEntry entry = entryByObject.get(obj);
-        if (entry == null) return;
-        // Preserve width/height but reapply the collider's offset from the object position
-        float oldW = entry.box.width;
-        float oldH = entry.box.height;
-        entry.box.x = obj.getGameObject_XPos() + entry.offsetX;
-        entry.box.y = obj.getGameObject_YPos() + entry.offsetY;
-        entry.box.width = oldW;
-        entry.box.height = oldH;
-    }
-
-    /**
-     * Returns true if the given object's bounding box overlaps any other
-     * registered collider (excluding itself, and skipping triggers).
-     */
-    private boolean isOverlappingAny(GameObject obj) {
-        ColliderEntry self = entryByObject.get(obj);
-        if (self == null) return false;
-
-        BoundingBox box = self.box;
-        List<ColliderEntry> candidates = grid.getEntriesInRange(box);
-
-        for (ColliderEntry other : candidates) {
-            if (other.obj == obj) continue;
-            if (other.isTrigger) continue; // skip triggers for solid collision
-            if (box.overlaps(other.box)) return true;
-        }
-        return false;
-    }
-
 
     /**
      * Helper for point queries that gets all entries in the cell containing (px, py).
