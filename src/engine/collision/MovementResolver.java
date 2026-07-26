@@ -47,31 +47,127 @@ public final class MovementResolver {
         }
 
         boolean slid = false;
-        int origX = obj.getGameObject_XPos();
-        int origY = obj.getGameObject_YPos();
 
         // ---- Test X movement (Y held at original) ----
-        obj.setGameObject_YPos(origY);
-        obj.setGameObject_XPos(origX + dx);
+        obj.setGameObject_XPos(obj.getGameObject_XPos() + dx);
         updateEntryBox(entry, obj);
 
-        if (isOverlappingAny(grid, entry) || TilemapCollider.isOnBlockedTile(tilemap, entry.box)) {
-            obj.setGameObject_XPos(origX); // revert X
+        int clampedX = pushToContactX(grid, tilemap, entry, dx, obj);
+        if (clampedX != obj.getGameObject_XPos()) {
+            obj.setGameObject_XPos(clampedX);
+            updateEntryBox(entry, obj);
             slid = true;
         }
 
         // ---- Test Y movement (with resolved X) ----
-        obj.setGameObject_YPos(origY + dy);
+        obj.setGameObject_YPos(obj.getGameObject_YPos() + dy);
         updateEntryBox(entry, obj);
 
-        if (isOverlappingAny(grid, entry) || TilemapCollider.isOnBlockedTile(tilemap, entry.box)) {
-            obj.setGameObject_YPos(origY); // revert Y
+        int clampedY = pushToContactY(grid, tilemap, entry, dy, obj);
+        if (clampedY != obj.getGameObject_YPos()) {
+            obj.setGameObject_YPos(clampedY);
+            updateEntryBox(entry, obj);
             slid = true;
         }
 
-        // Final position update in spatial grid
+        // Final position update in spatial grid — rebin so grid cells reflect new position
         updateEntryBox(entry, obj);
+        grid.rebin(entry);
         return slid;
+    }
+
+    /**
+     * Pushes the object's X position to exactly touch the nearest blocking
+     * entity or tile edge, rather than fully reverting to the start position.
+     * Returns the clamped X position.
+     */
+    private static int pushToContactX(SpatialGrid grid, TilemapComponent tilemap,
+                                       ColliderEntry entry, int dx, GameObject obj) {
+        BoundingBox selfBox = entry.box;
+        int bestX = obj.getGameObject_XPos();
+
+        // Check entity collision — find the closest blocking edge
+        java.util.List<ColliderEntry> candidates = grid.getEntriesInRange(selfBox);
+        for (ColliderEntry other : candidates) {
+            if (other.obj == obj) continue;
+            if (other.isTrigger) continue;
+            if (!selfBox.overlaps(other.box)) continue;
+
+            // Overlap detected — push to touching distance
+            if (dx > 0) {
+                // Moving right: push left edge to other's left edge minus self width
+                int contactX = (int)(other.box.x - selfBox.width - entry.offsetX);
+                if (contactX < bestX) bestX = contactX;
+            } else if (dx < 0) {
+                // Moving left: push left edge to other's right edge
+                int contactX = (int)(other.box.x + other.box.width - entry.offsetX);
+                if (contactX > bestX) bestX = contactX;
+            }
+        }
+
+        // Check tilemap collision
+        if (tilemap != null && TilemapCollider.isOnBlockedTile(tilemap, selfBox)) {
+            int tw = tilemap.getTileWidth();
+            int selfRight = (int)(selfBox.x + selfBox.width);
+            if (dx > 0) {
+                // Find the blocked tile's left edge
+                int tileCol = (int)Math.floor((selfRight - 1) / tw);
+                int contactX = tileCol * tw - (int)(selfBox.width + entry.offsetX);
+                if (contactX < bestX) bestX = contactX;
+            } else if (dx < 0) {
+                // Find the blocked tile's right edge
+                int tileCol = (int)Math.floor(selfBox.x / tw);
+                int contactX = (tileCol + 1) * tw - (int)entry.offsetX;
+                if (contactX > bestX) bestX = contactX;
+            }
+        }
+
+        return bestX;
+    }
+
+    /**
+     * Pushes the object's Y position to exactly touch the nearest blocking
+     * entity or tile edge. Returns the clamped Y position.
+     */
+    private static int pushToContactY(SpatialGrid grid, TilemapComponent tilemap,
+                                       ColliderEntry entry, int dy, GameObject obj) {
+        BoundingBox selfBox = entry.box;
+        int bestY = obj.getGameObject_YPos();
+
+        // Check entity collision
+        java.util.List<ColliderEntry> candidates = grid.getEntriesInRange(selfBox);
+        for (ColliderEntry other : candidates) {
+            if (other.obj == obj) continue;
+            if (other.isTrigger) continue;
+            if (!selfBox.overlaps(other.box)) continue;
+
+            if (dy > 0) {
+                // Moving down: push top to other's top minus self height
+                int contactY = (int)(other.box.y - selfBox.height - entry.offsetY);
+                if (contactY < bestY) bestY = contactY;
+            } else if (dy < 0) {
+                // Moving up: push top to other's bottom
+                int contactY = (int)(other.box.y + other.box.height - entry.offsetY);
+                if (contactY > bestY) bestY = contactY;
+            }
+        }
+
+        // Check tilemap collision
+        if (tilemap != null && TilemapCollider.isOnBlockedTile(tilemap, selfBox)) {
+            int th = tilemap.getTileHeight();
+            int selfBottom = (int)(selfBox.y + selfBox.height);
+            if (dy > 0) {
+                int tileRow = (int)Math.floor((selfBottom - 1) / th);
+                int contactY = tileRow * th - (int)(selfBox.height + entry.offsetY);
+                if (contactY < bestY) bestY = contactY;
+            } else if (dy < 0) {
+                int tileRow = (int)Math.floor(selfBox.y / th);
+                int contactY = (tileRow + 1) * th - (int)entry.offsetY;
+                if (contactY > bestY) bestY = contactY;
+            }
+        }
+
+        return bestY;
     }
 
     /**

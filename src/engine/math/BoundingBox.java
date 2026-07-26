@@ -67,6 +67,28 @@ public class BoundingBox {
     }
 
     /**
+     * Checks whether this box overlaps or touches another bounding box, using
+     * inclusive edge comparison so that boxes whose edges are exactly adjacent
+     * are considered overlapping.
+     * <p>
+     * Use this for contact/trigger detection where touching entities should be
+     * considered "in contact". Use the stricter {@link #overlaps(BoundingBox)}
+     * for movement resolution to prevent objects from interpenetrating.
+     * </p>
+     *
+     * @param other the other bounding box to test against
+     * @return true if the boxes overlap or touch (inclusive edges)
+     */
+    public boolean overlapsInclusive(BoundingBox other) {
+        if (other == null) return false;
+
+        return x <= other.x + other.width &&
+               x + width >= other.x &&
+               y <= other.y + other.height &&
+               y + height >= other.y;
+    }
+
+    /**
      * Checks whether this box contains the given point.
      *
      * @param px the x-coordinate of the point

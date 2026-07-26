@@ -67,6 +67,19 @@ public final class SpatialGrid {
     }
 
     /**
+     * Removes all occurrences of the given entry from the grid, then re-bins it
+     * at its current position. Call after the entry's bounding box has been moved.
+     */
+    public void rebin(ColliderEntry entry) {
+        // Remove from all cells
+        for (List<ColliderEntry> cell : grid.values()) {
+            cell.remove(entry);
+        }
+        // Re-insert at new position
+        bin(entry);
+    }
+
+    /**
      * Returns all entries in cells that overlap the given bounding box.
      * Does NOT filter by overlap — returns all entries from intersected cells.
      */

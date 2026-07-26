@@ -163,7 +163,7 @@ public final class CollisionSystem {
 
         for (ColliderEntry other : candidates) {
             if (other.obj == obj) continue;
-            if (!result.contains(other.obj) && box.overlaps(other.box)) {
+            if (!result.contains(other.obj) && box.overlapsInclusive(other.box)) {
                 result.add(other.obj);
             }
         }
@@ -212,7 +212,7 @@ public final class CollisionSystem {
         if (box == null) return result;
         List<ColliderEntry> candidates = grid.getEntriesInRange(box);
         for (ColliderEntry entry : candidates) {
-            if (!result.contains(entry.obj) && box.overlaps(entry.box)) {
+            if (!result.contains(entry.obj) && box.overlapsInclusive(entry.box)) {
                 result.add(entry.obj);
             }
         }
