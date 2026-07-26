@@ -1,6 +1,5 @@
 package userScripts;
 
-import components.UIColliderComponent;
 import components.UILabelComponent;
 import components.UIShapeComponent;
 import engine.GameObject;
@@ -48,14 +47,14 @@ public class CoinCollector implements ScriptObject {
         // ---------------------------------------------------------------
         // COLLISION & PHYSICS — runs in FixedUpdate before Update
         // ---------------------------------------------------------------
-        UIColliderComponent collider = parent.GetComponent(UIColliderComponent.class);
-        if (collider == null) return;
 
         // ---------------------------------------------------------------
         // INPUT: Arrow key movement using CollisionSystem
         // ---------------------------------------------------------------
         InputManager input = InputManager.getCurrent();
         if (input == null) return;
+
+        engine.CollisionSystem cs = EngineContext.getCollisionSystem();
 
         int dx = 0, dy = 0;
         if (input.isKeyDown(java.awt.event.KeyEvent.VK_LEFT) || input.isKeyDown(java.awt.event.KeyEvent.VK_A)) dx = -speed;
@@ -64,7 +63,6 @@ public class CoinCollector implements ScriptObject {
         if (input.isKeyDown(java.awt.event.KeyEvent.VK_DOWN) || input.isKeyDown(java.awt.event.KeyEvent.VK_S)) dy = speed;
 
         if (dx != 0 || dy != 0) {
-            engine.CollisionSystem cs = EngineContext.getCollisionSystem();
             if (cs != null) {
                 cs.moveAndCollide(parent, dx, dy);
             } else {
@@ -76,7 +74,6 @@ public class CoinCollector implements ScriptObject {
         // ---------------------------------------------------------------
         // Overlap detection for coin collection (via CollisionSystem)
         // ---------------------------------------------------------------
-        engine.CollisionSystem cs = EngineContext.getCollisionSystem();
         if (cs != null) {
             List<GameObject> overlapping = cs.getOverlapping(parent);
             for (GameObject other : overlapping) {

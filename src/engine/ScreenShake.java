@@ -50,8 +50,21 @@ public final class ScreenShake {
     }
 
     /**
-     * Call once per frame with the frame delta (in seconds) to decay the shake.
+     * Call once per frame to decay the shake.
+     * Reads delta time from {@link EngineContext#getDeltaSec()}.
      * Returns true while the shake is active.
+     */
+    public static boolean update() {
+        return update(EngineContext.getDeltaSec());
+    }
+
+    /**
+     * Call once per frame with the frame delta (in seconds) to decay the shake.
+     * Parameterized overload for testing or precise manual control.
+     * The no-arg version calls this with {@link EngineContext#getDeltaSec()}.
+     *
+     * @param deltaSec time elapsed since last frame in seconds
+     * @return true while the shake is active
      */
     public static boolean update(float deltaSec) {
         if (remaining <= 0f) {

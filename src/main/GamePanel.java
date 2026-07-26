@@ -305,12 +305,14 @@ public class GamePanel extends JPanel {
         // Start the background particle simulation thread
         engine.ParticleEmitter.startBackgroundThread();
 
-        gameLoop = new GameLoop(deltaSec -> {
+        gameLoop = new GameLoop(dt -> {
+            // Push real delta to EngineContext for any script to read
+            engine.EngineContext.setDeltaSec(dt);
             // Update camera first so rendering sees the latest position
-            camera.update(deltaSec);
+            camera.update();
             updateEachObject();
-            TimerManager.update(deltaSec);
-            ScreenShake.update(deltaSec);
+            TimerManager.update();
+            ScreenShake.update();
         });
 
         // Capture local copy so the lambda doesn't NPE if stopGame() nulls the field
@@ -399,8 +401,11 @@ public class GamePanel extends JPanel {
         flatList.sort(java.util.Comparator.comparingInt(GameObject::getRenderLayer));
 
         for (GameObject obj : flatList) {
-            if (obj.getGameObjectScripts() != null) {
-                for (engine.ScriptObject script : obj.getGameObjectScripts()) {
+            if (obj.getGameObjectScripts() != null && !obj.getGameObjectScripts().isEmpty()) {
+                // Sort scripts by getRenderOrder() so per-object render priority is respected
+                java.util.ArrayList<engine.ScriptObject> sortedScripts = new java.util.ArrayList<>(obj.getGameObjectScripts());
+                sortedScripts.sort(java.util.Comparator.comparingInt(engine.ScriptObject::getRenderOrder));
+                for (engine.ScriptObject script : sortedScripts) {
                     script.Render(g2, obj);
                 }
             }

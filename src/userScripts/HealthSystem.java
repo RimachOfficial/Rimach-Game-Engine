@@ -1,5 +1,6 @@
 package userScripts;
 
+import engine.EngineContext;
 import engine.GameObject;
 import engine.ScriptObject;
 import java.awt.Color;
@@ -65,9 +66,9 @@ public class HealthSystem implements ScriptObject {
             currentHealth = maxHealth;
         }
 
-        // Update invincibility flash effect
+        // Update invincibility flash effect using the actual frame delta
         if (flashTimer > 0f) {
-            flashTimer -= 1f / 60f; // Approximate delta (assumes ~60 FPS)
+            flashTimer -= EngineContext.getDeltaSec();
             flashOn = !flashOn;
             if (flashTimer <= 0f) {
                 flashTimer = 0f;

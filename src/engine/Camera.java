@@ -2,6 +2,8 @@ package engine;
 
 import java.awt.Rectangle;
 
+import engine.EngineContext;
+
 /**
  * A managed camera that follows a target GameObject with smooth interpolation,
  * provides world-to-screen coordinate conversion, and view bounds clamping.
@@ -120,10 +122,11 @@ public class Camera {
     /**
      * Updates the camera each frame. If a follow target is set, the camera
      * lerps toward it for smooth movement, then clamps to bounds if configured.
-     *
-     * @param deltaSec time elapsed since the last frame in seconds
+     * Reads delta time from {@link EngineContext#getDeltaSec()}.
      */
-    public void update(float deltaSec) {
+    public void update() {
+        float deltaSec = EngineContext.getDeltaSec();
+
         // Compute desired position from follow target
         if (followTarget != null) {
             // Center the camera on the target

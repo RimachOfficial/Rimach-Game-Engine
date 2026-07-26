@@ -19,6 +19,9 @@ public final class EngineContext {
     private static Scene activeScene;
     private static boolean initialized = false;
 
+    /** Frame delta time in seconds, set each tick by the game loop. */
+    private static float deltaSec = 1f / 60f;
+
     private EngineContext() {}
 
     /**
@@ -44,5 +47,21 @@ public final class EngineContext {
     /** Returns {@code true} once {@link #initialize} has been called. */
     public static boolean isInitialized() {
         return initialized;
+    }
+
+    /**
+     * Returns the frame delta time in seconds (time since the last tick).
+     * Safe fallback of ~60 FPS if the game loop hasn't set it yet.
+     */
+    public static float getDeltaSec() {
+        return deltaSec;
+    }
+
+    /**
+     * Sets the frame delta time. Called once per tick by the game loop
+     * (both GamePanel and GamePreviewWindow).
+     */
+    public static void setDeltaSec(float dt) {
+        deltaSec = dt;
     }
 }

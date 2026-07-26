@@ -98,8 +98,18 @@ public final class TimerManager {
     }
 
     /**
-     * Advances all timers by {@code deltaSec} and fires any that are due.
+     * Advances all timers by the current frame delta and fires any that are due.
      * Call this once per frame from the game loop.
+     * Reads delta time from {@link EngineContext#getDeltaSec()}.
+     */
+    public static void update() {
+        update(EngineContext.getDeltaSec());
+    }
+
+    /**
+     * Advances all timers by the given delta and fires any that are due.
+     * Parameterized overload for testing or precise manual control.
+     * The no-arg version calls this with {@link EngineContext#getDeltaSec()}.
      *
      * @param deltaSec time elapsed since last frame in seconds
      */

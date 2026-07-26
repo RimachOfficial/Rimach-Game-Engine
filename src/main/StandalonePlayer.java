@@ -177,11 +177,12 @@ public class StandalonePlayer {
 
         ParticleEmitter.startBackgroundThread();
 
-        gameLoop = new GameLoop(deltaSec -> {
-            camera.update(deltaSec);
+        gameLoop = new GameLoop(dt -> {
+            engine.EngineContext.setDeltaSec(dt);
+            camera.update();
             SceneUpdater.updateFrame(collisionSystem, activeScene);
-            TimerManager.update(deltaSec);
-            ScreenShake.update(deltaSec);
+            TimerManager.update();
+            ScreenShake.update();
         });
 
         final GameLoop captured = gameLoop;

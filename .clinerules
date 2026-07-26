@@ -129,6 +129,14 @@ ai_guidance:
     - "Mark transient for runtime-only state"
     - "Override getExecutionOrder()/getRenderOrder() for ordering"
 
+  delta_time_convention:
+    description: "All frame-delta-dependent systems must read delta from EngineContext.getDeltaSec(), not accept it as a parameter."
+    implementation:
+      - "Game loops (GamePanel, GamePreviewWindow, StandalonePlayer) call EngineContext.setDeltaSec(dt) once per tick"
+      - "Any class that needs delta (Camera, TimerManager, ScreenShake, etc.) exposes a no-arg update() that reads EngineContext.getDeltaSec() internally"
+      - "Optionally keep a float-parameter overload of update() for testing precise manual control"
+      - "Never hardcode a field like SomeClass.deltaSec = dt in game loops — that couples the engine to a specific script"
+
   performance_tips:
     - "Cache GetComponent results when used multiple times per frame"
     - "Minimize GameObject.Find calls - cache results"
