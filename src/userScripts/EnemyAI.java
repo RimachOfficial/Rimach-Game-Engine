@@ -48,6 +48,9 @@ public class EnemyAI implements ScriptObject {
     // Movement smoothing
     public float lerpSmoothFactor = 0.5f;
 
+    //contact damage delay 
+    public float contactDelay;
+
     // ==========================================
     // RUNTIME STATE
     // ==========================================
@@ -191,7 +194,7 @@ public class EnemyAI implements ScriptObject {
                 List<GameObject> overlapping = cs.getOverlapping(parent);
                 if (overlapping.contains(player)) {
                     contactTimer += deltaSec;
-                    if (contactTimer >= 1.0f) {
+                    if (contactTimer >= contactDelay) {
                         contactTimer = 0f;
                         player.SendMessage("TakeDamage", contactDamage);
                     }

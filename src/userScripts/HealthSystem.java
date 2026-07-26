@@ -42,6 +42,12 @@ public class HealthSystem implements ScriptObject {
     /** RGB flash color during invincibility frames. */
     public String flashHexColor = "#FF0000";
 
+    /** Horizontal offset for the health bar UI. */
+    public int uiOffsetX = 0;
+
+    /** Vertical offset for the health bar UI. */
+    public int uiOffsetY = 0;
+
     // ==========================================
     // RUNTIME STATE (transient — not serialized)
     // ==========================================
@@ -79,7 +85,8 @@ public class HealthSystem implements ScriptObject {
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
-        // --- Flash effect during invincibility frames ---
+        // --- Flash effect during invincibility frames I WANT TO UPDATE IT IN THE FUTURE TO CHANGE COLOR OF THE SPRITES---
+        /* 
         if (flashOn) {
             Color flashColor;
             try {
@@ -94,12 +101,13 @@ public class HealthSystem implements ScriptObject {
                 60, 60
             );
         }
+            */
 
         // --- Draw health bar above the object ---
         int barWidth = 50;
         int barHeight = 6;
-        int barX = parent.getGameObject_XPos();
-        int barY = parent.getGameObject_YPos() - 15;
+        int barX = parent.getGameObject_XPos() + uiOffsetX;
+        int barY = parent.getGameObject_YPos() - 15 + uiOffsetY;
         float healthPercent = (float) currentHealth / maxHealth;
 
         // Background (dark red)
