@@ -37,7 +37,7 @@ public class BulletController implements ScriptObject {
     private transient boolean isFired = false;
 
     @Override
-    public void Update(GameObject parent) {
+    public void FixedUpdate(GameObject parent) {
         if (!isFired) return;
 
         // Move with collision resolution via the engine
@@ -69,6 +69,11 @@ public class BulletController implements ScriptObject {
         if (x < -100 || x > 2100 || y < -100 || y > 2100) {
             returnToPool(parent);
         }
+    }
+
+    @Override
+    public void Update(GameObject parent) {
+        // Collision and physics are handled in FixedUpdate
     }
 
     @Override

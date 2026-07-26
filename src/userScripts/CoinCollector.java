@@ -44,31 +44,12 @@ public class CoinCollector implements ScriptObject {
     private int updateCount = 0;
 
     @Override
-    public void Update(GameObject parent) {
+    public void FixedUpdate(GameObject parent) {
         // ---------------------------------------------------------------
-        // Demo: Get components and find coins
+        // COLLISION & PHYSICS — runs in FixedUpdate before Update
         // ---------------------------------------------------------------
         UIColliderComponent collider = parent.GetComponent(UIColliderComponent.class);
         if (collider == null) return;
-
-        if (!coinsFound) {
-            ArrayList<ScriptObject> allScripts = parent.GetComponents(ScriptObject.class);
-            ConsolePanel.writeLine("CoinCollector: Player has " + allScripts.size() + " script(s) attached.");
-            for (ScriptObject s : allScripts) {
-                ConsolePanel.writeLine("  - " + s.getClass().getSimpleName());
-            }
-            coinsFound = true;
-        }
-
-        // Refresh coin list periodically
-        if (coinList.isEmpty() || updateCount % 10 == 0) {
-            coinList.clear();
-            for (int i = 1; i <= 3; i++) {
-                GameObject coin = GameObject.Find("Coin " + i);
-                if (coin != null) coinList.add(coin);
-            }
-        }
-        updateCount++;
 
         // ---------------------------------------------------------------
         // INPUT: Arrow key movement using CollisionSystem
@@ -106,6 +87,29 @@ public class CoinCollector implements ScriptObject {
                 }
             }
         }
+    }
+
+    @Override
+    public void Update(GameObject parent) {
+        // Demo: Get components and find coins (non-physics logic)
+        if (!coinsFound) {
+            ArrayList<ScriptObject> allScripts = parent.GetComponents(ScriptObject.class);
+            ConsolePanel.writeLine("CoinCollector: Player has " + allScripts.size() + " script(s) attached.");
+            for (ScriptObject s : allScripts) {
+                ConsolePanel.writeLine("  - " + s.getClass().getSimpleName());
+            }
+            coinsFound = true;
+        }
+
+        // Refresh coin list periodically
+        if (coinList.isEmpty() || updateCount % 10 == 0) {
+            coinList.clear();
+            for (int i = 1; i <= 3; i++) {
+                GameObject coin = GameObject.Find("Coin " + i);
+                if (coin != null) coinList.add(coin);
+            }
+        }
+        updateCount++;
     }
 
     private void collectCoin(GameObject coin, GameObject player) {

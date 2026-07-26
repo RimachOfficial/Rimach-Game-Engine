@@ -8,12 +8,16 @@ import java.awt.image.BufferedImage;
  * <p>
  * Execution order follows Unity's pattern:
  * <ol>
- *   <li>{@link #EarlyUpdate(GameObject)} - Input, camera setup (default order 0)</li>
- *   <li>{@link #Update(GameObject)} - Gameplay logic (default order 0)</li>
- *   <li>{@link #LateUpdate(GameObject)} - Camera follow, UI (default order 0)</li>
- *   <li>{@link #FixedUpdate(GameObject)} - Physics (default order 0)</li>
+ *   <li>{@link #EarlyUpdate(GameObject)} - Input, camera setup, register colliders (default order 0)</li>
+ *   <li>{@link #FixedUpdate(GameObject)} - Physics, collision movement, overlap detection (default order 0)</li>
+ *   <li>{@link #Update(GameObject)} - Gameplay logic, reactions to physics state (default order 0)</li>
+ *   <li>{@link #LateUpdate(GameObject)} - Camera follow, UI positioning (default order 0)</li>
  *   <li>{@link #Render(java.awt.Graphics2D, GameObject)} - Drawing (sorted by {@link #getRenderOrder()})</li>
  * </ol>
+ * <p><b>IMPORTANT:</b> All collision and physics logic (movement via {@code moveAndCollide()},
+ * overlap queries via {@code getOverlapping()}) must be placed in {@link #FixedUpdate(GameObject)},
+ * NOT in {@link #Update(GameObject)}. This ensures deterministic ordering: colliders are registered
+ * in EarlyUpdate, then all FixedUpdates run together, then Update runs for gameplay reactions.</p>
  * <p>
  * Scripts with the same priority maintain insertion order (stable sort).
  * Override {@link #getExecutionOrder()} and {@link #getRenderOrder()} to control ordering.
@@ -55,8 +59,11 @@ public interface ScriptObject {
     default void LateUpdate(GameObject parent) {}
 
     /**
-     * Called at fixed timestep (if physics system is implemented).
-     * Currently called once per frame after LateUpdate.
+     * Called at fixed timestep, before Update.
+     * <p><b>All collision and physics logic</b> (movement via {@code moveAndCollide()},
+     * overlap queries via {@code getOverlapping()}) <b>must</b> go here, not in Update.
+     * This guarantees deterministic ordering: EarlyUpdate (register colliders) →
+     * FixedUpdate (move + overlap) → Update (gameplay reactions).</p>
      * @param parent the GameObject this script is attached to
      */
     default void FixedUpdate(GameObject parent) {}

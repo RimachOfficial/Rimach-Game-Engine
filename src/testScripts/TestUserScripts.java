@@ -253,8 +253,8 @@ public class TestUserScripts {
         // Get position before update
         int xBefore = bullet.getGameObject_XPos();
 
-        // Call Update — bullet should move right
-        bc.Update(bullet);
+        // Call FixedUpdate — bullet should move right (collision/physics in FixedUpdate)
+        bc.FixedUpdate(bullet);
 
         int xAfter = bullet.getGameObject_XPos();
         assertTrue("BulletController: moved right after fire", xAfter > xBefore);
@@ -263,8 +263,8 @@ public class TestUserScripts {
         // Reset should clear the state
         bc.reset();
         int xAfterReset = bullet.getGameObject_XPos();
-        // After reset, isFired is false so Update won't move it
-        bc.Update(bullet);
+        // After reset, isFired is false so FixedUpdate won't move it
+        bc.FixedUpdate(bullet);
         assertEqual("BulletController: no movement after reset", xAfterReset, bullet.getGameObject_XPos());
     }
 

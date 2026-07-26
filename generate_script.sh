@@ -71,12 +71,14 @@ import main.ConsolePanel;
  *
  * <h3>Common Patterns (uncomment as needed):</h3>
  * <ul>
- *   <li><b>Collision:</b> Attach a UIColliderComponent and use isOverlapping()</li>
+ *   <li><b>Collision:</b> Attach a UIColliderComponent and use CollisionSystem in FixedUpdate()</li>
  *   <li><b>Input:</b> Use InputManager.getCurrent() for keyboard/mouse state</li>
  *   <li><b>Timers:</b> Use TimerManager.delay() / TimerManager.repeat() for timed actions</li>
  *   <li><b>Object lookup:</b> Use GameObject.Find() to find objects by name</li>
  *   <li><b>Messaging:</b> Use SendMessage() to communicate between scripts</li>
  * </ul>
+ *
+ * <p><b>Phase order:</b> EarlyUpdate → FixedUpdate (physics/collision) → Update (gameplay) → LateUpdate (camera/UI)</p>
  *
  * <pre>{@code
  * // Find another object in the scene
@@ -85,10 +87,8 @@ import main.ConsolePanel;
  * // Get a component from another object
  * UIColliderComponent col = parent.GetComponent(UIColliderComponent.class);
  * 
- * // Check for overlap
- * if (col != null && col.isOverlapping(parent, player)) {
- *     ConsolePanel.writeLine("Collision detected!");
- * }
+ * // ALWAYS use FixedUpdate for collision and physics
+ * // (see example inside the FixedUpdate method below)
  * }</pre>
  */
 public class ${SCRIPT_NAME} implements ScriptObject {
@@ -161,10 +161,24 @@ public class ${SCRIPT_NAME} implements ScriptObject {
 
     @Override
     public void FixedUpdate(GameObject parent) {
-        // Called at fixed timestep (currently once per frame).
-        // Use for physics-based movement.
-        // Timer example using the game's timer system:
-        // TimerManager.delay(1.0f, () -> ConsolePanel.writeLine("Delayed message"));
+        // ==========================================
+        // COLLISION & PHYSICS — use FixedUpdate, NOT Update!
+        // ==========================================
+        // Phase order: EarlyUpdate → FixedUpdate → Update → LateUpdate
+        // Colliders are registered in EarlyUpdate, then all collision
+        // logic runs together in FixedUpdate.
+        // 
+        // MOVEMENT WITH COLLISION EXAMPLE:
+        // engine.CollisionSystem cs = engine.EngineContext.getCollisionSystem();
+        // if (cs != null) {
+        //     cs.moveAndCollide(parent, dx, dy);
+        //     List<GameObject> overlapping = cs.getOverlapping(parent);
+        //     for (GameObject other : overlapping) {
+        //         if (other == parent) continue;
+        //         ConsolePanel.writeLine("Hit: " + other.Get_GameObjectName());
+        //         other.SendMessage("TakeDamage", 10);
+        //     }
+        // }
     }
 
     @Override

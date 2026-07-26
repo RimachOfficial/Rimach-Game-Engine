@@ -46,7 +46,10 @@ public class PlayerController implements ScriptObject {
     }
 
     @Override
-    public void Update(GameObject parent) {
+    public void FixedUpdate(GameObject parent) {
+        // ---------------------------------------------------------------
+        // COLLISION & PHYSICS — runs in FixedUpdate before Update
+        // ---------------------------------------------------------------
         InputManager input = InputManager.getCurrent();
         if (input == null) return;
 
@@ -81,6 +84,11 @@ public class PlayerController implements ScriptObject {
             parent.setGameObject_XPos(parent.getGameObject_XPos() + dx);
             parent.setGameObject_YPos(parent.getGameObject_YPos() + dy);
         }
+    }
+
+    @Override
+    public void Update(GameObject parent) {
+        // Gameplay logic — collision is handled in FixedUpdate
     }
 
     @Override

@@ -42,14 +42,16 @@ public final class SceneUpdater {
         }
 
         // 2. Per-phase sweeps across ALL objects (global phase ordering)
+        //    FixedUpdate (physics/collision) runs before Update (gameplay reactions)
+        //    to match Unity convention: register colliders → move → react → camera follow
         for (GameObject obj : activeScene.GetGameObjects()) {
             obj.runPhaseEarlyUpdate();
         }
         for (GameObject obj : activeScene.GetGameObjects()) {
-            obj.runPhaseUpdate();
+            obj.runPhaseFixedUpdate();
         }
         for (GameObject obj : activeScene.GetGameObjects()) {
-            obj.runPhaseFixedUpdate();
+            obj.runPhaseUpdate();
         }
         for (GameObject obj : activeScene.GetGameObjects()) {
             obj.runPhaseLateUpdate();

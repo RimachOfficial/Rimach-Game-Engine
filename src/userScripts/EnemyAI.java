@@ -95,7 +95,10 @@ public class EnemyAI implements ScriptObject {
     // ==========================================
 
     @Override
-    public void Update(GameObject parent) {
+    public void FixedUpdate(GameObject parent) {
+        // ---------------------------------------------------------------
+        // PHYSICS & COLLISION — runs in FixedUpdate before Update
+        // ---------------------------------------------------------------
         long now = System.nanoTime();
         deltaSec = Math.min((now - lastFrameNanos) / 1_000_000_000f, 0.1f);
         lastFrameNanos = now;
@@ -195,6 +198,11 @@ public class EnemyAI implements ScriptObject {
                 }
             }
         }
+    }
+
+    @Override
+    public void Update(GameObject parent) {
+        // Gameplay logic — collision, physics and movement are handled in FixedUpdate
     }
 
     @Override
