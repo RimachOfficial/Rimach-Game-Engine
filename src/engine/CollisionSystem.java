@@ -146,6 +146,30 @@ public final class CollisionSystem {
     }
 
     // ==========================================
+    // MANUAL POSITION SYNC
+    // ==========================================
+
+    /**
+     * Re-synchronises the collision system with a GameObject that has been
+     * moved directly via {@code setGameObject_XPos()/setGameObject_YPos()}
+     * (bypassing {@link #moveAndCollide}).
+     * <p>
+     * Call this after any direct position change to keep the spatial grid
+     * and bounding box in sync. Without this, subsequent {@link #getOverlapping}
+     * queries will use stale positions.
+     * </p>
+     *
+     * @param obj the GameObject whose collider position should be updated
+     */
+    public void syncColliderPosition(GameObject obj) {
+        ColliderEntry entry = entryByObject.get(obj);
+        if (entry == null) return;
+        entry.box.x = obj.getGameObject_XPos() + entry.offsetX;
+        entry.box.y = obj.getGameObject_YPos() + entry.offsetY;
+        grid.rebin(entry);
+    }
+
+    // ==========================================
     // QUERIES
     // ==========================================
 

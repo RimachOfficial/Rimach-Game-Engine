@@ -171,6 +171,8 @@ public class EnemyAI implements ScriptObject {
                 if (distToSpawn <= spawnArrivalDist) {
                     parent.setGameObject_XPos(spawnX);
                     parent.setGameObject_YPos(spawnY);
+                    engine.CollisionSystem cs = EngineContext.getCollisionSystem();
+                    if (cs != null) cs.syncColliderPosition(parent);
                     state = State.IDLE;
                     returnPath = null;
                 } else {
@@ -394,6 +396,10 @@ public class EnemyAI implements ScriptObject {
         if (count > 0) {
             parent.setGameObject_XPos(Math.round(parent.getGameObject_XPos() + sepX));
             parent.setGameObject_YPos(Math.round(parent.getGameObject_YPos() + sepY));
+
+            // Sync collider position after direct position change
+            engine.CollisionSystem cs = EngineContext.getCollisionSystem();
+            if (cs != null) cs.syncColliderPosition(parent);
         }
     }
 

@@ -276,6 +276,19 @@ public class GameObject {
      * @param methodName the name of the method to invoke
      * @param args       variable arguments to pass to the method
      */
+    /**
+     * Sends a message to all scripts attached to this GameObject.
+     * <p>
+     * For each script, attempts to invoke a method matching {@code methodName}
+     * with the given arguments. If the direct parameter types don't match,
+     * auto-unboxes wrapper types (Integer → int, Boolean → boolean, etc.)
+     * and retries the lookup so that callers can pass primitive values like
+     * {@code SendMessage("TakeDamage", 5)} and match {@code TakeDamage(int)}.
+     * </p>
+     *
+     * @param methodName the name of the method to invoke
+     * @param args       variable arguments to pass to the method
+     */
     public void SendMessage(String methodName, Object... args) {
         Class<?>[] argTypes = new Class<?>[args.length];
         for (int i = 0; i < args.length; i++) {
@@ -284,16 +297,61 @@ public class GameObject {
 
         for (ScriptObject script : this.scripts) {
             try {
-                Method method = script.getClass().getMethod(methodName, argTypes);
-                method.setAccessible(true);
-                method.invoke(script, args);
-            } catch (NoSuchMethodException e) {
-                // Silently skip — script doesn't implement this message
+                Method method = findMethodWithAutoUnbox(script.getClass(), methodName, argTypes);
+                if (method != null) {
+                    method.setAccessible(true);
+                    method.invoke(script, args);
+                }
             } catch (Exception e) {
                 System.err.println("SendMessage error on " + script.getClass().getSimpleName()
                     + "." + methodName + ": " + e.getMessage());
             }
         }
+    }
+
+    /**
+     * Attempts to find a method on the given class, trying the exact argument
+     * types first, then auto-unwrapping any wrapper types to their primitive
+     * equivalents (Integer → int, Boolean → boolean, Float → float, etc.).
+     *
+     * @param clazz    the class to search
+     * @param name     the method name
+     * @param argTypes the argument types (may contain wrapper types)
+     * @return the matching Method, or null if none found
+     */
+    private static Method findMethodWithAutoUnbox(Class<?> clazz, String name, Class<?>[] argTypes) {
+        try {
+            return clazz.getMethod(name, argTypes);
+        } catch (NoSuchMethodException e) {
+            // Not found with exact types — try unboxing wrappers
+        }
+
+        // Build an alternative array with primitives where applicable
+        Class<?>[] unboxed = new Class<?>[argTypes.length];
+        for (int i = 0; i < argTypes.length; i++) {
+            unboxed[i] = unbox(argTypes[i]);
+        }
+        try {
+            return clazz.getMethod(name, unboxed);
+        } catch (NoSuchMethodException e) {
+            return null;
+        }
+    }
+
+    /**
+     * Maps a wrapper type to its corresponding primitive type.
+     * Non-wrapper types are returned as-is.
+     */
+    private static Class<?> unbox(Class<?> type) {
+        if (type == Integer.class) return int.class;
+        if (type == Boolean.class) return boolean.class;
+        if (type == Float.class) return float.class;
+        if (type == Double.class) return double.class;
+        if (type == Long.class) return long.class;
+        if (type == Short.class) return short.class;
+        if (type == Byte.class) return byte.class;
+        if (type == Character.class) return char.class;
+        return type;
     }
 
     // ==========================================
