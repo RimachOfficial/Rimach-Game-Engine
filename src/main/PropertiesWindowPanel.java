@@ -31,13 +31,15 @@ import javax.swing.filechooser.FileNameExtensionFilter;
  * Handles the Inspector UI panel, allowing modification of GameObject properties
  * and management of attached ScriptObjects.
  */
+@SuppressWarnings("this-escape")
 public class PropertiesWindowPanel extends JPanel {
+    private static final long serialVersionUID = 1L;
 
     private final int PANEL_WIDTH = SettingsManager.getScaledSize(200);
     private final int PANEL_HEIGHT = SettingsManager.getScaledSize(300);
 
     private JTextField layerField;
-    private GameObject targetObject = null;
+    private transient GameObject targetObject = null;
     private boolean isApplying = false; 
 
     private JTextField nameField;

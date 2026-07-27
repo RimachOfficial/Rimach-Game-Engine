@@ -23,7 +23,9 @@ import engine.commands.AddObjectCommand;
 import engine.commands.CommandManager;
 import engine.commands.DeleteObjectCommand;
 
+@SuppressWarnings("this-escape")
 public class ObjectPanel extends JPanel {
+    private static final long serialVersionUID = 1L;
     
     final int panelWidth = SettingsManager.getScaledSize(200);
     final int panelHeight = SettingsManager.getScaledSize(300);        

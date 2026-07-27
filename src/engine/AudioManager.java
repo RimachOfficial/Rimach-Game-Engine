@@ -241,7 +241,6 @@ public final class AudioManager {
                         frameLen);
 
                 DataLine.Info info = new DataLine.Info(Clip.class, data.format);
-                @SuppressWarnings("unchecked")
                 Clip clip = (Clip) AudioSystem.getLine(info);
                 clip.open(ais);
 
@@ -304,7 +303,6 @@ public final class AudioManager {
                     frameLen);
 
             DataLine.Info info = new DataLine.Info(Clip.class, data.format);
-            @SuppressWarnings("unchecked")
             Clip clip = (Clip) AudioSystem.getLine(info);
             clip.open(ais);
 
@@ -651,7 +649,6 @@ public final class AudioManager {
             AudioFormat format = musicStream.getFormat();
 
             DataLine.Info info = new DataLine.Info(SourceDataLine.class, format);
-            @SuppressWarnings("unchecked")
             SourceDataLine line = (SourceDataLine) AudioSystem.getLine(info);
             line.open(format);
             line.start();

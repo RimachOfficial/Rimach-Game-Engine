@@ -2,8 +2,6 @@ package main;
 
 import java.awt.Color;
 import java.awt.Dimension;
-import java.awt.Toolkit;
-import java.util.Comparator;
 
 import javax.swing.JFrame;
 import javax.swing.JPanel;
@@ -15,12 +13,8 @@ import engine.GameLoop;
 import engine.GameLoopRunner;
 import engine.GameObject;
 import engine.InputManager;
-import engine.ParticleEmitter;
 import engine.Scene;
 import engine.SceneRenderer;
-import engine.SceneUpdater;
-import engine.ScreenShake;
-import engine.TimerManager;
 
 /**
  * Standalone entry point for the Rimach Game Engine export pipeline.
@@ -190,8 +184,9 @@ public class StandalonePlayer {
     // ==========================================
 
     private class GameCanvas extends JPanel {
+        private static final long serialVersionUID = 1L;
 
-        private final java.util.ArrayList<GameObject> flatList = new java.util.ArrayList<>();
+        private final transient java.util.ArrayList<GameObject> flatList = new java.util.ArrayList<>();
 
         GameCanvas() {
             setBackground(Color.BLACK);

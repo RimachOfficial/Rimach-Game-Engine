@@ -215,7 +215,7 @@ public final class ParallelRenderer {
 
         // Assign objects to strips based on their world Y position
         @SuppressWarnings("unchecked")
-        List<GameObject>[] stripObjects = new List[numStrips];
+        List<GameObject>[] stripObjects = (List<GameObject>[]) new List<?>[numStrips];
         for (int i = 0; i < numStrips; i++) {
             stripObjects[i] = new ArrayList<>();
         }
@@ -340,9 +340,10 @@ public final class ParallelRenderer {
     // ==========================================
 
     private static final class StripTask extends RecursiveAction {
+        private static final long serialVersionUID = 1L;
 
-        private final List<GameObject> objects;
-        private final BufferedImage targetImage;
+        private final transient List<GameObject> objects;
+        private final transient BufferedImage targetImage;
         private final int stripTop;
 
         StripTask(List<GameObject> objects, BufferedImage targetImage, int stripTop) {
@@ -385,8 +386,9 @@ public final class ParallelRenderer {
     // ==========================================
 
     private static final class RenderAllTask extends RecursiveAction {
+        private static final long serialVersionUID = 1L;
 
-        private final StripTask[] tasks;
+        private final transient StripTask[] tasks;
         private final int start;
         private final int end;
 

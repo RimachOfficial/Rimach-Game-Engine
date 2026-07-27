@@ -2,40 +2,36 @@ package main;
 
 import java.awt.Color;
 import java.awt.Dimension;
-import java.awt.Toolkit;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
-import java.util.Comparator;
 
 import javax.swing.JFrame;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 
 import engine.Camera;
-import engine.FpsTracker;
 import engine.GameLoop;
 import engine.GameLoopRunner;
 import engine.GameObject;
 import engine.InputManager;
-import engine.ParticleEmitter;
 import engine.SceneRenderer;
-import engine.ScreenShake;
-import engine.TimerManager;
 
 /**
  * A separate game preview window that opens maximized.
  * Runs its own game loop via {@link GameLoop}, independent of the
  * main editor's GamePreview tab.
  */
+@SuppressWarnings("this-escape")
 public class GamePreviewWindow extends JFrame {
+    private static final long serialVersionUID = 1L;
     
     private final GameCanvas canvas;
-    private final InputManager inputManager = new InputManager();
+    private final transient InputManager inputManager = new InputManager();
     
-    private final Camera camera = new Camera(800, 600); // updated on each paint
+    private final transient Camera camera = new Camera(800, 600); // updated on each paint
     
     /** The shared fixed-timestep game loop. */
-    private GameLoop gameLoop;
+    private transient GameLoop gameLoop;
     
     public GamePreviewWindow() {
         setTitle("Game Preview (Maximized)");
@@ -78,14 +74,6 @@ public class GamePreviewWindow extends JFrame {
         Camera.setCurrent(camera);
         
         startGame();
-    }
-    
-    /** Updates the FPS label in the main editor toolbar. */
-    private void updateEditorFps(int fps) {
-        GamePanel gp = Main.getGamePanel();
-        if (gp != null) {
-            gp.updateFpsLabel(fps);
-        }
     }
     
     private void startGame() {
@@ -133,8 +121,9 @@ public class GamePreviewWindow extends JFrame {
      * The rendering panel within the game preview window.
      */
     private class GameCanvas extends JPanel {
+        private static final long serialVersionUID = 1L;
         
-        private final java.util.ArrayList<GameObject> flatList = new java.util.ArrayList<>();
+        private final transient java.util.ArrayList<GameObject> flatList = new java.util.ArrayList<>();
         
         GameCanvas() {
             setBackground(Color.BLACK);

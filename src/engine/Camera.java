@@ -2,8 +2,6 @@ package engine;
 
 import java.awt.Rectangle;
 
-import engine.EngineContext;
-
 /**
  * A managed camera that follows a target GameObject with smooth interpolation,
  * provides world-to-screen coordinate conversion, and view bounds clamping.

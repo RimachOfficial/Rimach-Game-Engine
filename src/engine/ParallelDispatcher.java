@@ -341,8 +341,9 @@ public final class ParallelDispatcher {
      * </p>
      */
     private static final class PhaseAction extends RecursiveAction {
+        private static final long serialVersionUID = 1L;
 
-        private final Entry[] entries;
+        private final transient Entry[] entries;
         private final int start;
         private final int end;
         private final Phase phase;

@@ -30,7 +30,9 @@ import javax.swing.border.EmptyBorder;
  * pipeline, with live console output shown in a text area.
  * </p>
  */
+@SuppressWarnings("this-escape")
 public class ExportDialog extends JDialog {
+    private static final long serialVersionUID = 1L;
 
     // ==========================================
     // CONSTANTS
@@ -50,7 +52,7 @@ public class ExportDialog extends JDialog {
     private final JButton exportBtn;
     private final JButton closeBtn;
 
-    private Process exportProcess;
+    private transient Process exportProcess;
 
     // ==========================================
     // FACTORY

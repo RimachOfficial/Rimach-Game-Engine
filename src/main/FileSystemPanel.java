@@ -49,7 +49,9 @@ import javax.swing.SwingUtilities;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableCellRenderer;
 
+@SuppressWarnings("this-escape")
 public class FileSystemPanel extends JPanel {
+    private static final long serialVersionUID = 1L;
 
     // ---- Size (scaled by globalScale) ----
     // Width is modest since the vertical split pane controls it; height is the key dimension.
@@ -77,8 +79,8 @@ public class FileSystemPanel extends JPanel {
     private boolean showingIconView = true;
 
     // ---- Navigation history ----
-    private final Deque<File> backStack = new ArrayDeque<>();
-    private final Deque<File> forwardStack = new ArrayDeque<>();
+    private final transient Deque<File> backStack = new ArrayDeque<>();
+    private final transient Deque<File> forwardStack = new ArrayDeque<>();
 
     // ---- Clipboard state ----
     private File clipboardSource = null;
@@ -93,16 +95,16 @@ public class FileSystemPanel extends JPanel {
     private final JButton refreshButton = new JButton("\u21BB");
 
     // ---- Actions ----
-    private final Action openAction = new AbstractAction() { public void actionPerformed(ActionEvent e) { openSelected(); } };
-    private final Action deleteAction = new AbstractAction() { public void actionPerformed(ActionEvent e) { deleteSelected(); } };
-    private final Action renameAction = new AbstractAction() { public void actionPerformed(ActionEvent e) { renameSelected(); } };
-    private final Action copyAction = new AbstractAction() { public void actionPerformed(ActionEvent e) { copySelected(); } };
-    private final Action cutAction = new AbstractAction() { public void actionPerformed(ActionEvent e) { cutSelected(); } };
-    private final Action pasteAction = new AbstractAction() { public void actionPerformed(ActionEvent e) { pasteFiles(); } };
-    private final Action refreshAction = new AbstractAction() { public void actionPerformed(ActionEvent e) { refreshList(); } };
-    private final Action goUpAction = new AbstractAction() { public void actionPerformed(ActionEvent e) { goUp(); } };
-    private final Action goBackAction = new AbstractAction() { public void actionPerformed(ActionEvent e) { goBack(); } };
-    private final Action goForwardAction = new AbstractAction() { public void actionPerformed(ActionEvent e) { goForward(); } };
+    private final transient Action openAction = new AbstractAction() { private static final long serialVersionUID = 1L; public void actionPerformed(ActionEvent e) { openSelected(); } };
+    private final transient Action deleteAction = new AbstractAction() { private static final long serialVersionUID = 1L; public void actionPerformed(ActionEvent e) { deleteSelected(); } };
+    private final transient Action renameAction = new AbstractAction() { private static final long serialVersionUID = 1L; public void actionPerformed(ActionEvent e) { renameSelected(); } };
+    private final transient Action copyAction = new AbstractAction() { private static final long serialVersionUID = 1L; public void actionPerformed(ActionEvent e) { copySelected(); } };
+    private final transient Action cutAction = new AbstractAction() { private static final long serialVersionUID = 1L; public void actionPerformed(ActionEvent e) { cutSelected(); } };
+    private final transient Action pasteAction = new AbstractAction() { private static final long serialVersionUID = 1L; public void actionPerformed(ActionEvent e) { pasteFiles(); } };
+    private final transient Action refreshAction = new AbstractAction() { private static final long serialVersionUID = 1L; public void actionPerformed(ActionEvent e) { refreshList(); } };
+    private final transient Action goUpAction = new AbstractAction() { private static final long serialVersionUID = 1L; public void actionPerformed(ActionEvent e) { goUp(); } };
+    private final transient Action goBackAction = new AbstractAction() { private static final long serialVersionUID = 1L; public void actionPerformed(ActionEvent e) { goBack(); } };
+    private final transient Action goForwardAction = new AbstractAction() { private static final long serialVersionUID = 1L; public void actionPerformed(ActionEvent e) { goForward(); } };
 
     // ==========================================
 
@@ -851,6 +853,7 @@ public class FileSystemPanel extends JPanel {
     // ==========================================
 
     private static class FileIconRenderer extends DefaultListCellRenderer {
+        private static final long serialVersionUID = 1L;
         private static final int ICON_SIZE = SettingsManager.getScaledSize(56);
 
         @Override
@@ -996,6 +999,7 @@ public class FileSystemPanel extends JPanel {
     // ==========================================
 
     private class FileNameRenderer extends DefaultTableCellRenderer {
+        private static final long serialVersionUID = 1L;
         public Component getTableCellRendererComponent(JTable table, Object value,
                 boolean isSelected, boolean hasFocus, int row, int column) {
             int modelRow = table.convertRowIndexToModel(row);
@@ -1020,6 +1024,7 @@ public class FileSystemPanel extends JPanel {
     }
 
     private class AlternatingRowRenderer extends DefaultTableCellRenderer {
+        private static final long serialVersionUID = 1L;
         public Component getTableCellRendererComponent(JTable table, Object value,
                 boolean isSelected, boolean hasFocus, int row, int column) {
             JLabel label = (JLabel) super.getTableCellRendererComponent(

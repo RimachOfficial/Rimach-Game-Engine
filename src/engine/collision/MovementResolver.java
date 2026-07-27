@@ -174,6 +174,7 @@ public final class MovementResolver {
      * Returns true if the given entry's bounding box overlaps any other
      * registered collider (excluding itself, and skipping triggers).
      */
+    @SuppressWarnings("unused")
     private static boolean isOverlappingAny(SpatialGrid grid, ColliderEntry self) {
         BoundingBox box = self.box;
         java.util.List<ColliderEntry> candidates = grid.getEntriesInRange(box);

@@ -8,6 +8,7 @@ import java.util.Date;
 import javax.swing.table.AbstractTableModel;
 
 public class FileTableModel extends AbstractTableModel {
+    private static final long serialVersionUID = 1L;
 
     private static final String[] COLUMN_NAMES = { "Name", "Size", "Type", "Last Modified" };
     private static final Class<?>[] COLUMN_TYPES = { String.class, String.class, String.class, String.class };

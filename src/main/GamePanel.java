@@ -19,11 +19,10 @@ import engine.GameLoopRunner;
 import engine.GameObject;
 import engine.InputManager;
 import engine.SceneRenderer;
-import engine.TimerManager;
-import engine.ParticleEmitter;
-import engine.ScreenShake;
 
+@SuppressWarnings("this-escape")
 public class GamePanel extends JPanel {
+    private static final long serialVersionUID = 1L;
 
     final int originalTileSize = 16;
     final int scaling_of_tiles = 3;
@@ -37,21 +36,21 @@ public class GamePanel extends JPanel {
 
     private JPanel editorToolbar;
     private javax.swing.JLabel fpsLabel;
-    private final InputManager inputManager = new InputManager();
+    private final transient InputManager inputManager = new InputManager();
 
     private String prePlayScenePath = null;
     private final String BACKUP_FILE = "play_backup_scene.json";
 
     /** The game camera for smooth follow, coordinate conversion, and view culling. */
-    private final Camera camera = new Camera(screenWidth, screenHeight);
+    private final transient Camera camera = new Camera(screenWidth, screenHeight);
 
     /** The shared fixed-timestep game loop. */
-    private GameLoop gameLoop;
+    private transient GameLoop gameLoop;
 
     private final java.util.ArrayList<GameObject> flatList = new java.util.ArrayList<>();
 
     /** Tracks real FPS based on actual paintComponent completions. */
-    private final FpsTracker fpsTracker = new FpsTracker();
+    private final transient FpsTracker fpsTracker = new FpsTracker();
 
     /** Returns the FPS tracker so external canvases (e.g. GamePreviewWindow) can record frames too. */
     public FpsTracker getFpsTracker() {

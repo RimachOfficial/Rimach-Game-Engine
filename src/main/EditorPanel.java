@@ -20,7 +20,9 @@ import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 
+@SuppressWarnings("this-escape")
 public class EditorPanel extends JPanel {
+    private static final long serialVersionUID = 1L;
 
     // ---- Grid and gizmo constants scaled by globalScale ----
     private static final int BASE_GRID_SPACING = 40;
@@ -64,7 +66,7 @@ public class EditorPanel extends JPanel {
     private int originalObjX, originalObjY;
     
     /** Tracks the selected object at the start of a drag for undo/redo. */
-    private GameObject dragStartObj = null;
+    private transient GameObject dragStartObj = null;
     
     private Rectangle xArrowHitbox = new Rectangle();
     private Rectangle yArrowHitbox = new Rectangle();

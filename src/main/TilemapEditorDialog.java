@@ -67,7 +67,9 @@ import javax.swing.filechooser.FileNameExtensionFilter;
  *   <li>Save/Open uses the layered JSON format ({@link TilemapLayeredData}).</li>
  * </ol>
  */
+@SuppressWarnings("this-escape")
 public class TilemapEditorDialog extends JDialog {
+    private static final long serialVersionUID = 1L;
 
     // ==========================================
     // CONSTANTS
@@ -139,7 +141,7 @@ public class TilemapEditorDialog extends JDialog {
     private int mapHeight = DEFAULT_MAP_H;
 
     /** Ordered list of layers (index 0 = bottom/background). */
-    private final List<EditorLayer> layers = new ArrayList<>();
+    private final transient List<EditorLayer> layers = new ArrayList<>();
 
     /** Index of the currently active (selected) layer. -1 if no layers. */
     private int activeLayerIndex = -1;

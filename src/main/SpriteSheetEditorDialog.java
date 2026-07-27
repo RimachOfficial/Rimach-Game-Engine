@@ -29,7 +29,9 @@ import java.util.List;
  * Accessible from Tools &rarr; Sprite Sheet Editor in the main menu.
  * </p>
  */
+@SuppressWarnings("this-escape")
 public class SpriteSheetEditorDialog extends JDialog {
+    private static final long serialVersionUID = 1L;
 
     // ==========================================
     // CONSTANTS
@@ -40,7 +42,7 @@ public class SpriteSheetEditorDialog extends JDialog {
     // STATE
     // ==========================================
     private String texturePath = "";
-    private BufferedImage textureImage = null;
+    private transient BufferedImage textureImage = null;
 
     // Grid settings
     private int columns = 4;
@@ -53,9 +55,9 @@ public class SpriteSheetEditorDialog extends JDialog {
     private int spacingY = 0;
 
     // Computed frame coordinates
-    private final List<FrameRect> frames = new ArrayList<>();
+    private final transient List<FrameRect> frames = new ArrayList<>();
     private int selectedFrameIndex = 0;
-    private final java.util.Set<Integer> multiSelectedIndices = new java.util.LinkedHashSet<>();
+    private final transient java.util.Set<Integer> multiSelectedIndices = new java.util.LinkedHashSet<>();
 
     // ==========================================
     // UI COMPONENTS
