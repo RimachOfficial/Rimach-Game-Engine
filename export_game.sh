@@ -127,6 +127,7 @@ mkdir -p "$BUILD_DIR/assets/textures"
 mkdir -p "$BUILD_DIR/assets/tilemaps"
 mkdir -p "$BUILD_DIR/assets/tilemap_configs"
 mkdir -p "$BUILD_DIR/assets/slicing_configs"
+mkdir -p "$BUILD_DIR/assets/audio"
 mkdir -p "$BUILD_DIR/scenes"
 echo -e "${COLOR_GREEN}  ✓ Build directories created${COLOR_RESET}"
 
@@ -165,6 +166,9 @@ if [ -d "assets/tilemap_configs" ] && [ "$(ls -A assets/tilemap_configs 2>/dev/n
 fi
 if [ -d "assets/slicing_configs" ] && [ "$(ls -A assets/slicing_configs 2>/dev/null)" ]; then
     cp -r assets/slicing_configs/* "$BUILD_DIR/assets/slicing_configs/" 2>/dev/null || true
+fi
+if [ -d "assets/audio" ] && [ "$(ls -A assets/audio 2>/dev/null)" ]; then
+    cp -r assets/audio/* "$BUILD_DIR/assets/audio/" 2>/dev/null || true
 fi
 
 # Copy the scene file renaming it to scene.json for the default lookup path
@@ -265,6 +269,7 @@ case "$PLATFORM" in
         mkdir -p "$OUTDIR/assets/tilemaps"
         mkdir -p "$OUTDIR/assets/tilemap_configs"
         mkdir -p "$OUTDIR/assets/slicing_configs"
+        mkdir -p "$OUTDIR/assets/audio"
         mkdir -p "$OUTDIR/scenes"
 
         # Copy the fat JAR
@@ -282,6 +287,9 @@ case "$PLATFORM" in
         fi
         if [ -d "assets/slicing_configs" ] && [ "$(ls -A assets/slicing_configs 2>/dev/null)" ]; then
             cp -r assets/slicing_configs/* "$OUTDIR/assets/slicing_configs/" 2>/dev/null || true
+        fi
+        if [ -d "assets/audio" ] && [ "$(ls -A assets/audio 2>/dev/null)" ]; then
+            cp -r assets/audio/* "$OUTDIR/assets/audio/" 2>/dev/null || true
         fi
 
         # Copy scene file

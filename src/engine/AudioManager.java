@@ -250,8 +250,7 @@ public final class AudioManager {
                     activeClips.add(clip);
                 }
                 clip.addLineListener(e -> {
-                    if (e.getType() == LineEvent.Type.STOP
-                            || e.getType() == LineEvent.Type.CLOSE) {
+                    if (e.getType() == LineEvent.Type.STOP) {
                         clip.close();
                         synchronized (activeClips) {
                             activeClips.remove(clip);
@@ -312,8 +311,7 @@ public final class AudioManager {
                 activeClips.add(clip);
             }
             clip.addLineListener(e -> {
-                if (e.getType() == LineEvent.Type.STOP
-                        || e.getType() == LineEvent.Type.CLOSE) {
+                if (e.getType() == LineEvent.Type.STOP) {
                     clip.close();
                     synchronized (activeClips) {
                         activeClips.remove(clip);

@@ -34,9 +34,6 @@ public class SFXPlayerComponent implements ScriptObject {
      */
     public transient boolean trigger = false;
 
-    /** Prevents re-triggering in the same tick. */
-    private transient boolean consumed = false;
-
     /**
      * Resolves a possibly-relative audio path against {@link SettingsManager#audioDir}.
      */
@@ -56,15 +53,13 @@ public class SFXPlayerComponent implements ScriptObject {
 
     @Override
     public void EarlyUpdate(GameObject parent) {
-        // Fire on rising edge of trigger
-        if (trigger && !consumed) {
+        // Fire on trigger being true, then reset immediately.
+        // If trigger is set again before next EarlyUpdate, it fires again.
+        if (trigger) {
+            trigger = false;
             if (sfxPath != null && !sfxPath.isEmpty()) {
                 AudioManager.playSFX(resolveAudioPath(sfxPath), volume);
             }
-            trigger = false;
-            consumed = true;
-        } else if (!trigger) {
-            consumed = false; // reset edge detector when trigger goes low
         }
     }
 
