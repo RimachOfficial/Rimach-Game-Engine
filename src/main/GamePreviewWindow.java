@@ -12,6 +12,7 @@ import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 
 import engine.Camera;
+import engine.FpsTracker;
 import engine.GameLoop;
 import engine.GameLoopRunner;
 import engine.GameObject;
@@ -90,13 +91,19 @@ public class GamePreviewWindow extends JFrame {
     private void startGame() {
         if (gameLoop != null && gameLoop.isRunning()) return;
 
+        // Reset the shared FPS tracker (owned by GamePanel)
+        GamePanel gp = Main.getGamePanel();
+        if (gp != null) {
+            gp.getFpsTracker().reset();
+        }
+
         gameLoop = GameLoopRunner.start(
             camera,
             Main.getCollisionSystem(),
             Main.activeScene,
             inputManager,
             canvas::repaint,
-            fps -> SwingUtilities.invokeLater(() -> updateEditorFps(fps)),
+            null, // FPS is now tracked via paintComponent, not the game loop
             () -> {
                 if (Main.editorPanel != null) {
                     Main.editorPanel.markDirty();
@@ -106,12 +113,15 @@ public class GamePreviewWindow extends JFrame {
     }
     
     private void stopGame() {
+        GamePanel gp = Main.getGamePanel();
+        if (gp != null) {
+            gp.getFpsTracker().reset();
+        }
+
         GameLoopRunner.stop(gameLoop, () -> {
             gameLoop = null;
-            SwingUtilities.invokeLater(() -> updateEditorFps(0));
 
             // Restore GamePanel's Camera and InputManager as the active instances
-            GamePanel gp = Main.getGamePanel();
             if (gp != null) {
                 Camera.setCurrent(gp.getCamera());
                 InputManager.setCurrent(gp.getInputManager());
@@ -146,6 +156,12 @@ public class GamePreviewWindow extends JFrame {
             camera.setViewportSize(getWidth(), getHeight());
             
             SceneRenderer.renderScene(g2, camera, Main.activeScene, flatList, true);
+
+            // Record this completed frame for real FPS tracking
+            GamePanel gp = Main.getGamePanel();
+            if (gp != null) {
+                gp.getFpsTracker().recordFrame();
+            }
         }
         
     }

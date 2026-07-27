@@ -147,13 +147,16 @@ public final class DynamicFieldPanel {
                     } else {
                         relativePath = selectedFile.getName();
                     }
-                    fieldInput.setText(relativePath);
+                    // Show only the filename in the text field to keep the inspector compact
+                    fieldInput.setText(selectedFile.getName());
+                    fieldInput.setToolTipText(relativePath);
                     // Immediately commit the change
                     try {
                         field.set(selectedScript, relativePath);
                     } catch (Exception ex) {
                         ex.printStackTrace();
                     }
+                    if (Main.activeScene != null) Main.activeScene.markDirty();
                 }
             });
             filePickerPanel.add(browseBtn, BorderLayout.EAST);
@@ -182,13 +185,17 @@ public final class DynamicFieldPanel {
                 chooser.setFileFilter(new FileNameExtensionFilter(
                     "Tilemap JSON (*.json)", "json"));
                 if (chooser.showOpenDialog(targetPanel) == JFileChooser.APPROVE_OPTION) {
-                    fieldInput.setText(chooser.getSelectedFile().getAbsolutePath());
+                    String absPath = chooser.getSelectedFile().getAbsolutePath();
+                    // Show only the filename in the text field to keep the inspector compact
+                    fieldInput.setText(chooser.getSelectedFile().getName());
+                    fieldInput.setToolTipText(absPath);
                     // Immediately commit the change
                     try {
-                        field.set(selectedScript, fieldInput.getText());
+                        field.set(selectedScript, absPath);
                     } catch (Exception ex) {
                         ex.printStackTrace();
                     }
+                    if (Main.activeScene != null) Main.activeScene.markDirty();
                 }
             });
             filePickerPanel.add(browseBtn, BorderLayout.EAST);
@@ -239,12 +246,15 @@ public final class DynamicFieldPanel {
                     } else {
                         relativePath = chooser.getSelectedFile().getPath();
                     }
-                    fieldInput.setText(relativePath);
+                    // Show only the filename in the text field to keep the inspector compact
+                    fieldInput.setText(chooser.getSelectedFile().getName());
+                    fieldInput.setToolTipText(relativePath);
                     try {
                         field.set(selectedScript, relativePath);
                     } catch (Exception ex) {
                         ex.printStackTrace();
                     }
+                    if (Main.activeScene != null) Main.activeScene.markDirty();
                 }
             });
             filePickerPanel.add(browseBtn, BorderLayout.EAST);

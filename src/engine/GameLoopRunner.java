@@ -104,6 +104,8 @@ public final class GameLoopRunner {
             loop.stop();
         }
         ParticleEmitter.clear();
+        AudioManager.stopMusic();
+        AudioManager.stopAllSFX();
         if (cleanup != null) {
             cleanup.run();
         }

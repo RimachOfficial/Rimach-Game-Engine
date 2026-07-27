@@ -817,8 +817,16 @@ public class FileSystemPanel extends JPanel {
     }
 
     private void refreshList() {
-        currentFiles = currentDirectory.listFiles();
-        if (currentFiles == null) currentFiles = new File[0];
+        File[] allFiles = currentDirectory.listFiles();
+        if (allFiles == null) allFiles = new File[0];
+        // Filter out hidden files (names starting with ".")
+        java.util.ArrayList<File> filtered = new java.util.ArrayList<>();
+        for (File f : allFiles) {
+            if (!f.getName().startsWith(".")) {
+                filtered.add(f);
+            }
+        }
+        currentFiles = filtered.toArray(new File[0]);
 
         pathLabel.setText(currentDirectory.getAbsolutePath());
 

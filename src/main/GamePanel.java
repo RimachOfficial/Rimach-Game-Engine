@@ -13,6 +13,7 @@ import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 
 import engine.Camera;
+import engine.FpsTracker;
 import engine.GameLoop;
 import engine.GameLoopRunner;
 import engine.GameObject;
@@ -49,6 +50,14 @@ public class GamePanel extends JPanel {
 
     private final java.util.ArrayList<GameObject> flatList = new java.util.ArrayList<>();
 
+    /** Tracks real FPS based on actual paintComponent completions. */
+    private final FpsTracker fpsTracker = new FpsTracker();
+
+    /** Returns the FPS tracker so external canvases (e.g. GamePreviewWindow) can record frames too. */
+    public FpsTracker getFpsTracker() {
+        return fpsTracker;
+    }
+
     /** Separate maximized game preview window (lazily created). */
     private GamePreviewWindow gamePreviewWindow;
 
@@ -60,6 +69,11 @@ public class GamePanel extends JPanel {
 
         // Register this panel's Camera as the active one for component access
         Camera.setCurrent(camera);
+
+        // Wire FPS tracker to update the label when paintComponent completes
+        fpsTracker.setListener(fps -> {
+            SwingUtilities.invokeLater(() -> updateFpsLabel(fps));
+        });
     }
 
     /** Returns this panel's Camera (needed so GamePreviewWindow can restore it). */
@@ -304,15 +318,14 @@ public class GamePanel extends JPanel {
         if (gameLoop != null && gameLoop.isRunning())
             return;
 
+        fpsTracker.reset();
         gameLoop = GameLoopRunner.start(
             camera,
             main.Main.getCollisionSystem(),
             main.Main.activeScene,
             inputManager,
             this::repaint,
-            fps -> {
-                SwingUtilities.invokeLater(() -> updateFpsLabel(fps));
-            },
+            null, // FPS is now tracked via paintComponent, not the game loop
             () -> {
                 if (Main.editorPanel != null) {
                     Main.editorPanel.markDirty();
@@ -322,13 +335,10 @@ public class GamePanel extends JPanel {
     }
 
     public void stopGame() {
+        fpsTracker.reset();
         GameLoopRunner.stop(gameLoop, () -> {
             gameLoop = null;
             userScripts.EnemyAI.clearAll();
-            SwingUtilities.invokeLater(() -> {
-                if (fpsLabel != null)
-                    fpsLabel.setText("FPS: 0");
-            });
         });
     }
 
@@ -370,6 +380,9 @@ public class GamePanel extends JPanel {
         // In editor view, render objects without gameplay effects.
         SceneRenderer.renderScene(g2, camera, main.Main.activeScene, flatList,
             gameLoop != null && gameLoop.isRunning());
+
+        // Record this completed frame for real FPS tracking
+        fpsTracker.recordFrame();
     }
 
 }
