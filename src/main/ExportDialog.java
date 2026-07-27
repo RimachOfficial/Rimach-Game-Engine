@@ -10,6 +10,7 @@ import java.io.File;
 import java.io.IOException;
 
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
@@ -48,6 +49,7 @@ public class ExportDialog extends JDialog {
     private final JComboBox<String> sceneCombo;
     private final JTextField nameField;
     private final JComboBox<String> platformCombo;
+    private final JCheckBox debugCheckbox;
     private final JTextArea outputArea;
     private final JButton exportBtn;
     private final JButton closeBtn;
@@ -99,6 +101,12 @@ public class ExportDialog extends JDialog {
         configPanel.add(new JLabel(" Platform:"));
         platformCombo = new JComboBox<>(new String[]{"Linux", "Windows"});
         configPanel.add(platformCombo);
+
+        // Debug mode checkbox
+        debugCheckbox = new JCheckBox("Debug Build (FPS / frame time overlay)");
+        debugCheckbox.setToolTipText("Enables debug HUD showing FPS, frame time, and tick profiling");
+        configPanel.add(new JLabel(""));
+        configPanel.add(debugCheckbox);
 
         add(configPanel, BorderLayout.NORTH);
 
@@ -184,12 +192,18 @@ public class ExportDialog extends JDialog {
 
         // Build the command: ./export_game.sh --scene scenes/<file> --name <name> --platform <platform>
         String scenePath = "scenes/" + sceneName;
-        ProcessBuilder pb = new ProcessBuilder(
-            "./export_game.sh",
-            "--scene", scenePath,
-            "--name", gameName,
-            "--platform", platformArg
-        );
+        java.util.List<String> command = new java.util.ArrayList<>();
+        command.add("./export_game.sh");
+        command.add("--scene");
+        command.add(scenePath);
+        command.add("--name");
+        command.add(gameName);
+        command.add("--platform");
+        command.add(platformArg);
+        if (debugCheckbox.isSelected()) {
+            command.add("--debug");
+        }
+        ProcessBuilder pb = new ProcessBuilder(command);
         pb.directory(new File(System.getProperty("user.dir")));
         pb.redirectErrorStream(true);
 

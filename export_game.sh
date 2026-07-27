@@ -60,12 +60,14 @@ while [[ $# -gt 0 ]]; do
         --scene)     SCENE_FILE="$2";  shift 2 ;;
         --name)      GAME_NAME="$2";   shift 2 ;;
         --platform)  PLATFORM="$2";   shift 2 ;;
+        --debug)     DEBUG_MODE="true"; shift ;;
         --help|-h)
-            echo "Usage: $0 [--scene <path>] [--name <name>] [--platform linux|windows]"
+            echo "Usage: $0 [--scene <path>] [--name <name>] [--platform linux|windows] [--debug]"
             echo ""
             echo "  --scene <path>    Scene JSON file to bundle   (default: scenes/DEMO_scene.json)"
             echo "  --name <name>     Output executable name       (default: RimachGame)"
             echo "  --platform <type> Target platform: linux|windows  (default: linux)"
+            echo "  --debug           Build with debug HUD overlay  (default: off)"
             echo "  --help, -h        Show this help message"
             exit 0
             ;;
@@ -246,17 +248,24 @@ SCENE_BASENAME=$(basename "$SCENE_FILE")
 
 case "$PLATFORM" in
     linux)
-        jpackage \
-            --type app-image \
-            --name "$GAME_NAME" \
-            --input "$BUILD_DIR" \
-            --main-jar "$GAME_NAME.jar" \
-            --main-class "$MAIN_CLASS" \
-            --dest "$DIST_DIR" \
-            --resource-dir "$BUILD_DIR" \
-            --add-modules java.base,java.desktop,java.logging,jdk.unsupported \
-            --java-options "--add-opens java.base/java.lang=ALL-UNNAMED" \
-            --verbose 2>&1 || {
+        # Build jpackage options array (one --java-options per JVM flag)
+        JPACKAGE_OPTS=(
+            --type app-image
+            --name "$GAME_NAME"
+            --input "$BUILD_DIR"
+            --main-jar "$GAME_NAME.jar"
+            --main-class "$MAIN_CLASS"
+            --dest "$DIST_DIR"
+            --resource-dir "$BUILD_DIR"
+            --add-modules java.base,java.desktop,java.logging,jdk.unsupported
+            --java-options "--add-opens java.base/java.lang=ALL-UNNAMED"
+        )
+        if [[ "${DEBUG_MODE:-false}" == "true" ]]; then
+            JPACKAGE_OPTS+=(--arguments "--debug")
+        fi
+        JPACKAGE_OPTS+=(--verbose)
+
+        jpackage "${JPACKAGE_OPTS[@]}" 2>&1 || {
             echo -e "${COLOR_RED}  ✗ jpackage failed${COLOR_RESET}"
             exit 1
         }
@@ -325,13 +334,19 @@ case "$PLATFORM" in
             sed -i 's|"/home/[a-zA-Z][a-zA-Z]*/|"|g' "$SCENE_COPY_WIN" 2>/dev/null || true
         fi
 
+        # Determine debug flag for Windows launcher
+        WIN_DEBUG_ARG=""
+        if [[ "${DEBUG_MODE:-false}" == "true" ]]; then
+            WIN_DEBUG_ARG=" --debug"
+        fi
+
         # Create run.bat for Windows
         cat > "$OUTDIR/run.bat" <<BAT
 @echo off
 REM =============================================
 REM ${GAME_NAME} — Windows Launcher
 REM =============================================
-java -jar ${GAME_NAME}.jar --scene scenes\\${SCENE_BASENAME} --assets assets
+java -jar ${GAME_NAME}.jar --scene scenes\\${SCENE_BASENAME} --assets assets${WIN_DEBUG_ARG}
 if errorlevel 1 (
     echo.
     echo ERROR: Make sure Java 17+ is installed.
@@ -349,7 +364,7 @@ How to play:
   2. Double-click run.bat
 
 Or from command prompt:
-  java -jar ${GAME_NAME}.jar --scene scenes/${SCENE_BASENAME} --assets assets
+  java -jar ${GAME_NAME}.jar --scene scenes/${SCENE_BASENAME} --assets assets${WIN_DEBUG_ARG}
 
 Assets: assets/
 Scene:  scenes/${SCENE_BASENAME}

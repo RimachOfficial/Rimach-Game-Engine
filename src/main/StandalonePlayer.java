@@ -9,6 +9,8 @@ import javax.swing.SwingUtilities;
 
 import engine.Camera;
 import engine.CollisionSystem;
+import engine.DebugOverlay;
+import engine.FpsTracker;
 import engine.GameLoop;
 import engine.GameLoopRunner;
 import engine.GameObject;
@@ -30,12 +32,14 @@ import engine.SceneRenderer;
  *   java -cp ... main.StandalonePlayer \
  *       --scene scenes/DEMO_scene.json \
  *       --assets ./assets
+ *       [--debug]
  * }</pre>
  *
  * <h3>Defaults</h3>
  * <ul>
  *   <li>{@code --scene} → {@code scene.json} (in CWD)</li>
  *   <li>{@code --assets} → {@code ./assets} (relative to CWD)</li>
+ *   <li>{@code --debug} → debug mode disabled by default</li>
  * </ul>
  */
 public class StandalonePlayer {
@@ -59,6 +63,8 @@ public class StandalonePlayer {
     private CollisionSystem collisionSystem = new CollisionSystem();
     private GameLoop gameLoop;
     private Scene activeScene;
+    private final boolean debugMode;
+    private final transient FpsTracker fpsTracker = new FpsTracker();
 
     // ==========================================
     // ENTRY POINT
@@ -87,6 +93,7 @@ public class StandalonePlayer {
         // === Parse CLI arguments ===
         String scenePath  = (bundleAppDir != null) ? bundleAppDir + "/scenes/DEMO_scene.json" : "scene.json";
         String assetsRoot = (bundleAppDir != null) ? bundleAppDir + "/assets" : "./assets";
+        boolean debugMode = false;
 
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
@@ -99,6 +106,9 @@ public class StandalonePlayer {
                     if (i + 1 < args.length) {
                         assetsRoot = args[++i];
                     }
+                    break;
+                case "--debug":
+                    debugMode = true;
                     break;
                 case "--help":
                 case "-h":
@@ -114,11 +124,12 @@ public class StandalonePlayer {
         // === Configure asset paths for standalone mode ===
         final String resolvedAssets = assetsRoot;
         final String resolvedScene  = scenePath;
+        final boolean resolvedDebug = debugMode;
         SettingsManager.configureForStandalone(resolvedAssets);
 
         // === Launch on the EDT ===
         SwingUtilities.invokeLater(() -> {
-            StandalonePlayer player = new StandalonePlayer(resolvedScene);
+            StandalonePlayer player = new StandalonePlayer(resolvedScene, resolvedDebug);
             player.start();
         });
     }
@@ -127,6 +138,7 @@ public class StandalonePlayer {
         System.out.println("Usage: StandalonePlayer [options]");
         System.out.println("  --scene <path>   Path to scene JSON file  (default: scene.json)");
         System.out.println("  --assets <dir>   Base assets directory     (default: ./assets)");
+        System.out.println("  --debug          Enable debug HUD overlay  (default: off)");
         System.out.println("  --help, -h       Show this help message");
     }
 
@@ -134,7 +146,9 @@ public class StandalonePlayer {
     // CONSTRUCTION
     // ==========================================
 
-    public StandalonePlayer(String scenePath) {
+    public StandalonePlayer(String scenePath, boolean debug) {
+        this.debugMode = debug;
+
         // --- Load the scene ---
         activeScene = Scene.loadScene(scenePath);
         if (activeScene == null) {
@@ -144,6 +158,8 @@ public class StandalonePlayer {
         }
 
         // --- Build the window ---
+        // Use a fixed default size (not maximized) to match the editor's resolution,
+        // avoiding the performance penalty of rendering at full monitor resolution.
         frame = new JFrame("Rimach Game");
         frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
         frame.setResizable(true);
@@ -172,11 +188,14 @@ public class StandalonePlayer {
         // so every script (user or native) resolves them via EngineContext.
         engine.EngineContext.initialize(collisionSystem, activeScene);
 
+        fpsTracker.reset();
+
         gameLoop = GameLoopRunner.startSimple(
             camera, collisionSystem, activeScene, inputManager, canvas::repaint);
     }
 
     public void stop() {
+        fpsTracker.reset();
         GameLoopRunner.stop(gameLoop, () -> gameLoop = null);
     }
 
@@ -214,6 +233,14 @@ public class StandalonePlayer {
             // -- Darkness overlay with dynamic lights --
             // Lights self-register via LightComponent.Render() during SceneRenderer.renderScene().
             LightSystem.render(g2, getWidth(), getHeight(), camera);
+
+            // Record this completed frame for real FPS tracking (standalone version)
+            fpsTracker.recordFrame();
+
+            // Render debug HUD overlay if in debug mode
+            if (debugMode) {
+                DebugOverlay.render(g2, fpsTracker, gameLoop);
+            }
         }
     }
 }
