@@ -15,6 +15,9 @@ import javax.swing.UIManager;
 
 public class SettingsManager {
     // Default Global Settings
+    public static float masterVolume = 1.0f;
+    public static float sfxVolume = 1.0f;
+    public static float musicVolume = 1.0f;
     public static int windowWidth = 1280;
     public static int windowHeight = 720;
     public static float globalScale = 1.0f;
@@ -33,6 +36,9 @@ public class SettingsManager {
 
     /** Directory for tilemap configuration JSON files. */
     public static String tilemapConfigsDir = "assets/tilemap_configs/";
+
+    /** Directory for audio WAV files. */
+    public static String audioDir = "assets/audio/";
 
     /**
      * Reconfigures all asset directories to point at a given base assets folder.
@@ -55,6 +61,7 @@ public class SettingsManager {
         slicingConfigsDir = base + "/slicing_configs/";
         tilemapsDir       = base + "/tilemaps/";
         tilemapConfigsDir = base + "/tilemap_configs/";
+        audioDir          = base + "/audio/";
     }
 
     private static final String SETTINGS_FILE = "settings.properties";
@@ -76,6 +83,9 @@ public class SettingsManager {
         Properties props = new Properties();
         try (FileInputStream in = new FileInputStream(SETTINGS_FILE)) {
             props.load(in);
+            masterVolume = Float.parseFloat(props.getProperty("masterVolume", "1.0"));
+            sfxVolume = Float.parseFloat(props.getProperty("sfxVolume", "1.0"));
+            musicVolume = Float.parseFloat(props.getProperty("musicVolume", "1.0"));
             windowWidth = Integer.parseInt(props.getProperty("windowWidth", "1280"));
             windowHeight = Integer.parseInt(props.getProperty("windowHeight", "720"));
             globalScale = Float.parseFloat(props.getProperty("globalScale", "1.0"));
@@ -91,6 +101,9 @@ public class SettingsManager {
     // Save settings to file (Call this on app close or apply)
     public static void saveSettings() {
         Properties props = new Properties();
+        props.setProperty("masterVolume", String.valueOf(masterVolume));
+        props.setProperty("sfxVolume", String.valueOf(sfxVolume));
+        props.setProperty("musicVolume", String.valueOf(musicVolume));
         props.setProperty("windowWidth", String.valueOf(windowWidth));
         props.setProperty("windowHeight", String.valueOf(windowHeight));
         props.setProperty("globalScale", String.valueOf(globalScale));

@@ -142,6 +142,7 @@ ai_guidance:
     - "Minimize GameObject.Find calls - cache results"
     - "Use transient fields to reduce JSON size"
     - "Keep custom code in userScripts. or playerScripts. packages for hot-reloading"
+    - "SFX playback uses two executors: AudioManager.loader (daemon) for file I/O, AudioManager.sfxPlayer (daemon) for native Clip allocation. Both are off the game thread — avoid moving them back to synchronous calls."
 
   debugging:
     - "Use ConsolePanel.writeLine() for runtime logs"

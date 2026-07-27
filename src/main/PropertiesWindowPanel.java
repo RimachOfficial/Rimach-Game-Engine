@@ -1,5 +1,6 @@
 package main;
 
+import engine.AudioManager;
 import engine.GameObject;
 import engine.ScriptObject;
 import engine.commands.ChangeLayerCommand;
@@ -478,7 +479,9 @@ public class PropertiesWindowPanel extends JPanel {
             "SpriteComponent",
             "AnimationComponent",
             "TilemapComponent",
-            "ParticleEffectComponent"
+            "ParticleEffectComponent",
+            "SFXPlayerComponent",
+            "MusicPlayerComponent"
         };
         
         java.util.ArrayList<String> availableOptions = new java.util.ArrayList<>();
@@ -586,6 +589,59 @@ public class PropertiesWindowPanel extends JPanel {
         if (selectedScript instanceof components.AnimationComponent) {
             components.AnimationComponent animComp = (components.AnimationComponent) selectedScript;
             main.inspector.AnimationComponentInspector.buildControls(dynamicPropertiesPanel, animComp, targetObject);
+        }
+
+        // --- Audio component test controls ---
+        if (selectedScript instanceof components.SFXPlayerComponent) {
+            components.SFXPlayerComponent sfxComp = (components.SFXPlayerComponent) selectedScript;
+            JLabel playLabel = new JLabel(" Test Play:");
+            playLabel.setForeground(Color.WHITE);
+            JButton playBtn = new JButton("Play");
+            playBtn.setBackground(new Color(60, 120, 60));
+            playBtn.setForeground(Color.WHITE);
+            playBtn.setFocusPainted(false);
+            playBtn.addActionListener(e -> {
+                if (sfxComp.sfxPath != null && !sfxComp.sfxPath.isEmpty()) {
+                    AudioManager.playSFX(sfxComp.sfxPath, sfxComp.volume);
+                }
+            });
+            JButton stopBtn = new JButton("Stop All");
+            stopBtn.setBackground(new Color(140, 50, 50));
+            stopBtn.setForeground(Color.WHITE);
+            stopBtn.setFocusPainted(false);
+            stopBtn.addActionListener(e -> AudioManager.stopAllSFX());
+            JPanel btnPanel = new JPanel(new GridLayout(1, 2, 4, 0));
+            btnPanel.setBackground(Color.DARK_GRAY);
+            btnPanel.add(playBtn);
+            btnPanel.add(stopBtn);
+            dynamicPropertiesPanel.add(playLabel);
+            dynamicPropertiesPanel.add(btnPanel);
+        }
+
+        if (selectedScript instanceof components.MusicPlayerComponent) {
+            components.MusicPlayerComponent musicComp = (components.MusicPlayerComponent) selectedScript;
+            JLabel playLabel = new JLabel(" Test Play:");
+            playLabel.setForeground(Color.WHITE);
+
+            JPanel btnPanel = new JPanel(new GridLayout(1, 2, 4, 0));
+            btnPanel.setBackground(Color.DARK_GRAY);
+
+            JButton playBtn = new JButton("Play");
+            playBtn.setBackground(new Color(60, 120, 60));
+            playBtn.setForeground(Color.WHITE);
+            playBtn.setFocusPainted(false);
+            playBtn.addActionListener(e -> musicComp.startMusic());
+
+            JButton stopBtn = new JButton("Stop");
+            stopBtn.setBackground(new Color(140, 50, 50));
+            stopBtn.setForeground(Color.WHITE);
+            stopBtn.setFocusPainted(false);
+            stopBtn.addActionListener(e -> musicComp.stopMusic());
+
+            btnPanel.add(playBtn);
+            btnPanel.add(stopBtn);
+            dynamicPropertiesPanel.add(playLabel);
+            dynamicPropertiesPanel.add(btnPanel);
         }
 
         // --- Dynamic fields ---

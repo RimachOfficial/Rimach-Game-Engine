@@ -41,6 +41,7 @@ public final class GameLoopRunner {
         SceneUpdater.updateFrame(collisionSystem, scene);
         TimerManager.update();
         ScreenShake.update();
+        AudioManager.processPendingSFX();
     }
 
     /**

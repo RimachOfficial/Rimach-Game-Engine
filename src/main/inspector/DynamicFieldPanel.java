@@ -160,7 +160,6 @@ public final class DynamicFieldPanel {
 
             targetPanel.add(fieldLabel);
             targetPanel.add(filePickerPanel);
-        // Special case: tilemapFilePath fields get a file-picker button to the tilemaps dir
         } else if (field.getName().equals("tilemapFilePath") && field.getType() == String.class) {
             JTextField fieldInput = new JTextField();
             try {
@@ -187,6 +186,62 @@ public final class DynamicFieldPanel {
                     // Immediately commit the change
                     try {
                         field.set(selectedScript, fieldInput.getText());
+                    } catch (Exception ex) {
+                        ex.printStackTrace();
+                    }
+                }
+            });
+            filePickerPanel.add(browseBtn, BorderLayout.EAST);
+
+            targetPanel.add(fieldLabel);
+            targetPanel.add(filePickerPanel);
+        // Any String field ending with "Path" gets a file-picker to the appropriate dir
+        } else if (field.getName().endsWith("Path") && field.getType() == String.class) {
+            final String defaultDir;
+            if (field.getName().endsWith("sfxPath") || field.getName().endsWith("musicPath")) {
+                defaultDir = SettingsManager.audioDir;
+            } else {
+                defaultDir = SettingsManager.texturesDir; // fallback
+            }
+            JTextField fieldInput = new JTextField();
+            try {
+                Object value = field.get(selectedScript);
+                fieldInput.setText(value != null ? value.toString() : "");
+            } catch (IllegalAccessException e) {
+                return;
+            }
+            attachSubmitBehavior(fieldInput, field, selectedScript);
+
+            JPanel filePickerPanel = new JPanel(new BorderLayout(4, 0));
+            filePickerPanel.setBackground(Color.DARK_GRAY);
+            filePickerPanel.add(fieldInput, BorderLayout.CENTER);
+
+            JButton browseBtn = new JButton("Browse...");
+            browseBtn.setFont(browseBtn.getFont().deriveFont((float) SettingsManager.getScaledSize(10)));
+            browseBtn.addActionListener(evt -> {
+                JFileChooser chooser = new JFileChooser(defaultDir);
+                chooser.setDialogTitle("Select File");
+                // Audio files
+                if (field.getName().endsWith("sfxPath") || field.getName().endsWith("musicPath")) {
+                    chooser.setFileFilter(new FileNameExtensionFilter("WAV Audio (*.wav)", "wav"));
+                } else {
+                    chooser.setFileFilter(new FileNameExtensionFilter("All Files (*.*)", "*"));
+                }
+                if (chooser.showOpenDialog(targetPanel) == JFileChooser.APPROVE_OPTION) {
+                    String absPath = chooser.getSelectedFile().getAbsolutePath();
+                    String absDefaultDir = new File(defaultDir).getAbsolutePath();
+                    String relativePath;
+                    if (absPath.startsWith(absDefaultDir)) {
+                        relativePath = absPath.substring(absDefaultDir.length());
+                        if (relativePath.startsWith("/") || relativePath.startsWith("\\")) {
+                            relativePath = relativePath.substring(1);
+                        }
+                    } else {
+                        relativePath = chooser.getSelectedFile().getPath();
+                    }
+                    fieldInput.setText(relativePath);
+                    try {
+                        field.set(selectedScript, relativePath);
                     } catch (Exception ex) {
                         ex.printStackTrace();
                     }

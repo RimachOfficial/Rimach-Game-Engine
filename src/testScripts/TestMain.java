@@ -25,6 +25,9 @@ public class TestMain {
         // SettingsManager
         testSettingsManager_GetScaledSize();
         testSettingsManager_DefaultScale();
+        testSettingsManager_AudioDirDefault();
+        testSettingsManager_ConfigureForStandalone();
+        testSettingsManager_ConfigureForStandaloneTrailingSlash();
 
         // FileTableModel
         testFileTableModel_Empty();
@@ -67,6 +70,33 @@ public class TestMain {
 
     private void testSettingsManager_DefaultScale() {
         assertEqual("SettingsManager: default globalScale", 1.0f, SettingsManager.globalScale);
+    }
+
+    private void testSettingsManager_AudioDirDefault() {
+        assertEqual("SettingsManager: default audioDir", "assets/audio/", SettingsManager.audioDir);
+    }
+
+    private void testSettingsManager_ConfigureForStandalone() {
+        String originalAudioDir = SettingsManager.audioDir;
+        String originalTexturesDir = SettingsManager.texturesDir;
+        try {
+            SettingsManager.configureForStandalone("exported_assets");
+            assertEqual("SettingsManager: audioDir after standalone", "exported_assets/audio/", SettingsManager.audioDir);
+            assertEqual("SettingsManager: texturesDir after standalone", "exported_assets/textures/", SettingsManager.texturesDir);
+        } finally {
+            SettingsManager.audioDir = originalAudioDir;
+            SettingsManager.texturesDir = originalTexturesDir;
+        }
+    }
+
+    private void testSettingsManager_ConfigureForStandaloneTrailingSlash() {
+        String originalAudioDir = SettingsManager.audioDir;
+        try {
+            SettingsManager.configureForStandalone("exported_assets/");
+            assertEqual("SettingsManager: trailing slash stripped", "exported_assets/audio/", SettingsManager.audioDir);
+        } finally {
+            SettingsManager.audioDir = originalAudioDir;
+        }
     }
 
     // ==========================================

@@ -1,5 +1,6 @@
 package userScripts;
 
+import components.SFXPlayerComponent;
 import components.UILabelComponent;
 import components.UIShapeComponent;
 import engine.GameObject;
@@ -121,6 +122,12 @@ public class CoinCollector implements ScriptObject {
         if (scoreLabel != null) {
             scoreLabel.targetText = "Score: " + score;
             scoreLabel.text = scoreLabel.targetText;
+        }
+
+        // Trigger SFX from attached SFXPlayerComponent (if any)
+        SFXPlayerComponent sfx = player.GetComponent(SFXPlayerComponent.class);
+        if (sfx != null) {
+            sfx.trigger = true;
         }
 
         ConsolePanel.writeLine(collectedMessage + " → Score is now " + score);

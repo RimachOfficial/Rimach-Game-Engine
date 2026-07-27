@@ -124,6 +124,13 @@ public class TestRunner {
             totalFailed++;
         }
 
+        try {
+            runTest("TestAudio", TestAudio.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestAudio failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
         // Print all collected results
         for (String line : allResults) {
             System.out.println(line);
