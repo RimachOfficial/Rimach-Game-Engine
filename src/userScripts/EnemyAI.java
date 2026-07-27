@@ -428,6 +428,23 @@ public class EnemyAI implements ScriptObject {
         }
     }
 
+    /**
+     * Returns a diagnostic status string for this enemy's current state.
+     * Useful for export validation and debugging.
+     */
+    public String getDiagnosticSummary() {
+        return String.format(
+            "EnemyAI[state=%s, pos=(%d,%d), spawn=(%d,%d), tilemapReady=%s, hasCollision=%s, pathPoints=%d]",
+            state,
+            gameObject != null ? gameObject.getGameObject_XPos() : -1,
+            gameObject != null ? gameObject.getGameObject_YPos() : -1,
+            spawnX, spawnY,
+            tilemapReady,
+            EngineContext.getCollisionSystem() != null,
+            currentPath != null ? currentPath.size() : 0
+        );
+    }
+
     private void moveAlongReturnPath(GameObject parent) {
         if (returnPath != null && returnPathIndex < returnPath.size()) {
             moveToward(parent, returnPath.get(returnPathIndex).x, returnPath.get(returnPathIndex).y, returnSpeed);

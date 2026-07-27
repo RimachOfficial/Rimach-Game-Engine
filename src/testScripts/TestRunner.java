@@ -138,6 +138,13 @@ public class TestRunner {
             totalFailed++;
         }
 
+        try {
+            runTest("PerformanceBenchmark", PerformanceBenchmark.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: PerformanceBenchmark failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
         // Print all collected results
         for (String line : allResults) {
             System.out.println(line);

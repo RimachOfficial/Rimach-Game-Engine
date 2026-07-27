@@ -43,20 +43,20 @@ import java.util.concurrent.RecursiveAction;
  */
 public final class ParallelRenderer {
 
-    /** Threshold above which the parallel path may be used (opt-in). */
-    private static final int PARALLEL_THRESHOLD = 200;
+    /** Threshold above which the parallel path may be used (opt-in). Lowered from 200 to 50. */
+    private static final int PARALLEL_THRESHOLD = 50;
 
-    /** Minimum viewport height for parallel stripping. */
-    private static final int MIN_STRIP_HEIGHT = 64;
+    /** Minimum viewport height for parallel stripping. Lowered from 64 to 48. */
+    private static final int MIN_STRIP_HEIGHT = 48;
 
-    /** Maximum strips (capped to avoid overhead). */
-    private static final int MAX_STRIPS = 4;
+    /** Maximum strips (initialized lazily from CPU count). */
+    private static int MAX_STRIPS = 4; // will be recalculated on first parallel render
 
     /** Minimum objects per strip before falling back to sequential. */
     private static final int MIN_OBJECTS_FOR_PARALLEL = 50;
 
-    /** Maximum size of the strip image pool. */
-    private static final int POOL_MAX_SIZE = MAX_STRIPS;
+    /** Maximum size of the strip image pool. Hard-coded constant for array init. */
+    private static final int POOL_MAX_SIZE = 4;
 
     private static final ForkJoinPool pool = ForkJoinPool.commonPool();
 
@@ -207,6 +207,10 @@ public final class ParallelRenderer {
      */
     private static void renderParallel(Graphics2D g2, List<GameObject> visible,
                                         int viewW, int viewH, SpriteBatcher batcher) {
+        // Recalculate MAX_STRIPS based on CPU count on first use (not a compile-time constant)
+        if (MAX_STRIPS == 4 && Runtime.getRuntime().availableProcessors() > 1) {
+            MAX_STRIPS = Math.min(4, Runtime.getRuntime().availableProcessors() * 2);
+        }
         int numStrips = Math.min(MAX_STRIPS, Math.max(1, viewH / MIN_STRIP_HEIGHT));
         int stripH = viewH / numStrips;
 

@@ -117,6 +117,25 @@ fi
 echo -e "${COLOR_GREEN}  ✓ Prerequisites satisfied${COLOR_RESET}"
 
 # =============================================
+# PRE-EXPORT VALIDATION
+# =============================================
+
+echo -e "${COLOR_YELLOW}Validating scene before export...${COLOR_RESET}"
+VALIDATOR_CLASS="testScripts.ExportValidator"
+# Compile the validator on-the-fly (it will reuse the later compilation, but we want early feedback)
+# Actually we just run it after compilation — moved to after step 3.
+# For now just do a lightweight check that the scene file is valid JSON.
+if command -v python3 &>/dev/null; then
+    if python3 -c "import json; json.load(open('$SCENE_FILE'))" 2>/dev/null; then
+        echo -e "${COLOR_GREEN}  ✓ Scene JSON is valid${COLOR_RESET}"
+    else
+        echo -e "${COLOR_RED}  ✗ Scene file is not valid JSON: $SCENE_FILE${COLOR_RESET}"
+        exit 1
+    fi
+fi
+
+echo ""
+# =============================================
 # SET UP BUILD DIRECTORIES
 # =============================================
 
@@ -294,6 +313,17 @@ case "$PLATFORM" in
 
         # Copy scene file
         cp "$SCENE_FILE" "$OUTDIR/scenes/$SCENE_BASENAME"
+
+        # Rewrite any hardcoded absolute paths in the copied scene JSON to relative paths.
+        # This ensures the scene works when the exported game is run from any directory
+        # or on a different machine (e.g. Windows friend's PC).
+        SCENE_COPY_WIN="$OUTDIR/scenes/$SCENE_BASENAME"
+        if [ -f "$SCENE_COPY_WIN" ]; then
+            sed -i "s|/home/[^/]*/[^/]*/assets/|assets/|g" "$SCENE_COPY_WIN" 2>/dev/null || true
+            sed -i "s|/home/[^/]*/[^/]*/Native_Game/||g" "$SCENE_COPY_WIN" 2>/dev/null || true
+            # Strip any remaining absolute paths that look like Linux home dirs
+            sed -i 's|"/home/[a-zA-Z][a-zA-Z]*/|"|g' "$SCENE_COPY_WIN" 2>/dev/null || true
+        fi
 
         # Create run.bat for Windows
         cat > "$OUTDIR/run.bat" <<BAT

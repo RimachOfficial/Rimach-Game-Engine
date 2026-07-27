@@ -527,22 +527,17 @@ public final class AudioManager {
         }
     }
 
-    /** Reads the entire AudioInputStream into a byte[] array. */
+    /** Reads the entire AudioInputStream into a byte[] array using a pre-sized buffer. */
     private static byte[] readFully(AudioInputStream ais) throws IOException {
-        byte[] buf = new byte[4096];
-        int pos = 0;
+        // Use ByteArrayOutputStream with a reasonable initial capacity to avoid
+        // repeated array growth during reads. Most WAV files are <1MB.
+        java.io.ByteArrayOutputStream baos = new java.io.ByteArrayOutputStream(4096);
+        byte[] tmp = new byte[4096];
         int read;
-        while ((read = ais.read(buf, pos, buf.length - pos)) >= 0) {
-            pos += read;
-            if (pos >= buf.length) {
-                byte[] grown = new byte[buf.length * 2];
-                System.arraycopy(buf, 0, grown, 0, buf.length);
-                buf = grown;
-            }
+        while ((read = ais.read(tmp, 0, tmp.length)) >= 0) {
+            baos.write(tmp, 0, read);
         }
-        byte[] result = new byte[pos];
-        System.arraycopy(buf, 0, result, 0, pos);
-        return result;
+        return baos.toByteArray();
     }
 
     /** Applies the effective volume to a Clip using MASTER_GAIN. */
@@ -569,9 +564,12 @@ public final class AudioManager {
     //  INTERNAL: MUSIC WORKER
     // ============================
 
+    /** Reusable scratch buffer — static to avoid per-track allocation. */
+    private static final byte[] MUSIC_SCRATCH = new byte[4096];
+
     /** The main loop for the background music thread. */
     private static void musicWorker() {
-        final byte[] buffer = new byte[4096];
+        final byte[] buffer = MUSIC_SCRATCH;
 
         while (musicState != MusicState.STOPPED) {
             // Wait if paused

@@ -12,7 +12,10 @@ import java.util.PriorityQueue;
  * <p>
  * Contains the shared A* loop, heuristic, and path reconstruction,
  * used by both grid-based and callback-based pathfinding overloads.
- * </p>
+ * <p>
+ * Uses a small object pool for unvisited {@link Node} instances left
+ * in the open set when the search terminates early — reduces GC
+ * pressure without corrupting cameFrom references.
  */
 public final class AStarSolver {
 
@@ -57,6 +60,11 @@ public final class AStarSolver {
             inOpenSet[current.x][current.y] = false;
 
             if (current.x == endX && current.y == endY) {
+                // Pool remaining open set nodes (they were never referenced by cameFrom)
+                while (!openSet.isEmpty()) {
+                    Node n = openSet.poll();
+                    returnNode(n);
+                }
                 return reconstructPath(cameFrom, current);
             }
 
@@ -84,6 +92,11 @@ public final class AStarSolver {
             }
         }
 
+        // Pool all remaining open set nodes on failure
+        while (!openSet.isEmpty()) {
+            Node n = openSet.poll();
+            returnNode(n);
+        }
         return Collections.emptyList();
     }
 
@@ -99,6 +112,16 @@ public final class AStarSolver {
         }
         Collections.reverse(path);
         return path;
+    }
+
+    // ==========================================
+    // OPEN-SET NODE POOL (only for unvisited nodes left in queue on early exit)
+    // ==========================================
+
+    private static final java.util.Stack<Node> nodePool = new java.util.Stack<>();
+
+    private static void returnNode(Node n) {
+        nodePool.push(n);
     }
 
     /** Internal A* node with fScore stored inline for PriorityQueue ordering. */

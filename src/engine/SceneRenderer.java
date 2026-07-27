@@ -51,13 +51,11 @@ public final class SceneRenderer {
         flatList.addAll(scene.getCachedFlatList());
         flatList.sort(Comparator.comparingInt(GameObject::getRenderLayer));
 
-        // Render each object's scripts sorted by render order
+        // Render each object's scripts sorted by render order (cached — no alloc per frame)
         for (GameObject obj : flatList) {
             ArrayList<ScriptObject> scripts = obj.getGameObjectScripts();
             if (scripts != null && !scripts.isEmpty()) {
-                // Stable sort — equal priorities maintain insertion order
-                ArrayList<ScriptObject> sorted = new ArrayList<>(scripts);
-                sorted.sort(Comparator.comparingInt(ScriptObject::getRenderOrder));
+                ArrayList<ScriptObject> sorted = obj.getSortedRenderScripts();
                 for (ScriptObject script : sorted) {
                     script.Render(g2, obj);
                 }
@@ -73,7 +71,9 @@ public final class SceneRenderer {
             // Render particles into pixel buffer (screen space) — single drawImage call
             ParticleEmitter.render(g2);
 
-            Toolkit.getDefaultToolkit().sync();
+            // Toolkit.sync() removed — Swing double-buffering handles buffer swaps
+            // and sync() can block 1-8ms on Linux via X11 display flush.
+            // If VSYNC is needed later, implement at the JFrame level instead.
         }
     }
 }

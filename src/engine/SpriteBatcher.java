@@ -87,15 +87,22 @@ public final class SpriteBatcher {
     }
 
     /**
-     * Draws all queued commands to the given {@link Graphics2D} in submission
-     * order, then clears the queue and ends the batch.
+     * Draws all queued commands to the given {@link Graphics2D}, grouped by
+     * texture identity to minimise GPU texture state changes, then clears
+     * the queue and ends the batch.
      *
      * @param g2 the target graphics context
      */
     public void flush(Graphics2D g2) {
         if (!batching || commands.isEmpty()) return;
 
-        // Draw all queued commands in order
+        // Sort by texture identity hash to batch consecutive same-texture draws
+        // (identityHashCode, not equals(), since we want same-object batching)
+        commands.sort((a, b) -> Integer.compare(
+            System.identityHashCode(a.texture),
+            System.identityHashCode(b.texture)));
+
+        // Draw — same-texture commands are now adjacent, reducing state changes
         for (DrawCommand cmd : commands) {
             g2.drawImage(
                 cmd.texture,

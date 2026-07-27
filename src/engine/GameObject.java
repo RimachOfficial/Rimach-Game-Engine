@@ -26,6 +26,12 @@ public class GameObject {
      */
     private transient boolean positionChanged = false;
     
+    /** Cached sorted render scripts list — rebuilt on dirty. */
+    private transient ArrayList<ScriptObject> sortedRenderScriptsCache = null;
+    
+    /** Dirty flag for the sorted render scripts cache. */
+    private transient boolean renderScriptsDirty = true;
+    
     private transient GameObject parent = null; 
     private java.util.ArrayList<GameObject> children = new java.util.ArrayList<>();
     
@@ -57,10 +63,12 @@ public class GameObject {
         }
         
         scripts.add(script);
+        renderScriptsDirty = true;
     }
     
     public void Remove_Script(ScriptObject script) {
         scripts.remove(script);
+        renderScriptsDirty = true;
     }
     
     /**
@@ -73,12 +81,36 @@ public class GameObject {
      * </p>
      */
     /**
+     * Runs FixedUpdate → Update → LateUpdate on this object and all descendants
+     * in a single recursive pass. EarlyUpdate is NOT included — it must run as
+     * a separate global pass first to ensure all colliders are registered before
+     * any FixedUpdate queries collision.
+     * <p>
+     * This reduces from 4 separate per-phase sweeps to 2 (EarlyUpdate + combined),
+     * halving recursion overhead.
+     * </p>
+     */
+    public void runCombinedPhases() {
+        for (ScriptObject s : this.scripts) {
+            s.FixedUpdate(this);
+        }
+        for (ScriptObject s : this.scripts) {
+            s.Update(this);
+        }
+        for (ScriptObject s : this.scripts) {
+            s.LateUpdate(this);
+        }
+        for (GameObject child : this.children) {
+            child.runCombinedPhases();
+        }
+    }
+
+    /**
      * Runs all 4 lifecycle phases (EarlyUpdate → Update → FixedUpdate → LateUpdate)
      * on this object and its children, in the legacy interleaved manner.
      * <p>
-     * <b>Deprecated:</b> Use the per-phase sweep methods instead, which are
-     * called by the engine's {@code updateEachObject()} for proper global
-     * phase ordering (all EarlyUpdates → all Updates → all FixedUpdates → all LateUpdates).
+     * <b>Deprecated:</b> Use {@link #runAllPhases()} instead, which runs
+     * all phases in a single recursive pass.
      * </p>
      */
     @Deprecated
@@ -142,6 +174,20 @@ public class GameObject {
      * ordering if needed.
      * </p>
      */
+    /**
+     * Returns scripts sorted by render order, using a cached list that is
+     * rebuilt only when the script list changes (dirty flag). Eliminates
+     * per-frame ArrayList allocation + sort for each object.
+     */
+    public ArrayList<ScriptObject> getSortedRenderScripts() {
+        if (renderScriptsDirty || sortedRenderScriptsCache == null) {
+            sortedRenderScriptsCache = new ArrayList<>(scripts);
+            sortedRenderScriptsCache.sort(java.util.Comparator.comparingInt(ScriptObject::getRenderOrder));
+            renderScriptsDirty = false;
+        }
+        return sortedRenderScriptsCache;
+    }
+
     public void RenderEachScriptTheGameObjectHas(java.awt.Graphics2D g2) {
         for (ScriptObject s : this.scripts) {
             s.Render(g2, this);

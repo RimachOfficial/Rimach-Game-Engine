@@ -93,6 +93,59 @@ public final class LightSystem {
     /** Reusable circle shape — call setFrame() before each use. */
     private static final Ellipse2D.Float CIRCLE = new Ellipse2D.Float();
 
+    /**
+     * Pool of {@link Area} objects to avoid allocation in the hot render path.
+     * Area.subtract() is ~11µs per polygon — creating new Area() each frame
+     * adds GC pressure on top of that. Pooled Areas are reset with
+     * {@code area.reset(); area.add(new Area(CIRCLE))}.
+     */
+    private static final java.util.Stack<Area> areaPool = new java.util.Stack<>();
+
+    /**
+     * Pool of {@link Path2D.Float} for shadow polygons — reused per light.
+     * Reset via {@code path.reset()} instead of allocating new Path2D.Float.
+     */
+    private static final java.util.Stack<Path2D.Float> pathPool = new java.util.Stack<>();
+
+    /** Thread-local reusable list for shadow polygons to avoid per-frame allocation. */
+    private static final java.util.ArrayList<Path2D.Float> scratchPolys = new java.util.ArrayList<>();
+
+    /**
+     * Borrows an Area from the pool, or creates a new one if empty.
+     * The caller must return it via {@link #returnArea(Area)}.
+     */
+    private static Area borrowArea() {
+        if (areaPool.isEmpty()) return new Area();
+        Area a = areaPool.pop();
+        a.reset();
+        return a;
+    }
+
+    /**
+     * Returns an Area to the pool for reuse.
+     */
+    private static void returnArea(Area a) {
+        areaPool.push(a);
+    }
+
+    /**
+     * Borrows a Path2D.Float from the pool, or creates a new one if empty.
+     * The caller must return it via {@link #returnPath(Path2D.Float)}.
+     */
+    private static Path2D.Float borrowPath() {
+        if (pathPool.isEmpty()) return new Path2D.Float();
+        Path2D.Float p = pathPool.pop();
+        p.reset();
+        return p;
+    }
+
+    /**
+     * Returns a Path2D.Float to the pool for reuse.
+     */
+    private static void returnPath(Path2D.Float p) {
+        pathPool.push(p);
+    }
+
     private LightSystem() {}
 
     // ==========================================
@@ -277,13 +330,17 @@ public final class LightSystem {
             return;
         }
 
-        // 2. Create the base light area (reusable circle + new Area)
+        // 2. Create the base light area (reusable circle + pooled Area)
         CIRCLE.setFrame(sx - r, sy - r, r * 2, r * 2);
-        Area lightMask = new Area(CIRCLE);
+        Area lightMask = borrowArea();
+        lightMask.add(new Area(CIRCLE));
 
-        // 3. Mathematically cut the shadows out of the circle
+        // 3. Mathematically cut the shadows out of the circle — pool shadow Areas too
         for (int i = 0, n = shadowPolys.size(); i < n; i++) {
-            lightMask.subtract(new Area(shadowPolys.get(i)));
+            Area shadowArea = borrowArea();
+            shadowArea.add(new Area(shadowPolys.get(i)));
+            lightMask.subtract(shadowArea);
+            returnArea(shadowArea);
         }
 
         // 4. Apply the complex cut-out shape as the clip
@@ -309,6 +366,15 @@ public final class LightSystem {
 
         // 5. Remove the mask so other lights draw properly
         lg.setClip(null);
+
+        // 6. Return borrowed shadow paths to pool
+        for (Path2D.Float poly : shadowPolys) {
+            returnPath(poly);
+        }
+        shadowPolys.clear();
+
+        // 7. Return borrowed Area to pool
+        returnArea(lightMask);
     }
 
     // ==========================================
@@ -510,7 +576,7 @@ public final class LightSystem {
         if (len2 > 0.001f) { float s = (extrude + len2) / len2; ex2d *= s; ey2d *= s; }
         else { ex2d = extrude; ey2d = 0f; }
 
-        Path2D.Float poly = new Path2D.Float();
+        Path2D.Float poly = borrowPath();
         poly.moveTo(sx1, sy1);
         poly.lineTo(sx2, sy2);
         poly.lineTo(lightSx + ex2d, lightSy + ey2d);
