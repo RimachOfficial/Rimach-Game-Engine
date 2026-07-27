@@ -50,6 +50,9 @@ public class UIColliderComponent implements ScriptObject {
      *  but does not block movement in moveAndCollide). */
     public boolean isTrigger = false;
 
+    /** If true, this collider participates in dynamic light shadow extrusion. */
+    public boolean shouldApplyForShadows = true;
+
     // ==========================================
     // RUNTIME STATE
     // ==========================================

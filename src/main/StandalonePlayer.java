@@ -154,11 +154,11 @@ public class StandalonePlayer {
         frame.setLocationRelativeTo(null);
         frame.setVisible(true);
 
-        // Register global camera and input manager so components
-        // (e.g. SpriteComponent, player scripts) can access them
-        // via the static Camera.getCurrent() / InputManager.getCurrent().
+        // Register global camera, input manager, and collision system so
+        // components and LightSystem can access them via static getters.
         Camera.setCurrent(camera);
         InputManager.setCurrent(inputManager);
+        LightSystem.setCollisionSystem(collisionSystem);
     }
 
     // ==========================================

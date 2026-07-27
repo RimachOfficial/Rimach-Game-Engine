@@ -70,6 +70,9 @@ public class GamePanel extends JPanel {
         // Register this panel's Camera as the active one for component access
         Camera.setCurrent(camera);
 
+        // Wire collision system for light shadow extrusion
+        LightSystem.setCollisionSystem(main.Main.getCollisionSystem());
+
         // Wire FPS tracker to update the label when paintComponent completes
         fpsTracker.setListener(fps -> {
             SwingUtilities.invokeLater(() -> updateFpsLabel(fps));

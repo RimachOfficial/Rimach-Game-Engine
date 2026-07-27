@@ -249,6 +249,54 @@ public final class CollisionSystem {
     }
 
     // ==========================================
+    // RADIUS QUERY (for light shadow extrusion)
+    // ==========================================
+
+    /**
+     * Returns all registered colliders whose bounding box overlaps the
+     * circle defined by (worldX, worldY, radius).
+     * <p>
+     * First queries the spatial grid for entries in the bounding box
+     * that encloses the circle, then filters to those whose box actually
+     * overlaps the circular area. This ensures no collider whose box is
+     * partially inside the light radius is missed due to cell-boundary
+     * misalignment.
+     * </p>
+     *
+     * @param worldX center x of the circle in world space
+     * @param worldY center y of the circle in world space
+     * @param radius radius of the circle in world pixels
+     * @return list of collider entries that intersect the circle
+     */
+    public List<ColliderEntry> getEntriesInRadius(float worldX, float worldY, float radius) {
+        // Broad phase: query grid via bounding box that encloses the circle
+        BoundingBox queryBox = new BoundingBox(worldX - radius, worldY - radius, radius * 2, radius * 2);
+        List<ColliderEntry> candidates = grid.getEntriesInRange(queryBox);
+
+        // Narrow phase: circle-box overlap test
+        List<ColliderEntry> result = new ArrayList<>();
+        for (ColliderEntry entry : candidates) {
+            if (circleOverlapsBox(worldX, worldY, radius, entry.box)) {
+                result.add(entry);
+            }
+        }
+        return result;
+    }
+
+    /**
+     * Circle vs AABB overlap test.
+     * Finds the closest point on the AABB to the circle center,
+     * then checks if the distance-squared is less than or equal to radius-squared.
+     */
+    private static boolean circleOverlapsBox(float cx, float cy, float r, BoundingBox box) {
+        float closestX = Math.max(box.x, Math.min(cx, box.x + box.width));
+        float closestY = Math.max(box.y, Math.min(cy, box.y + box.height));
+        float dx = cx - closestX;
+        float dy = cy - closestY;
+        return (dx * dx + dy * dy) <= (r * r);
+    }
+
+    // ==========================================
     // INTERNAL
     // ==========================================
 

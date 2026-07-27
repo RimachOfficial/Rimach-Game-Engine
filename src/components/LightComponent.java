@@ -51,6 +51,9 @@ public class LightComponent implements ScriptObject {
      */
     public float flickerAmount = 0.1f;
 
+    /** If true, this light casts dynamic shadows from colliders within its radius. */
+    public boolean castShadows = true;
+
     // ==========================================
     // EFFECTIVE RADIUS (with optional flicker)
     // ==========================================
