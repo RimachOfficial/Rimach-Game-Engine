@@ -166,10 +166,11 @@ public class TestLightSystem {
         LightSystem.clearLights();
         // No direct way to check internal list, but register + clear should work
         LightComponent lc = new LightComponent();
-        LightSystem.registerLight(lc);
+        GameObject dummy = new GameObject(0, 0, "dummy");
+        LightSystem.registerLight(lc, dummy);
         LightSystem.clearLights();
         // After clear, re-register should work without errors
-        LightSystem.registerLight(lc);
+        LightSystem.registerLight(lc, dummy);
         LightSystem.clearLights();
         assertTrue("LightSystem: clear+register no exception", true);
     }
@@ -177,7 +178,8 @@ public class TestLightSystem {
     private void testLightSystem_RegisterLight() {
         LightSystem.clearLights();
         LightComponent lc = new LightComponent();
-        LightSystem.registerLight(lc);
+        GameObject dummy = new GameObject(0, 0, "dummy");
+        LightSystem.registerLight(lc, dummy);
         // No easy way to read the list from tests, but it shouldn't throw
         assertTrue("LightSystem: register light no exception", true);
         LightSystem.clearLights();
@@ -185,8 +187,8 @@ public class TestLightSystem {
 
     private void testLightSystem_RegisterLightNull() {
         LightSystem.clearLights();
-        // Should not throw
-        LightSystem.registerLight(null);
+        // Should not throw (both null args are silently ignored)
+        LightSystem.registerLight(null, null);
         assertTrue("LightSystem: register null light no exception", true);
     }
 
@@ -194,8 +196,9 @@ public class TestLightSystem {
         LightSystem.clearLights();
         LightComponent a = new LightComponent();
         LightComponent b = new LightComponent();
-        LightSystem.registerLight(a);
-        LightSystem.registerLight(b);
+        GameObject dummy = new GameObject(0, 0, "dummy");
+        LightSystem.registerLight(a, dummy);
+        LightSystem.registerLight(b, dummy);
         // No exceptions
         assertTrue("LightSystem: register multiple lights no exception", true);
         LightSystem.clearLights();

@@ -383,13 +383,6 @@ public class GamePanel extends JPanel {
 
         // -- Darkness overlay with dynamic lights (gameplay only) --
         if (gameLoop != null && gameLoop.isRunning()) {
-            LightSystem.clearLights();
-            for (GameObject obj : main.Main.activeScene.getAllGameObjectsFlat()) {
-                components.LightComponent lc = obj.GetComponent(components.LightComponent.class);
-                if (lc != null && obj.isActive()) {
-                    LightSystem.registerLight(lc);
-                }
-            }
             LightSystem.render(g2, getWidth(), getHeight(), camera);
         }
 

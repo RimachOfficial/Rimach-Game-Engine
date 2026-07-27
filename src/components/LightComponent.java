@@ -1,6 +1,7 @@
 package components;
 
 import engine.GameObject;
+import engine.LightSystem;
 import engine.ScriptObject;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -80,7 +81,21 @@ public class LightComponent implements ScriptObject {
 
     @Override
     public void Update(GameObject parent) {
-        // no per-frame logic needed; all work is in LightSystem.render()
+        // no per-frame logic needed; all work is in Render() + LightSystem.render()
+    }
+
+    /**
+     * Registers this light with {@link engine.LightSystem} during the
+     * {@code Render} phase so the darkness overlay can draw bright spots
+     * at the correct world-to-screen position.
+     * <p>
+     * Returns {@link Integer#MAX_VALUE} so this component renders as late
+     * as possible, after all other scene content.
+     * </p>
+     */
+    @Override
+    public void Render(Graphics2D g2, GameObject parent) {
+        LightSystem.registerLight(this, parent);
     }
 
     /**

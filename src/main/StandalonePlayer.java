@@ -212,13 +212,7 @@ public class StandalonePlayer {
             SceneRenderer.renderScene(g2, camera, activeScene, flatList, true);
 
             // -- Darkness overlay with dynamic lights --
-            LightSystem.clearLights();
-            for (GameObject obj : activeScene.getAllGameObjectsFlat()) {
-                components.LightComponent lc = obj.GetComponent(components.LightComponent.class);
-                if (lc != null && obj.isActive()) {
-                    LightSystem.registerLight(lc);
-                }
-            }
+            // Lights self-register via LightComponent.Render() during SceneRenderer.renderScene().
             LightSystem.render(g2, getWidth(), getHeight(), camera);
         }
     }
