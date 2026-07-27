@@ -9,6 +9,8 @@ import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RadialGradientPaint;
 import java.awt.MultipleGradientPaint.CycleMethod;
+import java.awt.geom.Area;
+import java.awt.geom.Ellipse2D;
 import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
@@ -31,27 +33,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
  *   <li>{@code ambientLevel = 0.0} → pitch black, lights reveal the scene</li>
  * </ul>
  * <p>
- * The lightmap is built in screen space on a cached {@link BufferedImage}
- * that is only reallocated when the viewport dimensions change, preventing
- * GC stutter from frequent allocations. A second cached {@code lightScratch}
- * buffer is used for shadow-capable lights so that shadow polygons cut
- * transparent holes through the light gradient via DstOut compositing,
- * avoiding ugly overlapping-darkness artefacts.
+ * Shadow-capable lights use {@link java.awt.geom.Area} vector geometry
+ * to subtract shadow polygons from a perfect circle mask, then render
+ * the light gradient through the resulting clip. This avoids any
+ * per-pixel scratch-buffer compositing and preserves hardware acceleration.
  * </p>
- *
- * <h3>How Light Rendering Works</h3>
- * <ol>
- *   <li>Clear the lightmap to fully transparent.</li>
- *   <li>Fill with black at {@code (1.0 - ambientLevel)} alpha (SrcOver) — the darkness overlay.</li>
- *   <li>For each light that does <b>not</b> cast shadows: punch a transparent
- *       hole (DstOut white gradient) then tint (SrcOver colored gradient).</li>
- *   <li>For each light that <b>does</b> cast shadows: draw the combined
- *       hole+tint gradient into a scratch buffer, erase shadow areas with
- *       DstOut, then stamp the scratch onto the lightmap — first with DstOut
- *       to open the hole, then with SrcOver to apply the tint. Because shadows
- *       erase the scratch rather than adding black, overlapping shadows never
- *       accumulate.</li>
- * </ol>
  */
 public final class LightSystem {
 
@@ -90,8 +76,8 @@ public final class LightSystem {
     // CACHED BUFFERS
     // ==========================================
 
+    /** Only one buffer needed — no scratch buffer for the geometry approach. */
     private static BufferedImage lightmap = null;
-    private static BufferedImage lightScratch = null;
     private static int cachedWidth  = 0;
     private static int cachedHeight = 0;
 
@@ -147,10 +133,9 @@ public final class LightSystem {
             return;
         }
 
-        // Resize buffers only when dimensions change
+        // Resize lightmap only when dimensions change
         if (lightmap == null || cachedWidth != screenWidth || cachedHeight != screenHeight) {
             lightmap = new BufferedImage(screenWidth, screenHeight, BufferedImage.TYPE_INT_ARGB);
-            lightScratch = new BufferedImage(screenWidth, screenHeight, BufferedImage.TYPE_INT_ARGB);
             cachedWidth  = screenWidth;
             cachedHeight = screenHeight;
         }
@@ -176,16 +161,23 @@ public final class LightSystem {
                 LightComponent light = entry.component;
                 GameObject parent = entry.parent;
 
-                float worldX = parent.getGameObject_XPos();
-                float worldY = parent.getGameObject_YPos();
                 float effectiveRadius = light.getEffectiveRadius() * camera.getZoom();
                 if (effectiveRadius <= 0f) continue;
 
+                int sx = camera.worldToScreenX(parent.getGameObject_XPos());
+                int sy = camera.worldToScreenY(parent.getGameObject_YPos());
+                int r = Math.round(effectiveRadius);
+
+                // Frustum culling: skip lights completely off-screen
+                if (sx + r < 0 || sx - r > screenWidth
+                    || sy + r < 0 || sy - r > screenHeight) {
+                    continue;
+                }
+
                 if (light.castShadows && collisionSystem != null) {
-                    renderLightWithShadows(lg, entry, camera, effectiveRadius,
-                        ambientAlpha, screenWidth, screenHeight);
+                    renderLightWithGeometry(lg, entry, camera, effectiveRadius, sx, sy, r);
                 } else {
-                    renderLightHoleAndTint(lg, entry, camera, effectiveRadius);
+                    renderLightHoleAndTint(lg, entry, effectiveRadius, sx, sy, r);
                 }
             }
         } finally {
@@ -197,27 +189,18 @@ public final class LightSystem {
     }
 
     // ==========================================
-    // LIGHT WITHOUT SHADOWS (current two-pass)
+    // LIGHT WITHOUT SHADOWS
     // ==========================================
 
     /**
-     * Two-pass per-light rendering for lights that do not cast shadows:
-     * <ol>
-     *   <li><b>DstOut</b> with a white-to-transparent gradient to remove darkness.</li>
-     *   <li><b>SrcOver</b> with a colored gradient to tint the revealed area.</li>
-     * </ol>
+     * Two-pass per-light rendering for lights that do not cast shadows.
+     * Draws a DstOut hole then a SrcOver tint — same as before but
+     * operates directly on the lightmap with no scratch buffer.
      */
     private static void renderLightHoleAndTint(Graphics2D lg, LightEntry entry,
-                                                Camera camera, float effectiveRadius) {
+                                                float effectiveRadius,
+                                                int sx, int sy, int r) {
         LightComponent light = entry.component;
-        GameObject parent = entry.parent;
-
-        float worldX = parent.getGameObject_XPos();
-        float worldY = parent.getGameObject_YPos();
-
-        int sx = camera.worldToScreenX(worldX);
-        int sy = camera.worldToScreenY(worldY);
-
         float intensity = Math.max(0f, Math.min(1f, light.intensity));
 
         Point2D center = new Point2D.Float(sx, sy);
@@ -229,10 +212,7 @@ public final class LightSystem {
         lg.setPaint(new RadialGradientPaint(center, effectiveRadius, dist,
             new Color[]{new Color(255, 255, 255, holeCenterAlpha), new Color(255, 255, 255, 0)},
             CycleMethod.NO_CYCLE));
-        lg.fillOval(sx - Math.round(effectiveRadius),
-                    sy - Math.round(effectiveRadius),
-                    Math.round(effectiveRadius * 2),
-                    Math.round(effectiveRadius * 2));
+        lg.fillOval(sx - r, sy - r, r * 2, r * 2);
 
         // Pass 2: Tint (SrcOver)
         int tintAlpha = Math.max(0, Math.min(255, Math.round(intensity * 200)));
@@ -241,33 +221,33 @@ public final class LightSystem {
             new Color[]{new Color(light.color.getRed(), light.color.getGreen(), light.color.getBlue(), tintAlpha),
                         new Color(light.color.getRed(), light.color.getGreen(), light.color.getBlue(), 0)},
             CycleMethod.NO_CYCLE));
-        lg.fillOval(sx - Math.round(effectiveRadius),
-                    sy - Math.round(effectiveRadius),
-                    Math.round(effectiveRadius * 2),
-                    Math.round(effectiveRadius * 2));
+        lg.fillOval(sx - r, sy - r, r * 2, r * 2);
     }
 
     // ==========================================
-    // LIGHT WITH SHADOWS (scratch-buffer approach)
+    // LIGHT WITH SHADOWS (Vector Geometry Clipping)
     // ==========================================
 
     /**
-     * Renders a light with dynamic shadows using the scratch buffer.
-     * <p>
-     * Steps per light:
+     * Renders a shadow-casting light using {@link Area} vector geometry
+     * to clip the gradient fill, avoiding any per-pixel scratch-buffer
+     * compositing.
      * <ol>
      *   <li>Build shadow polygon list (entity colliders + tilemap).</li>
-     *   <li>Clear scratch → draw white hole gradient → draw shadows (DstOut) → DstOut-stamp to lightmap.</li>
-     *   <li>Clear scratch → draw colored tint gradient → draw shadows (DstOut) → SrcOver-stamp to lightmap.</li>
+     *   <li>Create a perfect {@link Ellipse2D circle} for the light area.</li>
+     *   <li>Mathematically subtract each shadow polygon from the circle
+     *       using {@link Area#subtract(Area)}.</li>
+     *   <li>Set the resulting {@link Area} as the clip on the lightmap
+     *       Graphics2D and render both passes (DstOut + SrcOver) through it.
+     *       The clip restricts all drawing to the visible light area,
+     *       so shadowed regions are naturally excluded.</li>
+     *   <li>Restore the clip for subsequent lights.</li>
      * </ol>
-     * Because shadows erase the scratch (DstOut) rather than adding black to the
-     * lightmap, overlapping shadows never accumulate alpha.
-     * </p>
      */
-    private static void renderLightWithShadows(Graphics2D lg, LightEntry entry,
-                                                Camera camera, float effectiveRadius,
-                                                int ambientAlpha,
-                                                int screenWidth, int screenHeight) {
+    private static void renderLightWithGeometry(Graphics2D lg, LightEntry entry,
+                                                 Camera camera,
+                                                 float effectiveRadius,
+                                                 int sx, int sy, int r) {
         LightComponent light = entry.component;
         GameObject lightParent = entry.parent;
 
@@ -275,84 +255,46 @@ public final class LightSystem {
         float ly = lightParent.getGameObject_YPos();
         float radius = light.getEffectiveRadius();
         float zoom = camera.getZoom();
-
-        int sx = camera.worldToScreenX(lx);
-        int sy = camera.worldToScreenY(ly);
         float intensity = Math.max(0f, Math.min(1f, light.intensity));
+
+        // 1. Generate shadow polygons
+        List<Path2D.Float> shadowPolys = buildShadowPolygons(
+            lx, ly, radius, zoom, camera);
+
+        // 2. Create the base light area (a perfect circle)
+        Area lightMask = new Area(new Ellipse2D.Float(
+            sx - r, sy - r, r * 2, r * 2));
+
+        // 3. Mathematically cut the shadows out of the circle
+        for (Path2D.Float poly : shadowPolys) {
+            lightMask.subtract(new Area(poly));
+        }
+
+        // 4. Apply the complex cut-out shape as the clip
+        lg.setClip(lightMask);
+
         Point2D center = new Point2D.Float(sx, sy);
         float[] dist = {0.0f, 1.0f};
 
-        // ---- Pre-compute shadow polygons ----
-        List<Path2D.Float> shadowPolys = buildShadowPolygons(
-            lx, ly, radius, zoom, camera);
-        boolean hasShadows = !shadowPolys.isEmpty();
-
-        // ---- Pass A: Hole punch on lightmap via scratch ----
-        Graphics2D sg = lightScratch.createGraphics();
-        try {
-            sg.setComposite(java.awt.AlphaComposite.Clear);
-            sg.fillRect(0, 0, screenWidth, screenHeight);
-            sg.setComposite(java.awt.AlphaComposite.SrcOver);
-
-            // Draw white hole gradient
-            int holeCenterAlpha = Math.max(0, Math.min(255, Math.round(intensity * 255)));
-            sg.setPaint(new RadialGradientPaint(center, effectiveRadius, dist,
-                new Color[]{new Color(255, 255, 255, holeCenterAlpha), new Color(255, 255, 255, 0)},
-                CycleMethod.NO_CYCLE));
-            sg.fillOval(sx - Math.round(effectiveRadius),
-                        sy - Math.round(effectiveRadius),
-                        Math.round(effectiveRadius * 2),
-                        Math.round(effectiveRadius * 2));
-
-            // Erase shadow areas from scratch with DstOut — uses opaque black filler
-            if (hasShadows) {
-                sg.setComposite(java.awt.AlphaComposite.DstOut);
-                sg.setColor(Color.BLACK);
-                for (Path2D.Float poly : shadowPolys) {
-                    sg.fill(poly);
-                }
-            }
-        } finally {
-            sg.dispose();
-        }
-
-        // Stamp scratch onto lightmap with DstOut — punches hole where scratch has alpha
+        // Pass A: Hole punch (DstOut)
+        int holeCenterAlpha = Math.max(0, Math.min(255, Math.round(intensity * 255)));
         lg.setComposite(java.awt.AlphaComposite.DstOut);
-        lg.drawImage(lightScratch, 0, 0, null);
+        lg.setPaint(new RadialGradientPaint(center, effectiveRadius, dist,
+            new Color[]{new Color(255, 255, 255, holeCenterAlpha), new Color(255, 255, 255, 0)},
+            CycleMethod.NO_CYCLE));
+        lg.fillRect(sx - r, sy - r, r * 2, r * 2);
 
-        // ---- Pass B: Tint on lightmap via scratch ----
-        sg = lightScratch.createGraphics();
-        try {
-            sg.setComposite(java.awt.AlphaComposite.Clear);
-            sg.fillRect(0, 0, screenWidth, screenHeight);
-            sg.setComposite(java.awt.AlphaComposite.SrcOver);
-
-            // Draw colored tint gradient
-            int tintAlpha = Math.max(0, Math.min(255, Math.round(intensity * 200)));
-            sg.setPaint(new RadialGradientPaint(center, effectiveRadius, dist,
-                new Color[]{new Color(light.color.getRed(), light.color.getGreen(), light.color.getBlue(), tintAlpha),
-                            new Color(light.color.getRed(), light.color.getGreen(), light.color.getBlue(), 0)},
-                CycleMethod.NO_CYCLE));
-            sg.fillOval(sx - Math.round(effectiveRadius),
-                        sy - Math.round(effectiveRadius),
-                        Math.round(effectiveRadius * 2),
-                        Math.round(effectiveRadius * 2));
-
-            // Erase shadow areas from scratch with DstOut
-            if (hasShadows) {
-                sg.setComposite(java.awt.AlphaComposite.DstOut);
-                sg.setColor(Color.BLACK);
-                for (Path2D.Float poly : shadowPolys) {
-                    sg.fill(poly);
-                }
-            }
-        } finally {
-            sg.dispose();
-        }
-
-        // Stamp scratch onto lightmap with SrcOver — applies tint only where scratch has alpha
+        // Pass B: Tint (SrcOver)
+        int tintAlpha = Math.max(0, Math.min(255, Math.round(intensity * 200)));
         lg.setComposite(java.awt.AlphaComposite.SrcOver);
-        lg.drawImage(lightScratch, 0, 0, null);
+        lg.setPaint(new RadialGradientPaint(center, effectiveRadius, dist,
+            new Color[]{new Color(light.color.getRed(), light.color.getGreen(), light.color.getBlue(), tintAlpha),
+                        new Color(light.color.getRed(), light.color.getGreen(), light.color.getBlue(), 0)},
+            CycleMethod.NO_CYCLE));
+        lg.fillRect(sx - r, sy - r, r * 2, r * 2);
+
+        // 5. Remove the mask so other lights draw properly
+        lg.setClip(null);
     }
 
     // ==========================================
@@ -362,7 +304,7 @@ public final class LightSystem {
     /**
      * Builds a list of shadow polygons from entity colliders and tilemap
      * within the light's radius. Each polygon is in screen-space coordinates
-     * and ready to be used as a DstOut mask.
+     * and ready to be subtracted from the light circle Area.
      */
     private static List<Path2D.Float> buildShadowPolygons(float lx, float ly,
                                                            float radius, float zoom,
@@ -412,13 +354,10 @@ public final class LightSystem {
                                 // Skip already consumed tiles
                                 if (blocked && col <= maxCol && consumed[localCol][localRow]) {
                                     if (runStart != -1) {
-                                        // Close the run — same logic as hitting a non-blocked tile
+                                        // Close the run
                                         int runEnd = col - 1;
-                                        float bx = runStart * tw;
-                                        float by = row * th;
-                                        float bw = (runEnd - runStart + 1) * tw;
-                                        float bh = th;
-                                        buildShadowForAABB(bx, by, bw, bh,
+                                        buildShadowForAABB(runStart * tw, row * th,
+                                            (runEnd - runStart + 1) * tw, th,
                                             lx, ly, zoom, camera, polys);
                                         runStart = -1;
                                     }
@@ -445,11 +384,9 @@ public final class LightSystem {
                                         extBottom = er;
                                     }
 
-                                    float bx = runStart * tw;
-                                    float by = row * th;
-                                    float bw = (runEnd - runStart + 1) * tw;
-                                    float bh = (extBottom - row + 1) * th;
-                                    buildShadowForAABB(bx, by, bw, bh,
+                                    buildShadowForAABB(runStart * tw, row * th,
+                                        (runEnd - runStart + 1) * tw,
+                                        (extBottom - row + 1) * th,
                                         lx, ly, zoom, camera, polys);
 
                                     // Mark all tiles in the merged rectangle as consumed
@@ -483,8 +420,8 @@ public final class LightSystem {
      * relative to the light: if the dot product of (light→edgeMidpoint)
      * with the outward normal is negative, the edge casts a shadow.
      * This correctly handles all light positions — horizontally,
-     * vertically, and diagonally aligned — without the angular-gap
-     * ambiguity that could select non-adjacent corners.
+     * vertically, and diagonally aligned — without any angular-gap
+     * ambiguity.
      * </p>
      */
     private static void buildShadowForAABB(float bx, float by,
