@@ -137,6 +137,25 @@ ai_guidance:
       - "Optionally keep a float-parameter overload of update() for testing precise manual control"
       - "Never hardcode a field like SomeClass.deltaSec = dt in game loops — that couples the engine to a specific script"
 
+  fps_tracking:
+    description: "Real FPS is tracked by FpsTracker counting paintComponent completions, not by GameLoop.getFps() which counts repaint requests."
+    implementation:
+      - "src/engine/FpsTracker.java — standalone class with recordFrame() called at end of paintComponent"
+      - "GamePanel owns the shared FpsTracker instance; GamePreviewWindow.GameCanvas uses gp.getFpsTracker().recordFrame()"
+      - "Do NOT pass fps consumers via GameLoopRunner.start() — pass null for the fpsConsumer param"
+      - "Always call fpsTracker.reset() before starting and after stopping the game loop"
+
+  file_system_panel:
+    description: "FileSystemPanel filters out hidden dot-files in refreshList() by checking f.getName().startsWith('.')"
+    implementation:
+      - "Uses intermediate ArrayList<File> filtered to collect non-hidden files before assigning to currentFiles"
+
+  inspector_path_fields:
+    description: "DynamicFieldPanel shows only the filename (not the full path) for *Path fields to prevent horizontal scroll overflow."
+    implementation:
+      - "Set fieldInput.setText(selectedFile.getName()) and fieldInput.setToolTipText(fullPath)"
+      - "Always call Main.activeScene.markDirty() after Browse button sets a path value"
+
   performance_tips:
     - "Cache GetComponent results when used multiple times per frame"
     - "Minimize GameObject.Find calls - cache results"

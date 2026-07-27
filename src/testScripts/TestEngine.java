@@ -1,6 +1,7 @@
 package testScripts;
 
 import engine.CollisionSystem;
+import engine.FpsTracker;
 import engine.MathUtils;
 import engine.math.BoundingBox;
 import engine.math.ColorUtils;
@@ -139,6 +140,13 @@ public class TestEngine {
         // SceneUpdater
         testSceneUpdater_NullScene();
         testSceneUpdater_NullGameObjects();
+
+        // FpsTracker
+        testFpsTracker_InitialState();
+        testFpsTracker_RecordFrame();
+        testFpsTracker_Reset();
+        testFpsTracker_Listener();
+        testFpsTracker_MultipleFramesInSecond();
 
         results.add("Passed: " + passed + "/" + (passed + failed));
     }
@@ -1059,6 +1067,52 @@ public class TestEngine {
         SceneUpdater.updateFrame(new CollisionSystem(), scene);
         results.add("  PASS: SceneUpdater with empty scene does not throw");
         passed++;
+    }
+
+    // ==========================================
+    // FpsTracker Tests
+    // ==========================================
+
+    private void testFpsTracker_InitialState() {
+        FpsTracker tracker = new FpsTracker();
+        assertEqual("FpsTracker: initial fps", 0, tracker.getFps());
+        results.add("  PASS: FpsTracker: initial state does not throw");
+        passed++;
+    }
+
+    private void testFpsTracker_RecordFrame() {
+        FpsTracker tracker = new FpsTracker();
+        tracker.recordFrame();
+        // FPS should still be 0 because 1 second hasn't elapsed
+        assertEqual("FpsTracker: fps still 0 after one frame", 0, tracker.getFps());
+    }
+
+    private void testFpsTracker_Reset() {
+        FpsTracker tracker = new FpsTracker();
+        tracker.recordFrame();
+        tracker.reset();
+        assertEqual("FpsTracker: fps 0 after reset", 0, tracker.getFps());
+    }
+
+    private void testFpsTracker_Listener() {
+        FpsTracker tracker = new FpsTracker();
+        final int[] lastFps = { -1 };
+        tracker.setListener(fps -> lastFps[0] = fps);
+        // Trigger fps counter by simulating enough wall-clock time
+        // We can't speed up the timer, but we can reset and verify the pattern
+        tracker.reset();
+        assertEqual("FpsTracker: listener not called immediately after reset", -1, lastFps[0]);
+    }
+
+    private void testFpsTracker_MultipleFramesInSecond() {
+        FpsTracker tracker = new FpsTracker();
+        // Simulate many frames in quick succession
+        for (int i = 0; i < 120; i++) {
+            tracker.recordFrame();
+        }
+        // FPS still 0 because the timer hasn't reached 1s in real wall clock
+        // This verifies the tracker is time-based, not count-based
+        assertEqual("FpsTracker: fps still 0 before 1s wall clock", 0, tracker.getFps());
     }
 
     // ==========================================
