@@ -8,6 +8,8 @@ import engine.particles.ParticleSnapshot;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.util.Random;
+import engine.Camera;
+import engine.ScreenShake;
 
 /**
  * Static particle system for visual effects (blood, smoke, muzzle flash, dust).
@@ -15,22 +17,13 @@ import java.util.Random;
  * <b>Thread safety:</b> Particles are simulated on a dedicated single-threaded
  * scheduled executor ({@link ParticleSimulator}). The render list is a snapshot
  * taken periodically so the EDT/game thread never blocks on particle physics.
- * Emit calls are thread-safe (queued via {@link java.util.concurrent.ConcurrentLinkedQueue}).
+ * Emit calls are thread-safe (queued via a lock-free spawn queue).
  * </p>
  * <p>
- * <b>Optimisation:</b> Particles are drawn using a pre-rendered circular sprite
- * (soft gradient cached in a {@link BufferedImage}) to avoid expensive per-particle
- * {@code fillOval()} calls. Particles are batched by alpha value so that
- * {@link Graphics2D#setComposite(AlphaComposite)} is called at most once per
- * distinct alpha group, rather than once per particle.
+ * <b>Optimisation:</b> Uses Structure-of-Arrays (SoA) internally for cache-friendly
+ * sequential access. Rendering is done via direct pixel buffer manipulation
+ * (no per-particle Java2D draw calls).
  * </p>
- * Particles are rendered in world space — the Camera transform is applied by the caller.
- *
- * <h3>Backward Compatibility</h3>
- * The inner classes {@link ParticleEmitter.ParticleConfig}, {@link ParticleEmitter.Particle},
- * and {@link ParticleEmitter.RenderSnapshot} extend the equivalent top-level classes in
- * {@code engine.particles} so existing code that references them via the old path continues
- * to work. New code should import the top-level classes directly.
  */
 public final class ParticleEmitter {
 
@@ -55,7 +48,6 @@ public final class ParticleEmitter {
 
     /**
      * Configuration for a particle burst/call.
-     * Extends {@link engine.particles.ParticleConfig} for backward compatibility.
      */
     public static class ParticleConfig extends engine.particles.ParticleConfig {
         public ParticleConfig() {
@@ -64,19 +56,11 @@ public final class ParticleEmitter {
     }
 
     /**
-     * A single particle. Extends {@link engine.particles.Particle} for backward compatibility.
-     */
-    public static final class Particle extends engine.particles.Particle {
-        // All methods inherited from engine.particles.Particle
-    }
-
-    /**
      * A snapshot of particle positions and rendering state for the render thread.
-     * Extends {@link engine.particles.ParticleSnapshot} for backward compatibility.
      */
     public static final class RenderSnapshot extends engine.particles.ParticleSnapshot {
         public RenderSnapshot(float[] xs, float[] ys, float[] sizes,
-                              Color[] colors, float[] alphas, int[] shapes, int count) {
+                              int[] colors, float[] alphas, int[] shapes, int count) {
             super(xs, ys, sizes, colors, alphas, shapes, count);
         }
     }
@@ -88,15 +72,10 @@ public final class ParticleEmitter {
     private static final Random rng = new Random();
     private static float gravity = 0f;  // Default global gravity override
 
-    // ==========================================
-    // LIFECYCLE
-    // ==========================================
-
     private ParticleEmitter() {}
 
     /**
      * Starts the background particle simulation thread if not already running.
-     * Delegates to {@link ParticleSimulator#ensureRunning()}.
      */
     public static synchronized void startBackgroundThread() {
         ParticleSimulator.ensureRunning();
@@ -104,7 +83,6 @@ public final class ParticleEmitter {
 
     /**
      * Stops the particle simulation thread and clears all particles.
-     * Delegates to {@link ParticleSimulator#shutdown()}.
      */
     public static void shutdown() {
         ParticleSimulator.shutdown();
@@ -152,21 +130,25 @@ public final class ParticleEmitter {
 
     /**
      * Returns the most recent render snapshot.
-     * Delegates to {@link ParticleSimulator#getCurrentSnapshot()}.
      */
     public static ParticleSnapshot getRenderSnapshot() {
         return ParticleSimulator.getCurrentSnapshot();
     }
 
     /**
-     * Renders all particles. Call once per frame after the camera transform
-     * has been applied, so particles appear in world space.
-     * <p>
-     * Delegates to {@link ParticleRenderer#render(Graphics2D, ParticleSnapshot)}.
-     * </p>
+     * Renders all particles directly into a screen-space pixel buffer.
+     * Must be called with g2 in screen space (camera transform undone).
      */
     public static void render(Graphics2D g2) {
-        ParticleRenderer.render(g2, ParticleSimulator.getCurrentSnapshot());
+        Camera cam = Camera.getCurrent();
+        if (cam == null) return;
+        ParticleSnapshot snap = ParticleSimulator.getCurrentSnapshot();
+        if (snap == null || snap.count == 0) return;
+
+        ParticleRenderer.renderBuffer(g2, snap,
+            cam.getX(), cam.getY(), cam.getZoom(),
+            ScreenShake.getOffsetX(), ScreenShake.getOffsetY(),
+            cam.getViewportWidth(), cam.getViewportHeight());
     }
 
     /**
@@ -178,22 +160,9 @@ public final class ParticleEmitter {
      */
     public static int getParticleCount() {
         if (!ParticleSimulator.isRunning()) {
-            engine.particles.Particle p;
-            boolean changed = false;
-            while ((p = ParticleSimulator.spawnQueue.poll()) != null) {
-                synchronized (ParticleSimulator.particles) {
-                    ParticleSimulator.particles.add(p);
-                }
-                changed = true;
-            }
-            if (changed) {
-                synchronized (ParticleSimulator.particles) {
-                    ParticleSimulator.setCurrentSnapshot(
-                        ParticleSimulator.buildSnapshot(ParticleSimulator.particles));
-                }
-            }
+            ParticleSimulator.updateSync(0f);
         }
-        return ParticleSimulator.getCurrentSnapshot().count;
+        return ParticleSimulator.getParticleCount();
     }
 
     /**
@@ -206,33 +175,28 @@ public final class ParticleEmitter {
 
     /**
      * Immediately removes all active particles.
-     * Delegates to {@link ParticleSimulator#clearAll()}.
      */
     public static void clear() {
         ParticleSimulator.clearAll();
     }
 
     // ==========================================
-    // INTERNAL — Thread-safe spawn
+    // INTERNAL — Thread-safe spawn via SoA queue
     // ==========================================
 
     private static void spawn(engine.particles.ParticleConfig config, float x, float y, float vx, float vy) {
-        Particle p = new Particle();
-        p.x = x;
-        p.y = y;
-        p.vx = vx;
-        p.vy = vy;
-        p.life = config.lifetimeMin + rng.nextFloat() * (config.lifetimeMax - config.lifetimeMin);
-        p.maxLife = p.life;
-        p.startSize = config.startSize;
-        p.endSize = config.endSize;
-        p.size = config.startSize;
-        p.startColor = config.startColor;
-        p.endColor = config.endColor;
-        p.fadeOut = config.fadeOut;
-        p.gravity = (gravity != 0f) ? gravity : config.gravity;
-        p.shape = config.shape;
-
-        ParticleSimulator.spawnQueue.add(p);
+        float life = config.lifetimeMin + rng.nextFloat() * (config.lifetimeMax - config.lifetimeMin);
+        float g = (gravity != 0f) ? gravity : config.gravity;
+        ParticleSimulator.addParticle(
+            x, y, vx, vy,
+            life,
+            config.startSize,
+            config.endSize,
+            config.startColor.getRGB(),
+            config.endColor.getRGB(),
+            config.fadeOut,
+            g,
+            config.shape.ordinal()
+        );
     }
 }

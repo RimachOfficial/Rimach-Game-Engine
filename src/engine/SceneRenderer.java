@@ -1,5 +1,8 @@
 package engine;
 
+import engine.particles.ParticleRenderer;
+import engine.particles.ParticleSnapshot;
+
 import java.awt.Graphics2D;
 import java.awt.Toolkit;
 import java.util.ArrayList;
@@ -22,6 +25,10 @@ public final class SceneRenderer {
      * Renders the full game scene: optionally applies camera transform + screen shake,
      * draws all script renderers sorted by render layer and per-script render order,
      * renders particles (if in gameplay), then restores the transform.
+     * <p>
+     * Particles are rendered via direct pixel buffer (not Java2D shapes) for
+     * maximum performance. The camera transform is undone before particle
+     * rendering so particles are drawn in screen space.
      *
      * @param g2                    the graphics context
      * @param camera                the active camera
@@ -58,12 +65,13 @@ public final class SceneRenderer {
         }
 
         if (applyGameplayEffects) {
-            // Particles in world space (camera transform still active)
-            ParticleEmitter.render(g2);
-
             // Undo screen shake first, then restore camera transform
+            // so particle buffer rendering happens in screen space
             g2.translate(-ScreenShake.getOffsetX(), -ScreenShake.getOffsetY());
             camera.restoreTransform(g2);
+
+            // Render particles into pixel buffer (screen space) — single drawImage call
+            ParticleEmitter.render(g2);
 
             Toolkit.getDefaultToolkit().sync();
         }

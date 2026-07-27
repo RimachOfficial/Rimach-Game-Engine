@@ -18,7 +18,8 @@ public class Particle {
     public float maxLife;       // initial life (for interpolation)
     public float size;
     public float startSize, endSize;
-    public Color startColor, endColor;
+    public int startColorPacked; // packed ARGB: 0xAARRGGBB
+    public int endColorPacked;   // packed ARGB: 0xAARRGGBB
     public boolean fadeOut;
     public float gravity;       // pixels/sec² per-particle gravity
     public ParticleShape shape = ParticleShape.CIRCLE;
@@ -46,13 +47,43 @@ public class Particle {
         return startSize + (endSize - startSize) * t;
     }
 
-    public Color getInterpolatedColor() {
+    /**
+     * Returns the interpolated color as a packed ARGB int (0xAARRGGBB).
+     * Avoids allocating a new Color object per particle per frame.
+     */
+    public int getPackedColor() {
         float t = 1f - (life / maxLife);
-        int r = lerp(startColor.getRed(),   endColor.getRed(),   t);
-        int g = lerp(startColor.getGreen(), endColor.getGreen(), t);
-        int b = lerp(startColor.getBlue(),  endColor.getBlue(),  t);
-        int a = lerp(startColor.getAlpha(), endColor.getAlpha(), t);
-        return new Color(r, g, b, a);
+        int sa = (startColorPacked >> 24) & 0xFF;
+        int sr = (startColorPacked >> 16) & 0xFF;
+        int sg = (startColorPacked >> 8) & 0xFF;
+        int sb = startColorPacked & 0xFF;
+
+        int ea = (endColorPacked >> 24) & 0xFF;
+        int er = (endColorPacked >> 16) & 0xFF;
+        int eg = (endColorPacked >> 8) & 0xFF;
+        int eb = endColorPacked & 0xFF;
+
+        int r = lerp(sr, er, t);
+        int g = lerp(sg, eg, t);
+        int b = lerp(sb, eb, t);
+        int a = lerp(sa, ea, t);
+
+        return (a << 24) | (r << 16) | (g << 8) | b;
+    }
+
+    /**
+     * Convenience: returns full alpha-packed color with extraAlpha pre-applied.
+     */
+    public int getPackedColorWithAlpha(float extraAlpha) {
+        int c = getPackedColor();
+        int a = Math.round(((c >> 24) & 0xFF) * extraAlpha);
+        a = Math.max(0, Math.min(255, a));
+        return (a << 24) | (c & 0x00FFFFFF);
+    }
+
+    public Color getInterpolatedColor() {
+        int packed = getPackedColor();
+        return new Color(packed, true);
     }
 
     public static int lerp(int a, int b, float t) {

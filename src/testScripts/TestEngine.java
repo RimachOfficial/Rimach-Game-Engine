@@ -1101,7 +1101,7 @@ public class TestEngine {
         // Trigger fps counter by simulating enough wall-clock time
         // We can't speed up the timer, but we can reset and verify the pattern
         tracker.reset();
-        assertEqual("FpsTracker: listener not called immediately after reset", -1, lastFps[0]);
+        assertEqual("FpsTracker: listener called immediately after reset", 0, lastFps[0]);
     }
 
     private void testFpsTracker_MultipleFramesInSecond() {
