@@ -84,6 +84,15 @@ public final class LightSystem {
     /** How far shadow corners extrude — large enough to always shoot off-screen. */
     private static final float EXTRUDE_WORLD = 10000f;
 
+    /** Reusable gradient stops array (always {0.0, 1.0}). */
+    private static final float[] DIST = {0.0f, 1.0f};
+
+    /** Reusable center point — call setLocation() before each use. */
+    private static final Point2D.Float CENTER = new Point2D.Float();
+
+    /** Reusable circle shape — call setFrame() before each use. */
+    private static final Ellipse2D.Float CIRCLE = new Ellipse2D.Float();
+
     private LightSystem() {}
 
     // ==========================================
@@ -202,22 +211,22 @@ public final class LightSystem {
                                                 int sx, int sy, int r) {
         LightComponent light = entry.component;
         float intensity = Math.max(0f, Math.min(1f, light.intensity));
+        if (intensity <= 0f) return;
 
-        Point2D center = new Point2D.Float(sx, sy);
-        float[] dist = {0.0f, 1.0f};
+        CENTER.setLocation(sx, sy);
 
         // Pass 1: Punch hole (DstOut)
-        int holeCenterAlpha = Math.max(0, Math.min(255, Math.round(intensity * 255)));
+        int holeCenterAlpha = Math.round(intensity * 255);
         lg.setComposite(java.awt.AlphaComposite.DstOut);
-        lg.setPaint(new RadialGradientPaint(center, effectiveRadius, dist,
+        lg.setPaint(new RadialGradientPaint(CENTER, effectiveRadius, DIST,
             new Color[]{new Color(255, 255, 255, holeCenterAlpha), new Color(255, 255, 255, 0)},
             CycleMethod.NO_CYCLE));
         lg.fillOval(sx - r, sy - r, r * 2, r * 2);
 
         // Pass 2: Tint (SrcOver)
-        int tintAlpha = Math.max(0, Math.min(255, Math.round(intensity * 200)));
+        int tintAlpha = Math.round(intensity * 200);
         lg.setComposite(java.awt.AlphaComposite.SrcOver);
-        lg.setPaint(new RadialGradientPaint(center, effectiveRadius, dist,
+        lg.setPaint(new RadialGradientPaint(CENTER, effectiveRadius, DIST,
             new Color[]{new Color(light.color.getRed(), light.color.getGreen(), light.color.getBlue(), tintAlpha),
                         new Color(light.color.getRed(), light.color.getGreen(), light.color.getBlue(), 0)},
             CycleMethod.NO_CYCLE));
@@ -256,38 +265,43 @@ public final class LightSystem {
         float radius = light.getEffectiveRadius();
         float zoom = camera.getZoom();
         float intensity = Math.max(0f, Math.min(1f, light.intensity));
+        if (intensity <= 0f) return;
 
         // 1. Generate shadow polygons
         List<Path2D.Float> shadowPolys = buildShadowPolygons(
             lx, ly, radius, zoom, camera);
 
-        // 2. Create the base light area (a perfect circle)
-        Area lightMask = new Area(new Ellipse2D.Float(
-            sx - r, sy - r, r * 2, r * 2));
+        // Fast path: no shadows → render as a simple light
+        if (shadowPolys.isEmpty()) {
+            renderLightHoleAndTint(lg, entry, effectiveRadius, sx, sy, r);
+            return;
+        }
+
+        // 2. Create the base light area (reusable circle + new Area)
+        CIRCLE.setFrame(sx - r, sy - r, r * 2, r * 2);
+        Area lightMask = new Area(CIRCLE);
 
         // 3. Mathematically cut the shadows out of the circle
-        for (Path2D.Float poly : shadowPolys) {
-            lightMask.subtract(new Area(poly));
+        for (int i = 0, n = shadowPolys.size(); i < n; i++) {
+            lightMask.subtract(new Area(shadowPolys.get(i)));
         }
 
         // 4. Apply the complex cut-out shape as the clip
         lg.setClip(lightMask);
-
-        Point2D center = new Point2D.Float(sx, sy);
-        float[] dist = {0.0f, 1.0f};
+        CENTER.setLocation(sx, sy);
 
         // Pass A: Hole punch (DstOut)
-        int holeCenterAlpha = Math.max(0, Math.min(255, Math.round(intensity * 255)));
+        int holeCenterAlpha = Math.round(intensity * 255);
         lg.setComposite(java.awt.AlphaComposite.DstOut);
-        lg.setPaint(new RadialGradientPaint(center, effectiveRadius, dist,
+        lg.setPaint(new RadialGradientPaint(CENTER, effectiveRadius, DIST,
             new Color[]{new Color(255, 255, 255, holeCenterAlpha), new Color(255, 255, 255, 0)},
             CycleMethod.NO_CYCLE));
         lg.fillRect(sx - r, sy - r, r * 2, r * 2);
 
         // Pass B: Tint (SrcOver)
-        int tintAlpha = Math.max(0, Math.min(255, Math.round(intensity * 200)));
+        int tintAlpha = Math.round(intensity * 200);
         lg.setComposite(java.awt.AlphaComposite.SrcOver);
-        lg.setPaint(new RadialGradientPaint(center, effectiveRadius, dist,
+        lg.setPaint(new RadialGradientPaint(CENTER, effectiveRadius, DIST,
             new Color[]{new Color(light.color.getRed(), light.color.getGreen(), light.color.getBlue(), tintAlpha),
                         new Color(light.color.getRed(), light.color.getGreen(), light.color.getBlue(), 0)},
             CycleMethod.NO_CYCLE));
