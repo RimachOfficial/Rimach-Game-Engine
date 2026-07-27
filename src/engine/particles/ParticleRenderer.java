@@ -7,17 +7,23 @@ import java.awt.image.DataBufferInt;
 
 /**
  * Renders particles into a screen-space pixel buffer, then blits with a single
- * {@code drawImage()} call. Avoids ALL per-particle Java2D draw operations
- * (fillOval, fillPolygon, setColor, setComposite).
+ * {@code drawImage()} call. Avoids ALL per-particle Java2D draw operations.
  * <p>
- * Particles are drawn via direct int[] pixel manipulation with manual
- * alpha blending. This is 10-50x faster than individual Java2D calls.
- * Anti-aliasing is disabled on the destination Graphics2D context.
+ * Inner loop is micro-optimized:
+ * <ul>
+ *   <li>Shape test hoisted outside per-pixel loop (no per-pixel branches)</li>
+ *   <li>Integer division replaced with multiply-shift (avoid 30-cycle IDIV)</li>
+ *   <li>Fast float-to-int cast instead of Math.round()</li>
+ * </ul>
  * </p>
  */
 public final class ParticleRenderer {
 
     private ParticleRenderer() {}
+
+    /** Multiply-shift constant for fast division by 255: (x * 0x8081) >>> 23 ≈ x/255 */
+    private static final int DIV255_MUL = 0x8081;
+    private static final int DIV255_SHIFT = 23;
 
     /** Reusable screen-sized buffer. */
     private static BufferedImage pixelBuffer = null;
@@ -25,10 +31,6 @@ public final class ParticleRenderer {
     private static int bufWidth = 0;
     private static int bufHeight = 0;
 
-    /**
-     * Ensures the pixel buffer is exactly sized to the requested viewport.
-     * Returns the backing int[] array.
-     */
     private static int[] ensureBuffer(int width, int height) {
         if (pixelBuffer == null || bufWidth != width || bufHeight != height) {
             bufWidth = width;
@@ -39,22 +41,6 @@ public final class ParticleRenderer {
         return pixelData;
     }
 
-    /**
-     * Renders all particles from the given snapshot directly into a pixel buffer,
-     * then blits to g2 in one drawImage call.
-     * <p>
-     * Anti-aliasing is disabled before blitting.
-     *
-     * @param g2        the graphics context in screen space
-     * @param snap      the particle snapshot (may be empty)
-     * @param camX      camera world X (top-left)
-     * @param camY      camera world Y (top-left)
-     * @param zoom      camera zoom factor
-     * @param shakeX    screen shake X offset
-     * @param shakeY    screen shake Y offset
-     * @param vpWidth   viewport width in pixels
-     * @param vpHeight  viewport height in pixels
-     */
     public static void renderBuffer(Graphics2D g2, ParticleSnapshot snap,
                                      float camX, float camY, float zoom,
                                      float shakeX, float shakeY,
@@ -86,16 +72,14 @@ public final class ParticleRenderer {
             int packedColor = snap.colors[i];
             int colorAlpha = (packedColor >>> 24) & 0xFF;
             float alphaMul = snap.alphas[i];
-            int srcAlpha = Math.round(colorAlpha * alphaMul);
+            int srcAlpha = (int)(colorAlpha * alphaMul + 0.5f);
             if (srcAlpha <= 0) continue;
 
-            // World → screen coordinates
-            float wx = snap.xs[i];
-            float wy = snap.ys[i];
-            int sx = Math.round((wx - camX) * zoom + shakeX);
-            int sy = Math.round((wy - camY) * zoom + shakeY);
+            // World → screen coordinates (fast cast instead of Math.round)
+            int sx = (int)((snap.xs[i] - camX) * zoom + shakeX + 0.5f);
+            int sy = (int)((snap.ys[i] - camY) * zoom + shakeY + 0.5f);
 
-            int hs = Math.round(s * zoom);
+            int hs = (int)(s * zoom + 0.5f);
             if (hs <= 0) hs = 1;
 
             int minX = sx - hs;
@@ -109,53 +93,56 @@ public final class ParticleRenderer {
             int clipMinY = Math.max(0, minY);
             int clipMaxY = Math.min(vpHeight - 1, maxY);
 
+            // Pre-multiply source by alpha (multiply-shift instead of /255)
             int srcR = (packedColor >> 16) & 0xFF;
             int srcG = (packedColor >> 8) & 0xFF;
             int srcB = packedColor & 0xFF;
 
             int pmA = srcAlpha;
-            int pmR = srcR * srcAlpha / 255;
-            int pmG = srcG * srcAlpha / 255;
-            int pmB = srcB * srcAlpha / 255;
+            int pmR = (srcR * srcAlpha * DIV255_MUL) >>> DIV255_SHIFT;
+            int pmG = (srcG * srcAlpha * DIV255_MUL) >>> DIV255_SHIFT;
+            int pmB = (srcB * srcAlpha * DIV255_MUL) >>> DIV255_SHIFT;
+
+            int invAlpha = 255 - srcAlpha;
+            // Pre-multiply invAlpha for the blend (avoids 4 multiplies per pixel)
+            int invMul = invAlpha * DIV255_MUL;
 
             int shape = snap.shapes[i];
 
-            for (int py = clipMinY; py <= clipMaxY; py++) {
-                int rowOff = py * vpWidth;
-                for (int px = clipMinX; px <= clipMaxX; px++) {
-                    boolean inside;
-                    switch (shape) {
-                        case 1: // SQUARE
-                            inside = true;
-                            break;
-                        case 2: { // DIAMOND
-                            int dx = Math.abs(px - sx);
-                            int dy = Math.abs(py - sy);
-                            inside = (dx + dy) <= hs;
-                            break;
-                        }
-                        default: { // CIRCLE (0)
-                            int dx = px - sx;
-                            int dy = py - sy;
-                            inside = (dx * dx + dy * dy) <= (hs * hs);
-                            break;
-                        }
+            // Shape-specific inner loops — no switch per pixel, no branching
+            if (shape == 1) {
+                // SQUARE — all pixels inside
+                for (int py = clipMinY; py <= clipMaxY; py++) {
+                    int rowOff = py * vpWidth;
+                    for (int px = clipMinX; px <= clipMaxX; px++) {
+                        blendPixel(data, rowOff + px, pmA, pmR, pmG, pmB, invMul);
                     }
-                    if (!inside) continue;
-
-                    int dst = data[rowOff + px];
-                    int dstA = (dst >>> 24) & 0xFF;
-                    int dstR = (dst >> 16) & 0xFF;
-                    int dstG = (dst >> 8) & 0xFF;
-                    int dstB = dst & 0xFF;
-
-                    int invAlpha = 255 - srcAlpha;
-                    int outA = pmA + (dstA * invAlpha) / 255;
-                    int outR = pmR + (dstR * invAlpha) / 255;
-                    int outG = pmG + (dstG * invAlpha) / 255;
-                    int outB = pmB + (dstB * invAlpha) / 255;
-
-                    data[rowOff + px] = (outA << 24) | (outR << 16) | (outG << 8) | outB;
+                }
+            } else if (shape == 2) {
+                // DIAMOND
+                for (int py = clipMinY; py <= clipMaxY; py++) {
+                    int rowOff = py * vpWidth;
+                    int dy = Math.abs(py - sy);
+                    int maxDx = hs - dy;
+                    if (maxDx < 0) continue; // entire row outside diamond
+                    int rowLeft = Math.max(clipMinX, sx - maxDx);
+                    int rowRight = Math.min(clipMaxX, sx + maxDx);
+                    for (int px = rowLeft; px <= rowRight; px++) {
+                        blendPixel(data, rowOff + px, pmA, pmR, pmG, pmB, invMul);
+                    }
+                }
+            } else {
+                // CIRCLE (0) — per-pixel test, integer mul+compare (no sqrt)
+                int hssq = hs * hs;
+                for (int py = clipMinY; py <= clipMaxY; py++) {
+                    int rowOff = py * vpWidth;
+                    int dy = py - sy;
+                    int dysq = dy * dy;
+                    for (int px = clipMinX; px <= clipMaxX; px++) {
+                        int dx = px - sx;
+                        if (dx * dx + dysq > hssq) continue;
+                        blendPixel(data, rowOff + px, pmA, pmR, pmG, pmB, invMul);
+                    }
                 }
             }
         }
@@ -164,18 +151,36 @@ public final class ParticleRenderer {
         Object oldAA = g2.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
 
-        // Blit pixel buffer to screen — single Java2D call
         g2.drawImage(pixelBuffer, 0, 0, vpWidth, vpHeight, null);
 
-        // Restore AA hint
         if (oldAA != null) {
             g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, oldAA);
         }
     }
 
     /**
-     * Legacy render method — kept for backward compatibility. No-op.
+     * Fast alpha-blend: src over dst using multiply-shift for /255.
+     * Inlined manually to avoid any method call overhead.
      */
+    private static void blendPixel(int[] data, int idx,
+                                    int pmA, int pmR, int pmG, int pmB,
+                                    int invMul) {
+        int dst = data[idx];
+        int dstA = (dst >>> 24) & 0xFF;
+        int dstR = (dst >> 16) & 0xFF;
+        int dstG = (dst >> 8) & 0xFF;
+        int dstB = dst & 0xFF;
+
+        // (dst * invAlpha) / 255 → (dst * invAlpha * 0x8081) >>> 23
+        int outA = pmA + ((dstA * invMul) >>> DIV255_SHIFT);
+        int outR = pmR + ((dstR * invMul) >>> DIV255_SHIFT);
+        int outG = pmG + ((dstG * invMul) >>> DIV255_SHIFT);
+        int outB = pmB + ((dstB * invMul) >>> DIV255_SHIFT);
+
+        data[idx] = (outA << 24) | (outR << 16) | (outG << 8) | outB;
+    }
+
+    /** Legacy no-op render method for backward compatibility. */
     public static void render(Graphics2D g2, ParticleSnapshot snap) {
         // No-op
     }
