@@ -4,6 +4,7 @@
 assets/**/*.png
 assets/**/*.jpg
 assets/**/*.jpeg
+assets/**/*.wav
 *_scene.json
 *.txt
 play_backup_scene.json

@@ -267,6 +267,68 @@ public final class AudioManager {
         });
     }
 
+    /**
+     * Plays an SFX synchronously in the calling thread (blocking load if needed).
+     * <p>
+     * Intended for edit-mode inspector preview where there is no active game loop
+     * driving {@link #processPendingSFX()}. For runtime use, prefer
+     * {@link #playSFX(String, float)} to avoid frame-time spikes.
+     * </p>
+     */
+    public static void playSFXNow(String path, float volume) {
+        if (path == null || path.isEmpty()) return;
+
+        SfxData data;
+        synchronized (sfxCache) {
+            data = sfxCache.get(path);
+        }
+        if (data == null) {
+            // Load synchronously (blocking — acceptable only in edit mode)
+            data = loadSFXData(path);
+            if (data == null) return;
+            synchronized (sfxCache) {
+                sfxCache.put(path, data);
+            }
+        }
+
+        float effective = clampVolume(getMasterVolume() * getSFXVolume() * volume);
+        if (effective <= 0f || muted) return;
+
+        try {
+            long frameLen = data.format.getFrameSize() > 0
+                ? data.data.length / data.format.getFrameSize()
+                : AudioSystem.NOT_SPECIFIED;
+            AudioInputStream ais = new AudioInputStream(
+                    new ByteArrayInputStream(data.data),
+                    data.format,
+                    frameLen);
+
+            DataLine.Info info = new DataLine.Info(Clip.class, data.format);
+            @SuppressWarnings("unchecked")
+            Clip clip = (Clip) AudioSystem.getLine(info);
+            clip.open(ais);
+
+            setClipVolume(clip, effective);
+
+            synchronized (activeClips) {
+                activeClips.add(clip);
+            }
+            clip.addLineListener(e -> {
+                if (e.getType() == LineEvent.Type.STOP
+                        || e.getType() == LineEvent.Type.CLOSE) {
+                    clip.close();
+                    synchronized (activeClips) {
+                        activeClips.remove(clip);
+                    }
+                }
+            });
+
+            clip.start();
+        } catch (IOException | LineUnavailableException e) {
+            System.err.println("AudioManager: Failed to play SFX '" + path + "': " + e.getMessage());
+        }
+    }
+
     /** Stops all currently playing SFX clips immediately. */
     public static void stopAllSFX() {
         synchronized (activeClips) {

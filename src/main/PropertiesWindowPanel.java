@@ -600,11 +600,7 @@ public class PropertiesWindowPanel extends JPanel {
             playBtn.setBackground(new Color(60, 120, 60));
             playBtn.setForeground(Color.WHITE);
             playBtn.setFocusPainted(false);
-            playBtn.addActionListener(e -> {
-                if (sfxComp.sfxPath != null && !sfxComp.sfxPath.isEmpty()) {
-                    AudioManager.playSFX(sfxComp.sfxPath, sfxComp.volume);
-                }
-            });
+            playBtn.addActionListener(e -> sfxComp.playNow());
             JButton stopBtn = new JButton("Stop All");
             stopBtn.setBackground(new Color(140, 50, 50));
             stopBtn.setForeground(Color.WHITE);

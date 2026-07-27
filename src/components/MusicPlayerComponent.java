@@ -4,6 +4,7 @@ import engine.AudioManager;
 import engine.GameObject;
 import engine.ScriptObject;
 import java.awt.Graphics2D;
+import main.SettingsManager;
 
 /**
  * Native component that streams background music from a configurable WAV path.
@@ -79,13 +80,23 @@ public class MusicPlayerComponent implements ScriptObject {
     //  Public control methods
     // ================================
 
+    /**
+     * Resolves a possibly-relative audio path against {@link SettingsManager#audioDir}.
+     */
+    private static String resolveAudioPath(String path) {
+        if (path == null || path.isEmpty()) return path;
+        if (path.contains("/") || path.contains("\\")) return path;
+        return SettingsManager.audioDir + path;
+    }
+
     /** Starts or restarts the music track with the configured settings. */
     public void startMusic() {
         if (musicPath == null || musicPath.isEmpty()) return;
+        String resolved = resolveAudioPath(musicPath);
         if (fadeDuration > 0f) {
-            AudioManager.playMusicWithFade(musicPath, loop, fadeDuration);
+            AudioManager.playMusicWithFade(resolved, loop, fadeDuration);
         } else {
-            AudioManager.playMusic(musicPath, loop);
+            AudioManager.playMusic(resolved, loop);
         }
     }
 

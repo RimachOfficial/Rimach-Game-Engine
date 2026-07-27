@@ -4,6 +4,7 @@ import engine.AudioManager;
 import engine.GameObject;
 import engine.ScriptObject;
 import java.awt.Graphics2D;
+import main.SettingsManager;
 
 /**
  * Native component that plays a configurable SFX from the inspector.
@@ -36,12 +37,29 @@ public class SFXPlayerComponent implements ScriptObject {
     /** Prevents re-triggering in the same tick. */
     private transient boolean consumed = false;
 
+    /**
+     * Resolves a possibly-relative audio path against {@link SettingsManager#audioDir}.
+     */
+    private static String resolveAudioPath(String path) {
+        if (path == null || path.isEmpty()) return path;
+        // If it already has a directory separator, assume it's an absolute or already-resolved path.
+        if (path.contains("/") || path.contains("\\")) return path;
+        return SettingsManager.audioDir + path;
+    }
+
+    /** Plays the configured SFX immediately (used by the inspector Play button). */
+    public void playNow() {
+        if (sfxPath != null && !sfxPath.isEmpty()) {
+            AudioManager.playSFXNow(resolveAudioPath(sfxPath), volume);
+        }
+    }
+
     @Override
     public void EarlyUpdate(GameObject parent) {
         // Fire on rising edge of trigger
         if (trigger && !consumed) {
             if (sfxPath != null && !sfxPath.isEmpty()) {
-                AudioManager.playSFX(sfxPath, volume);
+                AudioManager.playSFX(resolveAudioPath(sfxPath), volume);
             }
             trigger = false;
             consumed = true;
