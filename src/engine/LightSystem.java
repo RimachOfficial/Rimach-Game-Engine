@@ -13,8 +13,6 @@ import java.awt.geom.Path2D;
 import java.awt.geom.Point2D;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
-import java.util.Arrays;
-import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -379,14 +377,13 @@ public final class LightSystem {
                 // Skip colliders that opt out of shadow casting
                 UIColliderComponent uic = collider.obj.GetComponent(UIColliderComponent.class);
                 if (uic != null && !uic.shouldApplyForShadows) continue;
-                Path2D.Float p = buildShadowForAABB(
+                buildShadowForAABB(
                     collider.box.x, collider.box.y,
                     collider.box.width, collider.box.height,
-                    lx, ly, zoom, camera);
-                if (p != null) polys.add(p);
+                    lx, ly, zoom, camera, polys);
             }
 
-            // -- Tilemap shadows --
+            // -- Tilemap shadows (merged into maximal rectangles) --
             TilemapComponent tilemap = collisionSystem.getTilemap();
             if (tilemap != null) {
                 int tw = tilemap.getTileWidth();
@@ -400,22 +397,67 @@ public final class LightSystem {
                         int maxCol = Math.min(mapW - 1, (int) Math.floor((lx + radius - 1) / tw));
                         int minRow = Math.max(0, (int) Math.floor((ly - radius) / th));
                         int maxRow = Math.min(mapH - 1, (int) Math.floor((ly + radius - 1) / th));
+
+                        // Temporary grid to track consumed tiles
+                        boolean[][] consumed = new boolean[maxCol - minCol + 1][maxRow - minRow + 1];
+
                         for (int row = minRow; row <= maxRow; row++) {
                             int runStart = -1;
                             for (int col = minCol; col <= maxCol + 1; col++) {
                                 boolean blocked = (col <= maxCol && col < collision.length
                                     && row < collision[col].length && collision[col][row]);
+                                int localCol = col - minCol;
+                                int localRow = row - minRow;
+
+                                // Skip already consumed tiles
+                                if (blocked && col <= maxCol && consumed[localCol][localRow]) {
+                                    if (runStart != -1) {
+                                        // Close the run — same logic as hitting a non-blocked tile
+                                        int runEnd = col - 1;
+                                        float bx = runStart * tw;
+                                        float by = row * th;
+                                        float bw = (runEnd - runStart + 1) * tw;
+                                        float bh = th;
+                                        buildShadowForAABB(bx, by, bw, bh,
+                                            lx, ly, zoom, camera, polys);
+                                        runStart = -1;
+                                    }
+                                    continue;
+                                }
+
                                 if (blocked && runStart == -1) {
                                     runStart = col;
                                 } else if (!blocked && runStart != -1) {
                                     int runEnd = col - 1;
+
+                                    // Extend the run downward through consecutive solid rows
+                                    int extBottom = row;
+                                    extendDown:
+                                    for (int er = row + 1; er <= maxRow; er++) {
+                                        for (int ec = runStart; ec <= runEnd; ec++) {
+                                            int lc = ec - minCol;
+                                            int lr = er - minRow;
+                                            if (ec >= collision.length || er >= collision[ec].length
+                                                || !collision[ec][er] || consumed[lc][lr]) {
+                                                break extendDown;
+                                            }
+                                        }
+                                        extBottom = er;
+                                    }
+
                                     float bx = runStart * tw;
                                     float by = row * th;
                                     float bw = (runEnd - runStart + 1) * tw;
-                                    float bh = th;
-                                    Path2D.Float p = buildShadowForAABB(bx, by, bw, bh,
-                                        lx, ly, zoom, camera);
-                                    if (p != null) polys.add(p);
+                                    float bh = (extBottom - row + 1) * th;
+                                    buildShadowForAABB(bx, by, bw, bh,
+                                        lx, ly, zoom, camera, polys);
+
+                                    // Mark all tiles in the merged rectangle as consumed
+                                    for (int cr = row; cr <= extBottom; cr++) {
+                                        for (int cc = runStart; cc <= runEnd; cc++) {
+                                            consumed[cc - minCol][cr - minRow] = true;
+                                        }
+                                    }
                                     runStart = -1;
                                 }
                             }
@@ -429,72 +471,100 @@ public final class LightSystem {
     }
 
     // ==========================================
-    // SINGLE AABB SHADOW POLYGON
+    // SINGLE AABB SHADOW POLYGONS
     // ==========================================
 
     /**
-     * Builds a single shadow polygon for an AABB at world position (bx, by)
-     * with size (bw, bh). Returns null if the light center is inside the AABB.
+     * Builds shadow polygons for an AABB at world position (bx, by)
+     * with size (bw, bh). Adds quadrilaterals to {@code outPolys}
+     * for each edge of the AABB that faces away from the light source.
+     * <p>
+     * Uses the edge outward normal to determine if the edge is back-facing
+     * relative to the light: if the dot product of (light→edgeMidpoint)
+     * with the outward normal is negative, the edge casts a shadow.
+     * This correctly handles all light positions — horizontally,
+     * vertically, and diagonally aligned — without the angular-gap
+     * ambiguity that could select non-adjacent corners.
+     * </p>
      */
-    private static Path2D.Float buildShadowForAABB(float bx, float by,
-                                                     float bw, float bh,
-                                                     float lx, float ly,
-                                                     float zoom, Camera camera) {
+    private static void buildShadowForAABB(float bx, float by,
+                                            float bw, float bh,
+                                            float lx, float ly,
+                                            float zoom, Camera camera,
+                                            List<Path2D.Float> outPolys) {
         // Skip if light is inside the AABB
-        if (lx >= bx && lx <= bx + bw && ly >= by && ly <= by + bh) return null;
+        if (lx >= bx && lx <= bx + bw && ly >= by && ly <= by + bh) return;
 
         float lightSx = camera.worldToScreenX(lx);
         float lightSy = camera.worldToScreenY(ly);
-
-        // Four corners in world → screen space, with angle sorted
-        float[][] corners = new float[4][3];
-        float[][] worldCorners = {
-            {bx, by}, {bx + bw, by}, {bx + bw, by + bh}, {bx, by + bh}
-        };
-        for (int i = 0; i < 4; i++) {
-            corners[i][0] = camera.worldToScreenX(worldCorners[i][0]);
-            corners[i][1] = camera.worldToScreenY(worldCorners[i][1]);
-            corners[i][2] = (float) Math.atan2(corners[i][1] - lightSy, corners[i][0] - lightSx);
-        }
-
-        Arrays.sort(corners, Comparator.comparingDouble(c -> c[2]));
-
-        // Find largest angular gap → silhouette edge
-        int silIdx = 0;
-        float maxGap = Float.NEGATIVE_INFINITY;
-        for (int i = 0; i < 4; i++) {
-            int next = (i + 1) % 4;
-            float gap = corners[next][2] - corners[i][2];
-            if (next == 0) gap += 2.0 * Math.PI;
-            if (gap > maxGap) { maxGap = gap; silIdx = i; }
-        }
-
-        int sil1 = silIdx;
-        int sil2 = (silIdx + 1) % 4;
-
-        float sx1 = corners[sil1][0], sy1 = corners[sil1][1];
-        float sx2 = corners[sil2][0], sy2 = corners[sil2][1];
-
         float extrude = EXTRUDE_WORLD * zoom;
 
-        // Extrude sil1 away from light
-        float dx1 = sx1 - lightSx, dy1 = sy1 - lightSy;
-        float len1 = (float) Math.sqrt(dx1 * dx1 + dy1 * dy1);
-        if (len1 > 0.001f) { float s = (extrude + len1) / len1; dx1 *= s; dy1 *= s; }
-        else { dx1 = extrude; dy1 = 0; }
+        // Edges of the AABB: (ex1, ey1) → (ex2, ey2) with outward normal (nx, ny)
+        // The 4 edges are defined in clockwise order:
+        //   Top, Right, Bottom, Left
+        buildShadowForEdge(bx, by, bx + bw, by, 0f, -1f,
+            lx, ly, lightSx, lightSy, extrude, camera, outPolys);
+        buildShadowForEdge(bx + bw, by, bx + bw, by + bh, 1f, 0f,
+            lx, ly, lightSx, lightSy, extrude, camera, outPolys);
+        buildShadowForEdge(bx + bw, by + bh, bx, by + bh, 0f, 1f,
+            lx, ly, lightSx, lightSy, extrude, camera, outPolys);
+        buildShadowForEdge(bx, by + bh, bx, by, -1f, 0f,
+            lx, ly, lightSx, lightSy, extrude, camera, outPolys);
+    }
 
-        // Extrude sil2 away from light
-        float dx2 = sx2 - lightSx, dy2 = sy2 - lightSy;
-        float len2 = (float) Math.sqrt(dx2 * dx2 + dy2 * dy2);
-        if (len2 > 0.001f) { float s = (extrude + len2) / len2; dx2 *= s; dy2 *= s; }
-        else { dx2 = extrude; dy2 = 0; }
+    /**
+     * Builds a shadow quadrilateral for a single AABB edge in world space.
+     * The edge runs from {@code (ex1, ey1)} to {@code (ex2, ey2)} and has
+     * outward normal {@code (nx, ny)}. If the edge is back-facing relative
+     * to the light, a quad is created from the edge's screen-space corners
+     * extruded away from the light.
+     */
+    private static void buildShadowForEdge(float ex1, float ey1,
+                                            float ex2, float ey2,
+                                            float nx, float ny,
+                                            float lx, float ly,
+                                            float lightSx, float lightSy,
+                                            float extrude, Camera camera,
+                                            List<Path2D.Float> outPolys) {
+        // Edge midpoint in world space
+        float mx = (ex1 + ex2) * 0.5f;
+        float my = (ey1 + ey2) * 0.5f;
+
+        // Direction from edge midpoint to light
+        float dx = lx - mx;
+        float dy = ly - my;
+
+        // Dot product with outward normal:
+        //   >= 0 → light is on the outside → front-facing, no shadow
+        //    < 0 → light is on the inside   → back-facing, cast shadow
+        if (dx * nx + dy * ny >= 0f) return;
+
+        // Convert edge endpoints to screen space
+        float sx1 = camera.worldToScreenX(ex1);
+        float sy1 = camera.worldToScreenY(ey1);
+        float sx2 = camera.worldToScreenX(ex2);
+        float sy2 = camera.worldToScreenY(ey2);
+
+        // Extrude first corner away from light
+        float ex1d = sx1 - lightSx;
+        float ey1d = sy1 - lightSy;
+        float len1 = (float) Math.sqrt(ex1d * ex1d + ey1d * ey1d);
+        if (len1 > 0.001f) { float s = (extrude + len1) / len1; ex1d *= s; ey1d *= s; }
+        else { ex1d = extrude; ey1d = 0f; }
+
+        // Extrude second corner away from light
+        float ex2d = sx2 - lightSx;
+        float ey2d = sy2 - lightSy;
+        float len2 = (float) Math.sqrt(ex2d * ex2d + ey2d * ey2d);
+        if (len2 > 0.001f) { float s = (extrude + len2) / len2; ex2d *= s; ey2d *= s; }
+        else { ex2d = extrude; ey2d = 0f; }
 
         Path2D.Float poly = new Path2D.Float();
         poly.moveTo(sx1, sy1);
         poly.lineTo(sx2, sy2);
-        poly.lineTo(lightSx + dx2, lightSy + dy2);
-        poly.lineTo(lightSx + dx1, lightSy + dy1);
+        poly.lineTo(lightSx + ex2d, lightSy + ey2d);
+        poly.lineTo(lightSx + ex1d, lightSy + ey1d);
         poly.closePath();
-        return poly;
+        outPolys.add(poly);
     }
 }
