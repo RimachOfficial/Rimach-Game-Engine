@@ -243,9 +243,8 @@ echo -e "${COLOR_YELLOW}[6/6] Packaging for $PLATFORM...${COLOR_RESET}"
 
 mkdir -p "$DIST_DIR"
 
-# Clean up any previous export for this game name
+# Remove previous export for this game name so jpackage doesn't fail
 rm -rf "$DIST_DIR/$GAME_NAME"
-rm -f "$DIST_DIR/${GAME_NAME}"*.deb "$DIST_DIR/${GAME_NAME}"*.rpm 2>/dev/null || true
 
 # Determine the scene basename for the default --scene arg
 SCENE_BASENAME=$(basename "$SCENE_FILE")
