@@ -162,9 +162,14 @@ public class PerformanceBenchmark {
 
     private void benchAddScript() {
         GameObject obj = new GameObject(0,0,"B");
-        for (int i = 0; i < 100; i++) obj.getGameObjectScripts().add(new DummyScript());
-        for (int i = 0; i < 100; i++) obj.getGameObjectScripts().remove(0);
+        // Suppress stdout during this benchmark so the 49,999 "already attached"
+        // warnings don't spam the build output and skew the timing measurement.
+        java.io.PrintStream out = System.out;
+        System.setOut(new java.io.PrintStream(new java.io.OutputStream() {
+            public void write(int b) {} public void write(byte[] b, int o, int l) {}
+        }));
         long s=System.nanoTime(); for(int i=0;i<ITERATIONS;i++) obj.Add_Script(new SpriteComponent()); long e=System.nanoTime();
+        System.setOut(out);
         report("AddScript",ITERATIONS,s,e); passed++;
     }
 

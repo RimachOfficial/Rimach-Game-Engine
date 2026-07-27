@@ -10,7 +10,7 @@ import java.util.Comparator;
 import java.util.List;
 
 /**
- * Static rendering pipeline shared by {@code GamePanel}, {@code GamePreviewWindow},
+ * Static rendering pipeline shared by {@code GamePanel} and
  * and {@code StandalonePlayer}.
  * <p>
  * Eliminates the duplicated {@code paintComponent} rendering logic that was previously

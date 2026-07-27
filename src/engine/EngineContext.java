@@ -59,7 +59,7 @@ public final class EngineContext {
 
     /**
      * Sets the frame delta time. Called once per tick by the game loop
-     * (both GamePanel and GamePreviewWindow).
+     * (GamePanel and StandalonePlayer).
      */
     public static void setDeltaSec(float dt) {
         deltaSec = dt;

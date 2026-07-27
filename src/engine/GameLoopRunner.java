@@ -4,7 +4,7 @@ import java.util.function.Consumer;
 
 /**
  * Static helper that encapsulates the common game-loop lifecycle shared by
- * {@code GamePanel}, {@code GamePreviewWindow}, and {@code StandalonePlayer}.
+ * {@code GamePanel} and {@code StandalonePlayer}.
  * <p>
  * Eliminates duplicated start/stop logic: each host creates a {@link GameLoop}
  * with the same tick body (push delta, set input manager, update camera, run

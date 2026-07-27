@@ -4,11 +4,9 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 
-
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JCheckBox;
 import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 
@@ -53,13 +51,10 @@ public class GamePanel extends JPanel {
     /** Tracks real FPS based on actual paintComponent completions. */
     private final transient FpsTracker fpsTracker = new FpsTracker();
 
-    /** Returns the FPS tracker so external canvases (e.g. GamePreviewWindow) can record frames too. */
+    /** Returns the FPS tracker so external canvases can record frames too. */
     public FpsTracker getFpsTracker() {
         return fpsTracker;
     }
-
-    /** Separate maximized game preview window (lazily created). */
-    private GamePreviewWindow gamePreviewWindow;
 
     public GamePanel() {
         UI_Setup();
@@ -79,12 +74,12 @@ public class GamePanel extends JPanel {
         });
     }
 
-    /** Returns this panel's Camera (needed so GamePreviewWindow can restore it). */
+    /** Returns this panel's Camera (needed for external access). */
     public Camera getCamera() {
         return camera;
     }
 
-    /** Returns this panel's InputManager (needed so GamePreviewWindow can restore it). */
+    /** Returns this panel's InputManager (needed for external access). */
     public InputManager getInputManager() {
         return inputManager;
     }
@@ -101,12 +96,6 @@ public class GamePanel extends JPanel {
         javax.swing.JButton playBtn = new javax.swing.JButton("\u25B6 Play");
         javax.swing.JButton pauseBtn = new javax.swing.JButton("\u23F8 Pause");
         javax.swing.JButton stopBtn = new javax.swing.JButton("\u23F9 Stop");
-
-        JCheckBox maxWindowCheckBox = new JCheckBox("Maximized Window");
-        maxWindowCheckBox.setBackground(Color.DARK_GRAY);
-        maxWindowCheckBox.setForeground(Color.WHITE);
-        maxWindowCheckBox.setFocusPainted(false);
-        maxWindowCheckBox.setToolTipText("Auto-open a maximized game preview window when Play is pressed");
 
         pauseBtn.setEnabled(false);
         stopBtn.setEnabled(false);
@@ -150,18 +139,10 @@ public class GamePanel extends JPanel {
                 }
             }
 
-            // Open the maximized game preview window if the checkbox is checked
-            if (maxWindowCheckBox.isSelected()) {
-                // Use only the external maximized window — no in-tab game loop
-                if (gamePreviewWindow == null) {
-                    gamePreviewWindow = new GamePreviewWindow();
-                }
-            } else {
-                // Use the in-tab game loop (original behaviour)
-                startGame();
-                if (Main.getViewportTabs() != null) {
-                    Main.getViewportTabs().setSelectedIndex(1);
-                }
+            // Start in-tab gameplay
+            startGame();
+            if (Main.getViewportTabs() != null) {
+                Main.getViewportTabs().setSelectedIndex(1);
             }
 
             playBtn.setEnabled(false);
@@ -169,7 +150,6 @@ public class GamePanel extends JPanel {
             stopBtn.setEnabled(true);
             editorToolbar.setBackground(new Color(100, 40, 40));
 
-            // Request focus so keyboard input is captured immediately
             this.requestFocusInWindow();
         });
 
@@ -178,9 +158,6 @@ public class GamePanel extends JPanel {
             playBtn.setEnabled(true);
             pauseBtn.setEnabled(false);
             editorToolbar.setBackground(new Color(100, 100, 40));
-
-            // Close the game window if open
-            closeGamePreviewWindow();
         });
 
         stopBtn.addActionListener(e -> {
@@ -190,13 +167,7 @@ public class GamePanel extends JPanel {
             stopBtn.setEnabled(false);
             editorToolbar.setBackground(Color.DARK_GRAY);
 
-            // Close the game window if open
-            closeGamePreviewWindow();
-
             // Full scene reload exactly like double-clicking a scene file.
-            // Use the stored prePlayScenePath, but fall back to the current
-            // active scene's file path if prePlayScenePath is stale (e.g. after
-            // a Play-Pause-Play lifecycle that didn't re-enter the save block).
             String scenePath = prePlayScenePath;
             if (scenePath == null || (main.Main.activeScene != null
                     && !scenePath.equals(main.Main.activeScene.getFilePath()))) {
@@ -214,21 +185,16 @@ public class GamePanel extends JPanel {
         editorToolbar.add(playBtn);
         editorToolbar.add(pauseBtn);
         editorToolbar.add(stopBtn);
-        editorToolbar.add(javax.swing.Box.createHorizontalStrut(10));
-        editorToolbar.add(maxWindowCheckBox);
         editorToolbar.add(javax.swing.Box.createHorizontalStrut(20));
 
         fpsLabel = new javax.swing.JLabel("FPS: 0");
-        fpsLabel.setForeground(java.awt.Color.WHITE); // Easy to read on Dark Gray
+        fpsLabel.setForeground(java.awt.Color.WHITE);
         editorToolbar.add(fpsLabel);
-
-        // Attach listeners to the panel
 
         this.addKeyListener(inputManager);
         this.addMouseListener(inputManager);
         this.addMouseMotionListener(inputManager);
 
-        // Request focus when the user clicks back into the game viewport
         this.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override
             public void mouseClicked(java.awt.event.MouseEvent e) {
@@ -236,64 +202,12 @@ public class GamePanel extends JPanel {
             }
         });
 
-        // Vital: The panel must be focusable to receive KeyEvents!
         this.setFocusable(true);
         this.requestFocusInWindow();
     }
 
     /**
-     * Called by GamePreviewWindow when the user manually closes the preview window
-     * via the X button. Resets GamePanel's UI state to match the Stop button logic.
-     */
-    public void onGamePreviewWindowClosing() {
-        // Clear any remaining particles from the stopped game loop
-        engine.ParticleEmitter.clear();
-
-        // Reset UI button state and toolbar color
-        java.awt.Container parent = this.getParent();
-        if (parent != null) {
-            for (java.awt.Component comp : editorToolbar.getComponents()) {
-                if (comp instanceof javax.swing.JButton) {
-                    javax.swing.JButton btn = (javax.swing.JButton) comp;
-                    String text = btn.getText();
-                    if (text.contains("Play"))
-                        btn.setEnabled(true);
-                    else if (text.contains("Pause"))
-                        btn.setEnabled(false);
-                    else if (text.contains("Stop"))
-                        btn.setEnabled(false);
-                }
-            }
-        }
-        editorToolbar.setBackground(Color.DARK_GRAY);
-
-        // Null out the reference so a subsequent Play click re-creates the window
-        gamePreviewWindow = null;
-
-        // Restore active Camera and InputManager to this panel's instances
-        Camera.setCurrent(camera);
-        InputManager.setCurrent(inputManager);
-
-        // Reload the original scene from disk to discard any runtime changes,
-        // matching the Stop button behaviour.
-        String scenePath = prePlayScenePath;
-        if (scenePath == null || (main.Main.activeScene != null
-                && !scenePath.equals(main.Main.activeScene.getFilePath()))) {
-            scenePath = main.Main.activeScene != null ? main.Main.activeScene.getFilePath() : null;
-        }
-        if (scenePath != null) {
-            main.Main.loadSceneFromFile(scenePath);
-        }
-
-        // Switch back to the Scene Editor tab
-        if (Main.getViewportTabs() != null) {
-            Main.getViewportTabs().setSelectedIndex(0);
-        }
-    }
-
-    /**
      * Helper method to reattach the hierarchy listener when the scene is hot-reloaded.
-     * Clears any existing listeners first to prevent duplicate callbacks.
      */
     private void attachSceneListener(engine.Scene scene) {
         scene.clearListeners();
@@ -310,7 +224,6 @@ public class GamePanel extends JPanel {
         return this.editorToolbar;
     }
 
-    /** Updates the FPS label text on the editor toolbar (polled from GameLoop). */
     public void updateFpsLabel(int fps) {
         if (fpsLabel != null) {
             fpsLabel.setText("FPS: " + fps);
@@ -328,7 +241,7 @@ public class GamePanel extends JPanel {
             main.Main.activeScene,
             inputManager,
             this::repaint,
-            null, // FPS is now tracked via paintComponent, not the game loop
+            null,
             () -> {
                 if (Main.editorPanel != null) {
                     Main.editorPanel.markDirty();
@@ -343,14 +256,6 @@ public class GamePanel extends JPanel {
             gameLoop = null;
             userScripts.EnemyAI.clearAll();
         });
-    }
-
-    /** Closes the game preview window if it is open. */
-    private void closeGamePreviewWindow() {
-        if (gamePreviewWindow != null) {
-            gamePreviewWindow.dispose();
-            gamePreviewWindow = null;
-        }
     }
 
     public void AddLabelToScreen(String t, Object Anchor) {
@@ -379,18 +284,15 @@ public class GamePanel extends JPanel {
         // Update viewport size to match actual panel dimensions (handles resize)
         camera.setViewportSize(getWidth(), getHeight());
 
-        // During gameplay, apply camera + screen shake + particles.
-        // In editor view, render objects without gameplay effects.
-        SceneRenderer.renderScene(g2, camera, main.Main.activeScene, flatList,
-            gameLoop != null && gameLoop.isRunning());
+        // When game loop is running: gameplay mode (camera + shake + particles + lights).
+        // Otherwise: editor mode (static scene, no lights).
+        boolean isGameplay = gameLoop != null && gameLoop.isRunning();
+        SceneRenderer.renderScene(g2, camera, main.Main.activeScene, flatList, isGameplay);
 
-        // -- Darkness overlay with dynamic lights (gameplay only) --
-        if (gameLoop != null && gameLoop.isRunning()) {
+        if (isGameplay) {
             LightSystem.render(g2, getWidth(), getHeight(), camera);
         }
 
-        // Record this completed frame for real FPS tracking
         fpsTracker.recordFrame();
     }
-
 }

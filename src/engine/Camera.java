@@ -38,7 +38,7 @@ public class Camera {
 
     /**
      * Sets the currently active Camera instance.
-     * Called by the owning GamePanel/GamePreviewWindow.
+     * Called by the owning GamePanel.
      */
     public static void setCurrent(Camera camera) {
         current = camera;

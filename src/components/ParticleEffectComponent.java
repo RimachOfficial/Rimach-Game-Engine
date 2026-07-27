@@ -141,7 +141,7 @@ public class ParticleEffectComponent implements ScriptObject {
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
-        // Particles are rendered globally by GamePanel/GamePreviewWindow,
+        // Particles are rendered globally by GamePanel/StandalonePlayer,
         // not per-component. Nothing to do here.
     }
 

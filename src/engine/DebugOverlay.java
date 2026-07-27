@@ -10,7 +10,7 @@ import java.awt.Graphics2D;
  * tick profiling data directly onto the canvas.
  * <p>
  * Designed for use in {@link StandalonePlayer} in debug mode and works
- * with any rendering surface (GamePanel, GamePreviewWindow, etc.).
+ * with any rendering surface (GamePanel, StandalonePlayer, etc.).
  * All drawing is done relative to screen-space (no camera transform).
  * </p>
  */

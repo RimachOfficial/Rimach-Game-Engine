@@ -334,7 +334,7 @@ public class EditorPanel extends JPanel {
         // Camera.getCurrent() for culling) renders all tiles. The editor has
         // its own independent pan/zoom camera; the engine Camera is only
         // valid during gameplay. We restore it afterwards so GamePanel /
-        // GamePreviewWindow are unaffected.
+        // StandalonePlayer and maximized window are unaffected.
         Camera prevCam = Camera.getCurrent();
         Camera.setCurrent(null);
         try {

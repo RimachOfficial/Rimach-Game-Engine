@@ -5,8 +5,8 @@ package engine;
  * and thread lifecycle.
  * <p>
  * Separates the "how to run a game loop" from the "what to update each frame",
- * eliminating the duplicated loop logic between {@code GamePanel} and
- * {@code GamePreviewWindow}.
+ * eliminating the duplicated loop logic shared by
+ * {@code GamePanel} and {@code StandalonePlayer}.
  * </p>
  * 
  * <p>Usage:

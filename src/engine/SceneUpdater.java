@@ -2,7 +2,7 @@ package engine;
 
 /**
  * Shared scene update logic used by both {@code GamePanel} and
- * {@code GamePreviewWindow}.
+ * {@code GamePanel} and {@code StandalonePlayer}.
  * <p>
  * Eliminates the DRY violation where the per-phase sweep and tilemap
  * registration were duplicated verbatim across both host panels.
