@@ -156,12 +156,32 @@ ai_guidance:
       - "Set fieldInput.setText(selectedFile.getName()) and fieldInput.setToolTipText(fullPath)"
       - "Always call Main.activeScene.markDirty() after Browse button sets a path value"
 
+  particle_system:
+    description: "Particle system uses Structure-of-Arrays (SoA) for cache-friendly simulation and direct pixel buffer for rendering."
+    implementation:
+      - "Simulation: 13 parallel primitive arrays (float[] px, py, pvx, pvy, plife, pmaxLife, pstartSize, pendSize, pgravity; int[] pstartColor, pendColor, pshape; boolean[] pfadeOut) — NO ArrayList<Particle>."
+      - "Rendering: ParticleRenderer renders into BufferedImage TYPE_INT_ARGB backing int[] with manual alpha blending. Single drawImage() call per frame."
+      - "Inner loop micro-optimizations: shape branch hoisted outside per-pixel loop, multiply-shift (x*0x8081)>>>23 replaces /255, fast (int)(x+0.5f) cast replaces Math.round()."
+      - "Diamond shape uses row-bound optimization: maxDx = hs - |dy| to skip pixels outside shape."
+      - "Circle shape uses integer distance-squared test (no sqrt)."
+      - "SceneRenderer undoes camera transform before ParticleEmitter.render() — particles drawn in screen space."
+      - "ParticleEmitter.render() reads Camera.getCurrent() and forwards camX, camY, zoom, shake offsets, viewport size to renderBuffer."
+      - "Spawn queue is ConcurrentLinkedQueue<float[]> from game thread, drained in fixed 60Hz simulator tick."
+      - "In-place compaction removes dead particles during update loop."
+      - "AA disabled before pixel buffer blit (RenderingHints.KEY_ANTIALIASING = VALUE_ANTIALIAS_OFF), restored afterward."
+    files:
+      - "src/engine/particles/ParticleSimulator.java"
+      - "src/engine/particles/ParticleRenderer.java"
+      - "src/engine/ParticleEmitter.java"
+      - "src/engine/SceneRenderer.java"
+
   performance_tips:
     - "Cache GetComponent results when used multiple times per frame"
     - "Minimize GameObject.Find calls - cache results"
     - "Use transient fields to reduce JSON size"
     - "Keep custom code in userScripts. or playerScripts. packages for hot-reloading"
     - "SFX playback uses two executors: AudioManager.loader (daemon) for file I/O, AudioManager.sfxPlayer (daemon) for native Clip allocation. Both are off the game thread — avoid moving them back to synchronous calls."
+    - "Particle rendering uses pixel buffer (no per-particle Java2D), SoA simulation arrays (no ArrayList), multiply-shift for /255, and hoisted shape loops."
 
   debugging:
     - "Use ConsolePanel.writeLine() for runtime logs"

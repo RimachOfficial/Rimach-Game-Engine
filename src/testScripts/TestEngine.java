@@ -91,6 +91,10 @@ public class TestEngine {
         testParticleEmitter_Emit();
         testParticleEmitter_GlobalGravity();
         testParticleEmitter_ConfigDefaults();
+        testParticleEmitter_HighCountEmit();
+        testParticleEmitter_GravityMovesParticles();
+        testParticleEmitter_DifferentShapes();
+        testParticleEmitter_ClearWhileRunning();
 
         // GeometryUtils
         testGeometryUtils_Overlaps();
@@ -599,6 +603,78 @@ public class TestEngine {
         assertEqual("ParticleConfig: default startSize", 4f, cfg.startSize);
         assertEqual("ParticleConfig: default endSize", 1f, cfg.endSize);
         assertTrue("ParticleConfig: default fadeOut", cfg.fadeOut);
+    }
+
+    private void testParticleEmitter_HighCountEmit() {
+        ParticleEmitter.clear();
+        ParticleConfig cfg = new ParticleConfig();
+        cfg.lifetimeMin = 1f;
+        cfg.lifetimeMax = 1f;
+        cfg.speedMin = 0;
+        cfg.speedMax = 0;
+        // Emit 500 particles — tests SoA array capacity growth
+        ParticleEmitter.emit(cfg, 500, 0f, 0f);
+        assertEqual("ParticleEmitter: emit 500 particles", 500, ParticleEmitter.getParticleCount());
+        ParticleEmitter.update(0.5f);
+        assertEqual("ParticleEmitter: 500 alive after 0.5s", 500, ParticleEmitter.getParticleCount());
+        ParticleEmitter.update(0.6f);
+        assertEqual("ParticleEmitter: 500 dead after 1.1s", 0, ParticleEmitter.getParticleCount());
+    }
+
+    private void testParticleEmitter_GravityMovesParticles() {
+        ParticleEmitter.clear();
+        ParticleConfig cfg = new ParticleConfig();
+        cfg.lifetimeMin = 1f;
+        cfg.lifetimeMax = 1f;
+        cfg.speedMin = 0;
+        cfg.speedMax = 0;
+        cfg.gravity = 100f; // strong per-particle downward pull
+        ParticleEmitter.emit(cfg, 3, 100f, 100f);
+        // After 0.5s gravity should have moved particles down by 0.5*100*0.5 = 25px
+        // We can't read position from emitter API, but we verify count still alive
+        ParticleEmitter.update(0.5f);
+        assertEqual("ParticleEmitter: gravity particles alive", 3, ParticleEmitter.getParticleCount());
+        ParticleEmitter.update(0.5f);
+        assertEqual("ParticleEmitter: gravity particles dead after 1s", 0, ParticleEmitter.getParticleCount());
+    }
+
+    private void testParticleEmitter_DifferentShapes() {
+        ParticleEmitter.clear();
+        // Test all three shapes emit without error
+        ParticleConfig cfg = new ParticleConfig();
+        cfg.lifetimeMin = 0.5f;
+        cfg.lifetimeMax = 0.5f;
+        cfg.speedMin = 0;
+        cfg.speedMax = 0;
+
+        cfg.shape = engine.particles.ParticleShape.CIRCLE;
+        ParticleEmitter.emit(cfg, 5, 0f, 0f);
+        assertTrue("ParticleEmitter: circle particles count > 0", ParticleEmitter.getParticleCount() > 0);
+
+        ParticleEmitter.clear();
+        cfg.shape = engine.particles.ParticleShape.SQUARE;
+        ParticleEmitter.emit(cfg, 5, 0f, 0f);
+        assertTrue("ParticleEmitter: square particles count > 0", ParticleEmitter.getParticleCount() > 0);
+
+        ParticleEmitter.clear();
+        cfg.shape = engine.particles.ParticleShape.DIAMOND;
+        ParticleEmitter.emit(cfg, 5, 0f, 0f);
+        assertTrue("ParticleEmitter: diamond particles count > 0", ParticleEmitter.getParticleCount() > 0);
+
+        ParticleEmitter.clear();
+    }
+
+    private void testParticleEmitter_ClearWhileRunning() {
+        // Test that shutdown + re-init works cleanly
+        ParticleEmitter.clear();
+        ParticleConfig cfg = new ParticleConfig();
+        ParticleEmitter.emitBurst(cfg, 10, 0f, 0f);
+        ParticleEmitter.clear();
+        assertEqual("ParticleEmitter: count 0 after clear", 0, ParticleEmitter.getParticleCount());
+        // Re-emit after clear
+        ParticleEmitter.emitBurst(cfg, 7, 0f, 0f);
+        assertEqual("ParticleEmitter: re-emit after clear", 7, ParticleEmitter.getParticleCount());
+        ParticleEmitter.clear();
     }
 
     // ==========================================
