@@ -13,6 +13,7 @@ import engine.GameLoop;
 import engine.GameLoopRunner;
 import engine.GameObject;
 import engine.InputManager;
+import engine.LightSystem;
 import engine.Scene;
 import engine.SceneRenderer;
 
@@ -209,6 +210,16 @@ public class StandalonePlayer {
             camera.setViewportSize(getWidth(), getHeight());
 
             SceneRenderer.renderScene(g2, camera, activeScene, flatList, true);
+
+            // -- Darkness overlay with dynamic lights --
+            LightSystem.clearLights();
+            for (GameObject obj : activeScene.getAllGameObjectsFlat()) {
+                components.LightComponent lc = obj.GetComponent(components.LightComponent.class);
+                if (lc != null && obj.isActive()) {
+                    LightSystem.registerLight(lc);
+                }
+            }
+            LightSystem.render(g2, getWidth(), getHeight(), camera);
         }
     }
 }

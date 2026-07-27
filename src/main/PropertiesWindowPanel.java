@@ -483,7 +483,9 @@ public class PropertiesWindowPanel extends JPanel {
             "TilemapComponent",
             "ParticleEffectComponent",
             "SFXPlayerComponent",
-            "MusicPlayerComponent"
+            "MusicPlayerComponent",
+            "LightComponent",
+            "DayNightCycle"
         };
         
         java.util.ArrayList<String> availableOptions = new java.util.ArrayList<>();

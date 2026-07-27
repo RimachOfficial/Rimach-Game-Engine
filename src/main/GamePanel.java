@@ -18,6 +18,7 @@ import engine.GameLoop;
 import engine.GameLoopRunner;
 import engine.GameObject;
 import engine.InputManager;
+import engine.LightSystem;
 import engine.SceneRenderer;
 
 @SuppressWarnings("this-escape")
@@ -379,6 +380,18 @@ public class GamePanel extends JPanel {
         // In editor view, render objects without gameplay effects.
         SceneRenderer.renderScene(g2, camera, main.Main.activeScene, flatList,
             gameLoop != null && gameLoop.isRunning());
+
+        // -- Darkness overlay with dynamic lights (gameplay only) --
+        if (gameLoop != null && gameLoop.isRunning()) {
+            LightSystem.clearLights();
+            for (GameObject obj : main.Main.activeScene.getAllGameObjectsFlat()) {
+                components.LightComponent lc = obj.GetComponent(components.LightComponent.class);
+                if (lc != null && obj.isActive()) {
+                    LightSystem.registerLight(lc);
+                }
+            }
+            LightSystem.render(g2, getWidth(), getHeight(), camera);
+        }
 
         // Record this completed frame for real FPS tracking
         fpsTracker.recordFrame();

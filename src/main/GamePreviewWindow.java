@@ -14,6 +14,7 @@ import engine.GameLoop;
 import engine.GameLoopRunner;
 import engine.GameObject;
 import engine.InputManager;
+import engine.LightSystem;
 import engine.SceneRenderer;
 
 /**
@@ -145,6 +146,16 @@ public class GamePreviewWindow extends JFrame {
             camera.setViewportSize(getWidth(), getHeight());
             
             SceneRenderer.renderScene(g2, camera, Main.activeScene, flatList, true);
+
+            // -- Darkness overlay with dynamic lights --
+            LightSystem.clearLights();
+            for (GameObject obj : Main.activeScene.getAllGameObjectsFlat()) {
+                components.LightComponent lc = obj.GetComponent(components.LightComponent.class);
+                if (lc != null && obj.isActive()) {
+                    LightSystem.registerLight(lc);
+                }
+            }
+            LightSystem.render(g2, getWidth(), getHeight(), camera);
 
             // Record this completed frame for real FPS tracking
             GamePanel gp = Main.getGamePanel();

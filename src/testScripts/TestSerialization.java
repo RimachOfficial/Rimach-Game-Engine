@@ -10,6 +10,7 @@ import components.UIButtonComponent;
 import components.UIChatBoxComponent;
 import components.UIColliderComponent;
 import components.UILabelComponent;
+import components.LightComponent;
 import components.UIShapeComponent;
 
 import engine.GameObject;
@@ -234,6 +235,16 @@ public class TestSerialization {
         particles.endColor = new Color(255, 255, 0, 0);      // transparent yellow
         particles.fadeOut = false;
         player.Add_Script(particles);
+
+        // LightComponent — non-default values for darkness overlay
+        LightComponent light = new LightComponent();
+        light.radius = 300f;
+        light.intensity = 0.8f;
+        light.color = new Color(255, 200, 100); // warm orange
+        light.flicker = true;
+        light.flickerSpeed = 3f;
+        light.flickerAmount = 0.15f;
+        player.Add_Script(light);
 
         scene.Add_GameObjects(player);
 

@@ -1,0 +1,95 @@
+package components;
+
+import engine.GameObject;
+import engine.ScriptObject;
+import java.awt.Color;
+import java.awt.Graphics2D;
+
+/**
+ * Native component that acts as a dynamic point-light source for the
+ * darkness overlay system ({@link engine.LightSystem}).
+ * <p>
+ * Attach this to any GameObject to cast a circular light that subtracts
+ * darkness from the ambient overlay. Supports flicker, tinting, and
+ * configurable radius/intensity.
+ * </p>
+ *
+ * <h3>Inspector Fields</h3>
+ * <ul>
+ *   <li>{@code radius} — base radius of the light circle in world pixels</li>
+ *   <li>{@code intensity} — brightness scale 0.0–1.0 (how strongly this light pushes back darkness)</li>
+ *   <li>{@code color} — tint colour applied over the lit area</li>
+ *   <li>{@code flicker} — enable sinusoidal radius variation for fire/torch effects</li>
+ *   <li>{@code flickerSpeed} — frequency of the flicker oscillation</li>
+ *   <li>{@code flickerAmount} — fractional radius fluctuation (0.0 = none, 0.1 = ±10%)</li>
+ * </ul>
+ */
+public class LightComponent implements ScriptObject {
+
+    /** Base radius of the light circle in world pixels. */
+    public float radius = 200f;
+
+    /**
+     * Brightness scale 0.0–1.0. How strongly this light pushes back the
+     * ambient darkness. 1.0 = fully reveals the area inside the radius.
+     */
+    public float intensity = 1.0f;
+
+    /** Tint colour applied to the lit area. Default is white (no tint). */
+    public Color color = Color.WHITE;
+
+    /** If true, the effective radius oscillates sinusoidally. */
+    public boolean flicker = false;
+
+    /** Frequency of the flicker oscillation (higher = faster flicker). */
+    public float flickerSpeed = 5f;
+
+    /**
+     * Fractional radius fluctuation. A value of 0.1 means the radius
+     * varies by ±10% around its base value. Range 0.0–1.0.
+     */
+    public float flickerAmount = 0.1f;
+
+    // ==========================================
+    // EFFECTIVE RADIUS (with optional flicker)
+    // ==========================================
+
+    /**
+     * Returns the effective radius for this frame, including smooth
+     * sinusoidal flicker variation when {@link #flicker} is {@code true}.
+     * <p>
+     * Uses system clock for the phase so the flicker animates independently
+     * of the script lifecycle. This method is called from the rendering
+     * thread (EDT), which is safe for {@code System.currentTimeMillis()}.
+     * </p>
+     *
+     * @return the radius to use for this frame's light circle
+     */
+    public float getEffectiveRadius() {
+        if (!flicker || flickerAmount <= 0f || flickerSpeed <= 0f) {
+            return radius;
+        }
+        double phase = System.currentTimeMillis() * 0.001 * flickerSpeed;
+        float variation = (float) Math.sin(phase) * flickerAmount;
+        return radius * (1.0f + variation);
+    }
+
+    // ==========================================
+    // SCRIPTOBJECT LIFECYCLE
+    // ==========================================
+
+    @Override
+    public void Update(GameObject parent) {
+        // no per-frame logic needed; all work is in LightSystem.render()
+    }
+
+    /**
+     * Returns {@link Integer#MAX_VALUE} so this component renders as late
+     * as possible during the {@code Render} phase, ensuring the light
+     * overlay is drawn after all other scene content.
+     */
+    @Override
+    public int getRenderOrder() {
+        return Integer.MAX_VALUE;
+    }
+}
