@@ -44,9 +44,9 @@ public class DayNightCycle implements ScriptObject {
     public void Update(GameObject parent) {
         // If we're a networked client receiving GLOBAL_STATE from the server,
         // the server drives the time. Check via EngineContext.
+        // Resolve client network through EngineContext (no direct class reference to ClientNetworkManager)
         engine.net.ClientNetworkManager client = EngineContext.getClientNetwork();
         if (client != null && client.isConnected() && client.hasServerDayNightTime()) {
-            // Use server time directly — no local accumulation
             time = client.getServerDayNightTime();
         } else {
             time += EngineContext.getDeltaSec() * speed;

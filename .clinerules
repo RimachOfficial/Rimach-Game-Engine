@@ -33,6 +33,29 @@ ai_guidance:
     - "Mark transient for runtime-only state"
     - "Override getExecutionOrder()/getRenderOrder() for ordering"
 
+  when_networking_scripts:
+    description: "To network a script's state across server/client, follow these steps."
+    steps:
+      - "Attach a NetworkIdentity component to the same GameObject."
+      - "In the scene JSON, add the script's fully-qualified class name to syncOverrides on NetworkIdentity."
+      - "Set true for server-authoritative (runs on server, stripped from remote clients, state broadcast via COMPONENT_STATE packets)."
+      - "Set false for client-local (runs only on local machine, stripped from server)."
+      - "Public non-transient fields of primitive, String, or Color types are automatically synced via engine.net.SyncSerializer."
+      - "For complex fields (e.g. HashMap), override writeSyncData(PacketBuffer buf) and readSyncData(PacketBuffer buf) on the script, calling super methods first."
+    example:
+      scene_json_override: '"userScripts.MyComponent": true'
+      custom_sync_override: |
+        @Override
+        public void writeSyncData(engine.net.PacketBuffer buf) {
+            ScriptObject.super.writeSyncData(buf); // auto-sync primitives
+            buf.writeString(myComplexField);       // custom field
+        }
+        @Override
+        public void readSyncData(engine.net.PacketBuffer buf) {
+            ScriptObject.super.readSyncData(buf);  // auto-read primitives
+            this.myComplexField = buf.readString(); // custom field
+        }
+
 # ==========================================
 # MCP TOOL USAGE (Dynamic Runtime Tools)
 # ==========================================

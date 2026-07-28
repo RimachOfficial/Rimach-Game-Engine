@@ -653,6 +653,12 @@ public class PropertiesWindowPanel extends JPanel {
             dynamicPropertiesPanel.add(btnPanel);
         }
 
+        // --- NetworkIdentity: per-component sync checkboxes ---
+        if (selectedScript instanceof engine.net.NetworkIdentity) {
+            engine.net.NetworkIdentity netId = (engine.net.NetworkIdentity) selectedScript;
+            buildSyncCheckboxes(dynamicPropertiesPanel, netId, targetObject);
+        }
+
         // --- Dynamic fields ---
         main.inspector.DynamicFieldPanel.buildFields(dynamicPropertiesPanel, selectedScript, this::buildDynamicInspector);
 
@@ -660,5 +666,65 @@ public class PropertiesWindowPanel extends JPanel {
         dynamicPropertiesPanel.repaint();
     }
 
+    /**
+     * Builds per-component sync checkboxes for a NetworkIdentity component.
+     * Shows every other component on the same GameObject with a checkbox indicating
+     * whether it is server-authoritative (synced=true) or client-local (synced=false).
+     * <p>
+     * engine.net.* components are always synced and shown as disabled.
+     * </p>
+     */
+    private void buildSyncCheckboxes(javax.swing.JPanel panel,
+                                      engine.net.NetworkIdentity netId,
+                                      GameObject go) {
+        if (go == null) return;
+
+        // Section header
+        JLabel header = new JLabel("  Per-Component Sync:", JLabel.LEFT);
+        header.setForeground(new Color(100, 200, 255));
+        panel.add(header);
+        panel.add(new JLabel("")); // spacer
+
+        for (ScriptObject script : go.getGameObjectScripts()) {
+            if (script == netId) continue; // skip self
+
+            String className = script.getClass().getName();
+            String displayName = script.getClass().getSimpleName();
+
+            // engine.net.* is always synced, show as disabled
+            boolean isEngineNet = className.startsWith("engine.net.");
+            Boolean override = netId.syncOverrides.get(className);
+            // Default: synced=true for everything except engine.net.* which is always synced
+            boolean isSynced = isEngineNet || (override != null ? override : true);
+
+            JLabel label = new JLabel("  " + displayName + ":");
+            label.setForeground(isEngineNet ? Color.GRAY : Color.WHITE);
+            label.setToolTipText(className);
+
+            javax.swing.JCheckBox checkBox = new javax.swing.JCheckBox("Synced", isSynced);
+            checkBox.setEnabled(!isEngineNet);
+            checkBox.setBackground(Color.DARK_GRAY);
+            checkBox.setForeground(isEngineNet ? Color.GRAY : Color.WHITE);
+
+            if (!isEngineNet) {
+                final String fqcn = className;
+                final boolean oldValue = isSynced;
+                checkBox.addActionListener(e -> {
+                    boolean newValue = checkBox.isSelected();
+                    // Update the syncOverrides map explicitly
+                    if (newValue) {
+                        // synced = true (or remove to use default)
+                        netId.syncOverrides.put(fqcn, true);
+                    } else {
+                        netId.syncOverrides.put(fqcn, false);
+                    }
+                    if (Main.activeScene != null) Main.activeScene.markDirty();
+                });
+            }
+
+            panel.add(label);
+            panel.add(checkBox);
+        }
+    }
 
 }

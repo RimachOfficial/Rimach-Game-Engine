@@ -9,7 +9,6 @@ import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import engine.GameObject;
-import engine.LightSystem;
 import engine.Scene;
 
 /**
@@ -24,7 +23,7 @@ import engine.Scene;
  * <h3>Usage</h3>
  * <ol>
  *   <li>Call {@link #connect(String, int)} with the server address.</li>
- *   <li>Each frame, call {@link #sendClientInput(int, int, int, int, int)}
+ *   <li>Each frame, call {@link #sendClientInput(float, float, int, int, int, int)}
  *       to send the local player's input intents.</li>
  *   <li>Each frame, call {@link #pollReceivedSnapshots()} and iterate
  *       the returned list, finding matching {@link GameObject}s by netId
@@ -33,33 +32,6 @@ import engine.Scene;
  * </ol>
  */
 public class ClientNetworkManager {
-
-    // ==========================================
-    // CONSTANTS
-    // ==========================================
-
-    /** Maximum packet size (64 KB is safe for UDP). */
-    private static final int MAX_PACKET_SIZE = 65507;
-
-    // ==========================================
-    // DECODED SNAPSHOT
-    // ==========================================
-
-    /** A single entity state decoded from a WORLD_SNAPSHOT packet. */
-    public static final class SnapshotEntry {
-        /** Network ID of the entity. */
-        public final int netId;
-        /** Server-authoritative X position. */
-        public final float x;
-        /** Server-authoritative Y position. */
-        public final float y;
-
-        public SnapshotEntry(int netId, float x, float y) {
-            this.netId = netId;
-            this.x = x;
-            this.y = y;
-        }
-    }
 
     // ==========================================
     // FIELDS
@@ -71,7 +43,11 @@ public class ClientNetworkManager {
     private InetSocketAddress serverAddress;
 
     /** Non-blocking queue: decoded snapshots from network thread → main thread. */
-    private final ConcurrentLinkedQueue<SnapshotEntry> receivedSnapshots =
+    private final ConcurrentLinkedQueue<PacketBuffer.SnapshotEntryData> receivedSnapshots =
+            new ConcurrentLinkedQueue<>();
+
+    /** Non-blocking queue: decoded component state from network thread → main thread. */
+    private final ConcurrentLinkedQueue<PacketBuffer.ComponentStateData> receivedComponentStates =
             new ConcurrentLinkedQueue<>();
 
     /** Our assigned network ID (set after JOIN_ACK). */
@@ -81,6 +57,9 @@ public class ClientNetworkManager {
     private volatile float serverDayNightTime = 0f;
     /** True if at least one GLOBAL_STATE packet has been received. */
     private volatile boolean hasServerDayNightTime = false;
+
+    /** Factory for spawning remote player representations. */
+    private RemotePlayerFactory remotePlayerFactory = new RemotePlayerFactory();
 
     // ==========================================
     // LIFE CYCLE
@@ -160,6 +139,7 @@ public class ClientNetworkManager {
             listenerThread = null;
         }
 
+        // Clear state AFTER thread has stopped to avoid race conditions
         assignedNetId = 0;
         receivedSnapshots.clear();
         System.out.println("[Client] Disconnected.");
@@ -173,6 +153,18 @@ public class ClientNetworkManager {
     /** Returns the netId assigned by the server, or 0 if not yet joined. */
     public int getAssignedNetId() {
         return assignedNetId;
+    }
+
+    /** Returns the {@link RemotePlayerFactory} used for spawning remote players. */
+    public RemotePlayerFactory getRemotePlayerFactory() {
+        return remotePlayerFactory;
+    }
+
+    /** Replaces the default {@link RemotePlayerFactory}. Call before connect() or before remote players join. */
+    public void setRemotePlayerFactory(RemotePlayerFactory factory) {
+        if (factory != null) {
+            this.remotePlayerFactory = factory;
+        }
     }
 
     // ==========================================
@@ -198,16 +190,8 @@ public class ClientNetworkManager {
     public void sendClientInput(float playerX, float playerY, int keyMask, int mouseMask, int mouseX, int mouseY) {
         if (!running.get() || serverAddress == null) return;
 
-        PacketBuffer buf = new PacketBuffer(29); // 1 + 4 + 2*4 + 2*4 + 2*4 = 29 bytes
-        buf.writeByte(PacketBuffer.CLIENT_INPUT);
-        buf.writeInt(assignedNetId);
-        buf.writeFloat(playerX);
-        buf.writeFloat(playerY);
-        buf.writeInt(keyMask);
-        buf.writeInt(mouseMask);
-        buf.writeInt(mouseX);
-        buf.writeInt(mouseY);
-
+        PacketBuffer buf = PacketBuffer.encodeClientInput(assignedNetId, playerX, playerY,
+                keyMask, mouseMask, mouseX, mouseY);
         sendUnsafe(buf);
     }
 
@@ -221,41 +205,13 @@ public class ClientNetworkManager {
      *
      * @return a new list of snapshot entries, empty if none pending
      */
-    public java.util.List<SnapshotEntry> pollReceivedSnapshots() {
-        java.util.List<SnapshotEntry> out = new java.util.ArrayList<>();
-        SnapshotEntry se;
+    public java.util.List<PacketBuffer.SnapshotEntryData> pollReceivedSnapshots() {
+        java.util.List<PacketBuffer.SnapshotEntryData> out = new java.util.ArrayList<>();
+        PacketBuffer.SnapshotEntryData se;
         while ((se = receivedSnapshots.poll()) != null) {
             out.add(se);
         }
         return out;
-    }
-
-    // ==========================================
-    // PER-PLAYER COLOR PALETTE
-    // ==========================================
-
-    /** Distinct colors for remote players, indexed by (netId - 2) modulo length. */
-    private static final String[] REMOTE_COLORS = {
-        "#FF0000", // Red
-        "#00FF00", // Green
-        "#0000FF", // Blue
-        "#FFFF00", // Yellow
-        "#00FFFF", // Cyan
-        "#FF00FF", // Magenta
-        "#FF8800", // Orange
-        "#8800FF", // Purple
-        "#00FF88", // Spring green
-        "#FF0088"  // Pink
-    };
-
-    /**
-     * Returns a hex color for a remote player based on their netId.
-     * netId=1 is always the local player (magenta), netId>=2 get cycling colors.
-     */
-    private static String colorForNetId(int netId) {
-        int idx = (netId - 2) % REMOTE_COLORS.length;
-        if (idx < 0) idx = 0;
-        return REMOTE_COLORS[idx];
     }
 
     // ==========================================
@@ -264,21 +220,39 @@ public class ClientNetworkManager {
 
     /**
      * Drains pending snapshots and applies them to the scene.
-     * Dynamically spawns missing Network GameObjects using native engine components.
+     * Equivalent to calling {@link #pollReceivedSnapshots()} then
+     * {@link #applySnapshotEntries(java.util.List, Scene)}.
      * <p>
-     * Call this from the main thread once per frame after
-     * {@link #pollReceivedSnapshots()} would normally be called.
+     * Call this from the main thread once per frame.
      * </p>
      *
      * @param scene the active scene to search for GameObjects / add new ones
      */
     public void applySnapshotsToScene(Scene scene) {
-        java.util.List<SnapshotEntry> entries = pollReceivedSnapshots();
+        java.util.List<PacketBuffer.SnapshotEntryData> entries = pollReceivedSnapshots();
         if (entries.isEmpty()) return;
+        applySnapshotEntries(entries, scene);
+    }
+
+    /**
+     * Applies a list of snapshot entries to the scene, spawning missing entities.
+     * Separated from {@link #pollReceivedSnapshots()} so callers can inspect
+     * entries before applying if needed.
+     *
+     * @param entries snapshot entries to apply
+     * @param scene   the active scene
+     */
+    public void applySnapshotEntries(java.util.List<PacketBuffer.SnapshotEntryData> entries, Scene scene) {
+        if (entries == null || entries.isEmpty()) return;
 
         long tick = System.currentTimeMillis();
 
-        for (SnapshotEntry se : entries) {
+        for (PacketBuffer.SnapshotEntryData se : entries) {
+            // Skip local player — its position is driven by local input, not server snapshots
+            if (se.netId == this.assignedNetId) {
+                continue;
+            }
+
             boolean found = false;
 
             // 1. Search for existing GameObject
@@ -298,103 +272,71 @@ public class ClientNetworkManager {
 
             // 2. If it doesn't exist locally, SPAWN IT!
             if (!found) {
-                // We don't spawn the local player from snapshots (handled locally on JOIN_ACK)
-                if (se.netId == this.assignedNetId) {
-                    continue;
-                }
-
-                System.out.println("[Client] Spawning remote player for netId: " + se.netId
-                    + " at (" + se.x + ", " + se.y + ")");
-
-                GameObject remotePlayer = new GameObject(Math.round(se.x), Math.round(se.y), "RemotePlayer_" + se.netId);
-
-                // Attach Network Identity
-                NetworkIdentity identity = new NetworkIdentity();
-                identity.netId = se.netId;
-                identity.isLocalPlayer = false;
-                remotePlayer.Add_Script(identity);
-
-                // Attach Interpolation Transform
-                NetworkTransform nt = new NetworkTransform();
-                nt.pushSnapshot(tick, se.x, se.y); // Prime the buffer
-                remotePlayer.Add_Script(nt);
-
-                // --- Clone components from the local player's template ---
-                // Find the local player GameObject and copy its visual/audio components.
-                // Rules:
-                //   - engine.net.*     → skip (already attached)
-                //   - userScripts.*    → skip (input/gameplay, local-only)
-                //   - playerScripts.*  → skip (same)
-                //   - components.CameraFollowComponent → skip (camera follows local player)
-                //   - everything else  → clone
-                engine.GameObject localPlayer = findLocalPlayer(scene);
-                if (localPlayer != null) {
-                    int clonedCount = 0;
-                    for (engine.ScriptObject script : localPlayer.getGameObjectScripts()) {
-                        String className = script.getClass().getName();
-                        if (shouldSkipCloning(className)) {
-                            continue;
-                        }
-                        // Clone the component using its class
-                        try {
-                            engine.ScriptObject cloned = (engine.ScriptObject) script.getClass().getDeclaredConstructor().newInstance();
-                            // Copy public field values
-                            for (java.lang.reflect.Field f : script.getClass().getFields()) {
-                                if (java.lang.reflect.Modifier.isTransient(f.getModifiers())) continue;
-                                f.set(cloned, f.get(script));
-                            }
-                            // Override the color on UIShapeComponent so each remote player gets a unique color
-                            if (className.equals("components.UIShapeComponent")) {
-                                try {
-                                    java.lang.reflect.Field colorField = cloned.getClass().getField("hexColor");
-                                    colorField.set(cloned, colorForNetId(se.netId));
-                                } catch (Exception ignored) {}
-                            }
-                            remotePlayer.Add_Script(cloned);
-                            clonedCount++;
-                        } catch (Exception e) {
-                            System.err.println("[Client] Failed to clone component " + className + ": " + e.getMessage());
-                        }
-                    }
-                    System.out.println("[Client] Cloned " + clonedCount + " component(s) for RemotePlayer_" + se.netId);
-                } else {
-                    System.err.println("[Client] WARNING: Could not find local player (isLocalPlayer=true) to clone components!"
-                        + " RemotePlayer_" + se.netId + " spawned without visual components.");
-                }
-
-                scene.Add_GameObjects(remotePlayer);
+                remotePlayerFactory.spawnRemotePlayer(se, scene, tick,
+                    () -> findLocalPlayer(scene));
             }
         }
     }
 
+    // ==========================================
+    // SCENE STRIPPING (called after scene load, before network loop)
+    // ==========================================
+
     /**
-     * Returns true if the script class should NOT be cloned onto a remote player.
-     * <p>
-     * Package-based policy (no hardcoded user script names):
-     * <ul>
-     *   <li>{@code engine.net.*} — network identity/transform already attached</li>
-     *   <li>{@code userScripts.*} — input/gameplay logic, local-player only</li>
-     *   <li>{@code playerScripts.*} — same as userScripts</li>
-     *   <li>{@code components.CameraFollowComponent} — camera follows local player only</li>
-     * </ul>
-     * All other components (e.g. visual/audio from {@code components.*}) are cloned.
-     * </p>
+     * Strips remote-player objects from the scene.
+     * Objects with netId >= THRESHOLD_PREASSIGNED are kept (pre-configured entities
+     * like enemies). Remote player objects (netId in 1..THRESHOLD_PREASSIGNED-1,
+     * isLocalPlayer=false) are removed since they will be re-spawned by snapshots.
+     *
+     * @param scene the scene to strip
      */
-    private static boolean shouldSkipCloning(String className) {
-        if (className == null) return true;
-        if (className.startsWith("engine.net.")) return true;
-        if (className.startsWith("userScripts.")) return true;
-        if (className.startsWith("playerScripts.")) return true;
-        if (className.equals("components.CameraFollowComponent")) return true;
-        return false;
+    public static void stripRemotePlayerObjects(Scene scene) {
+        java.util.List<GameObject> toRemove = new java.util.ArrayList<>();
+        for (GameObject go : scene.GetGameObjects()) {
+            NetworkIdentity ni = go.GetComponent(NetworkIdentity.class);
+            if (ni != null && !ni.isLocalPlayer && ni.netId > 0 && ni.netId < PacketBuffer.THRESHOLD_PREASSIGNED) {
+                toRemove.add(go);
+            }
+        }
+        for (GameObject go : toRemove) {
+            scene.remove_GameObject(go);
+            System.out.println("[Client] Removed remote networked object: " + go.Get_GameObjectName());
+        }
+    }
+
+    /**
+     * Strips server-authoritative (synced) components from pre-assigned entities
+     * (netId >= THRESHOLD_PREASSIGNED) on the client.
+     * <p>
+     * Pre-assigned entities like enemies have server-running AI components
+     * (EnemyAI) that must NOT run on the client, because the server broadcasts
+     * their positions via snapshots and NetworkTransform drives rendering.
+     * This call removes those synced components so only client-local visuals
+     * (e.g. UIShapeComponent) and network infrastructure remain.
+     * </p>
+     *
+     * @param scene the scene to strip
+     */
+    public static void stripPreAssignedSyncedComponents(Scene scene) {
+        int strippedCount = 0;
+        for (GameObject go : scene.GetGameObjects()) {
+            NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
+            if (identity != null && identity.netId >= PacketBuffer.THRESHOLD_PREASSIGNED) {
+                identity.stripServerSyncedComponents(go);
+                strippedCount++;
+            }
+        }
+        if (strippedCount > 0) {
+            System.out.println("[Client] Stripped server-synced components from " + strippedCount + " pre-assigned entities.");
+        }
     }
 
     /**
      * Finds the local player GameObject in the scene by looking for
      * a NetworkIdentity with isLocalPlayer=true.
      */
-    private engine.GameObject findLocalPlayer(engine.Scene scene) {
-        for (engine.GameObject go : scene.GetGameObjects()) {
+    public static GameObject findLocalPlayer(Scene scene) {
+        for (GameObject go : scene.GetGameObjects()) {
             NetworkIdentity ni = go.GetComponent(NetworkIdentity.class);
             if (ni != null && ni.isLocalPlayer) {
                 return go;
@@ -404,11 +346,76 @@ public class ClientNetworkManager {
     }
 
     // ==========================================
+    // COMPONENT STATE APPLICATION (main thread)
+    // ==========================================
+
+    /**
+     * Drains pending COMPONENT_STATE packets and applies their field data
+     * to matching GameObjects in the scene. Call once per frame after
+     * {@link #applySnapshotsToScene(Scene)}.
+     * <p>
+     * For each packet, finds the GameObject with matching netId, locates
+     * the component by class name, and calls {@link ScriptObject#readSyncData(PacketBuffer)}
+     * to apply the field values.
+     * </p>
+     *
+     * @param scene the active scene
+     */
+    public void applyComponentStates(Scene scene) {
+        PacketBuffer.ComponentStateData cs;
+        while ((cs = receivedComponentStates.poll()) != null) {
+            // Skip our own component state (local player driven by local input)
+            if (cs.netId == this.assignedNetId) continue;
+
+            // Find the GameObject with matching netId
+            for (GameObject go : scene.GetGameObjects()) {
+                if (!go.isActive()) continue;
+                NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
+                if (identity == null || identity.netId != cs.netId) continue;
+
+                // Find the matching component by class name
+                for (engine.ScriptObject script : go.getGameObjectScripts()) {
+                    if (script.getClass().getName().equals(cs.className)) {
+                        // Wrap field data in a PacketBuffer and deserialize
+                        PacketBuffer fieldBuf = PacketBuffer.wrap(cs.fieldData);
+                        script.readSyncData(fieldBuf);
+                        break;
+                    }
+                }
+                break; // found the GameObject
+            }
+        }
+    }
+
+    /**
+     * Drains pending component states and applies them in a single call.
+     * Equivalent to calling {@link #applyComponentStates(Scene)}.
+     */
+    public void applyComponentStatesToScene(Scene scene) {
+        if (scene == null) return;
+        applyComponentStates(scene);
+    }
+
+    // ==========================================
+    // GLOBAL STATE HANDLERS
+    // ==========================================
+
+    /** Returns the most recent server day-night cycle time. */
+    public float getServerDayNightTime() {
+        return serverDayNightTime;
+    }
+
+    /** Returns true if at least one GLOBAL_STATE packet has been received. */
+    public boolean hasServerDayNightTime() {
+        return hasServerDayNightTime;
+    }
+
+    // ==========================================
     // LISTENER LOOP (background thread)
     // ==========================================
 
     private void listenerLoop() {
-        byte[] recvBuf = new byte[MAX_PACKET_SIZE];
+        byte[] recvBuf = new byte[PacketBuffer.MAX_PACKET_SIZE];
         DatagramPacket packet = new DatagramPacket(recvBuf, recvBuf.length);
 
         while (running.get()) {
@@ -434,7 +441,7 @@ public class ClientNetworkManager {
 
     private void handlePacket(byte[] data) {
         if (data == null || data.length < 1) {
-            return; // Ignore empty / malformed packets
+            return;
         }
         PacketBuffer buf = PacketBuffer.wrap(data);
         byte type = buf.peekType();
@@ -452,9 +459,20 @@ public class ClientNetworkManager {
                 handleGlobalState(buf);
                 break;
 
+            case PacketBuffer.COMPONENT_STATE:
+                handleComponentState(buf);
+                break;
+
             default:
                 // Silently ignore unknown types
                 break;
+        }
+    }
+
+    private void handleComponentState(PacketBuffer buf) {
+        PacketBuffer.ComponentStateData cs = PacketBuffer.decodeComponentState(buf);
+        if (cs != null) {
+            receivedComponentStates.add(cs);
         }
     }
 
@@ -471,30 +489,12 @@ public class ClientNetworkManager {
     }
 
     private void handleWorldSnapshot(PacketBuffer buf) {
-        buf.readByte(); // skip header
-        int count = buf.readInt();
-
-        for (int i = 0; i < count; i++) {
-            int netId    = buf.readInt();
-            float x      = buf.readFloat();
-            float y      = buf.readFloat();
-
-            receivedSnapshots.add(new SnapshotEntry(netId, x, y));
+        buf.readByte(); // skip header — use single DRY decode path
+        java.util.List<PacketBuffer.SnapshotEntryData> entries =
+                PacketBuffer.decodeSnapshotPayload(buf);
+        for (PacketBuffer.SnapshotEntryData se : entries) {
+            receivedSnapshots.add(se);
         }
-    }
-
-    // ==========================================
-    // GLOBAL STATE HANDLERS
-    // ==========================================
-
-    /** Returns the most recent server day-night cycle time. */
-    public float getServerDayNightTime() {
-        return serverDayNightTime;
-    }
-
-    /** Returns true if at least one GLOBAL_STATE packet has been received. */
-    public boolean hasServerDayNightTime() {
-        return hasServerDayNightTime;
     }
 
     private void handleGlobalState(PacketBuffer buf) {

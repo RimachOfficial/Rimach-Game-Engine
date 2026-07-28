@@ -213,10 +213,69 @@ public class GamePanel extends JPanel {
             }
         });
 
+        // === Network Server / Client Launchers (left of Play/Stop) ===
+        javax.swing.JButton startServerBtn = new javax.swing.JButton("\uD83D\uDDA5\uFE0F Start Server");
+        startServerBtn.setToolTipText("Launch a headless dedicated server in a new terminal using the current scene");
+        startServerBtn.addActionListener(e -> {
+            String scenePath = main.Main.activeScene != null ? main.Main.activeScene.getFilePath() : null;
+            if (scenePath == null) {
+                JOptionPane.showMessageDialog(this,
+                    "Save the scene first before starting a server.",
+                    "No Scene Path",
+                    JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            try {
+                java.io.File script = new java.io.File("run_server.sh");
+                if (!script.isFile()) {
+                    JOptionPane.showMessageDialog(this,
+                        "run_server.sh not found in project root.",
+                        "Script Not Found",
+                        JOptionPane.ERROR_MESSAGE);
+                    return;
+                }
+                String[] cmd = { "bash", script.getAbsolutePath(), scenePath };
+                Runtime.getRuntime().exec(cmd, null, new java.io.File(System.getProperty("user.dir")));
+                System.out.println("[Launcher] Started server with scene: " + scenePath);
+            } catch (java.io.IOException ex) {
+                System.err.println("[Launcher] Failed to launch server: " + ex.getMessage());
+            }
+        });
+
+        javax.swing.JButton openClientBtn = new javax.swing.JButton("\uD83D\uDCBB Open Client");
+        openClientBtn.setToolTipText("Launch a networked client in a new terminal connecting to 127.0.0.1:5455");
+        openClientBtn.addActionListener(e -> {
+            String scenePath = main.Main.activeScene != null ? main.Main.activeScene.getFilePath() : null;
+            if (scenePath == null) {
+                JOptionPane.showMessageDialog(this,
+                    "Save the scene first before opening a client.",
+                    "No Scene Path",
+                    JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            try {
+                java.io.File script = new java.io.File("run_client.sh");
+                if (!script.isFile()) {
+                    JOptionPane.showMessageDialog(this,
+                        "run_client.sh not found in project root.",
+                        "Script Not Found",
+                        JOptionPane.ERROR_MESSAGE);
+                    return;
+                }
+                String[] cmd = { "bash", script.getAbsolutePath(), scenePath, "127.0.0.1:5455" };
+                Runtime.getRuntime().exec(cmd, null, new java.io.File(System.getProperty("user.dir")));
+                System.out.println("[Launcher] Started client with scene: " + scenePath);
+            } catch (java.io.IOException ex) {
+                System.err.println("[Launcher] Failed to launch client: " + ex.getMessage());
+            }
+        });
+
+        editorToolbar.add(startServerBtn);
+        editorToolbar.add(openClientBtn);
+        editorToolbar.add(javax.swing.Box.createHorizontalStrut(20));
         editorToolbar.add(playBtn);
         editorToolbar.add(pauseBtn);
         editorToolbar.add(stopBtn);
-        editorToolbar.add(javax.swing.Box.createHorizontalStrut(20));
 
         fpsLabel = new javax.swing.JLabel("FPS: 0");
         fpsLabel.setForeground(java.awt.Color.WHITE);

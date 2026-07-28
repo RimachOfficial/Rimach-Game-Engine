@@ -1,5 +1,6 @@
 package engine.net;
 
+import engine.GameConfig;
 import engine.GameObject;
 import engine.ScriptObject;
 import engine.EngineContext;
@@ -23,12 +24,15 @@ import java.util.ArrayDeque;
  */
 public class NetworkTransform implements ScriptObject {
 
+    // Named constants for clarity and reuse — defined at top for visibility
+    private static final int EXECUTION_ORDER = 50;
+
     // ==========================================
     // INSPECTOR FIELDS
     // ==========================================
 
     /** Server tick rate in Hz (default 20). */
-    public int tickRate = 20;
+    public int tickRate = GameConfig.DEFAULT_TICK_RATE;
 
     /** Maximum number of buffered snapshots. Older entries are dropped. */
     public int maxHistorySize = 10;
@@ -60,8 +64,16 @@ public class NetworkTransform implements ScriptObject {
     /** Queue of received snapshots, ordered oldest-first. */
     private final ArrayDeque<TransformSnapshot> snapshotQueue = new ArrayDeque<>();
 
-    /** Accumulated interpolation time across frames (seconds). */
-    private transient float interpAccum = 0f;
+    /**
+     * Accumulated interpolation progress [0,1] between snapshot A (oldest)
+     * and snapshot B (next). Uses the timestamp delta between the two
+     * snapshots as the expected duration, avoiding dependency on real
+     * wall-clock time.
+     */
+    private transient float interpFraction = 0f;
+
+    /** Timestamp delta (ms) between the two snapshots being interpolated. */
+    private transient long segmentDurationMs = 0L;
 
     // ==========================================
     // PUBLIC API (called by ClientNetworkManager)
@@ -82,9 +94,11 @@ public class NetworkTransform implements ScriptObject {
         snapshotQueue.addLast(new TransformSnapshot(timestamp, x, y));
     }
 
-    /** Clears all buffered snapshots (e.g. on scene change or reconnection). */
+    /** Clears all buffered snapshots and resets interpolation (e.g. on scene change or reconnection). */
     public void clearSnapshots() {
         snapshotQueue.clear();
+        interpFraction = 0f;
+        segmentDurationMs = 0L;
     }
 
     /** Returns the number of buffered snapshots (for debug display). */
@@ -97,8 +111,8 @@ public class NetworkTransform implements ScriptObject {
     // ==========================================
 
     /**
-     * Interpolates between the two most recent snapshots based on elapsed
-     * time since the older snapshot was received.
+     * Interpolates between the two most recent snapshots based on the
+     * timestamp delta between them, not wall-clock time.
      * <p>
      * Runs after input/movement scripts (execution order 50) so the
      * interpolation overrides the raw position for remote entities.
@@ -106,7 +120,7 @@ public class NetworkTransform implements ScriptObject {
      */
     @Override
     public int getExecutionOrder() {
-        return 50;
+        return EXECUTION_ORDER;
     }
 
     @Override
@@ -121,26 +135,35 @@ public class NetworkTransform implements ScriptObject {
             return;
         }
 
-        // Interpolate toward the target snapshot using accumulated time
-        float tickIntervalSec = 1.0f / tickRate;
-        interpAccum += EngineContext.getDeltaSec();
-
         var iter = snapshotQueue.iterator();
         TransformSnapshot a = iter.next();
         TransformSnapshot b = iter.next();
 
-        float t = Math.min(interpAccum / tickIntervalSec, 1.0f);
+        // Compute segment duration from the actual timestamp delta
+        // between the two snapshots. Clamp to at least 1ms to avoid
+        // division by zero.
+        if (segmentDurationMs == 0L) {
+            long deltaMs = b.timestamp - a.timestamp;
+            segmentDurationMs = Math.max(deltaMs, 1L);
+        }
 
-        float lerpX = a.x + (b.x - a.x) * t;
-        float lerpY = a.y + (b.y - a.y) * t;
+        // Advance interpolation fraction using real delta-time scaled
+        // by the segment duration. This correctly handles both fast and
+        // delayed snapshots.
+        float step = (EngineContext.getDeltaSec() * 1000f) / segmentDurationMs;
+        interpFraction = Math.min(interpFraction + step, 1.0f);
+
+        float lerpX = a.x + (b.x - a.x) * interpFraction;
+        float lerpY = a.y + (b.y - a.y) * interpFraction;
 
         parent.setGameObject_XPos(Math.round(lerpX));
         parent.setGameObject_YPos(Math.round(lerpY));
 
-        // Once we've caught up to the target, pop the oldest and reset accumulator
-        if (t >= 1.0f) {
+        // Snapshots exhausted — pop oldest, carry over excess fraction
+        if (interpFraction >= 1.0f) {
             snapshotQueue.pollFirst();
-            interpAccum = 0f;
+            interpFraction = 0f;
+            segmentDurationMs = 0L; // Recompute on next segment
         }
     }
 

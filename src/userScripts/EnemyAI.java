@@ -16,6 +16,8 @@ import engine.EngineContext;
  * Zombie AI with separation, tile collision, and A* pathfinding.
  * <p>
  * Uses the engine's CollisionSystem for movement against tilemap and entities.
+ * Uses {@link EngineContext#getDeltaSec()} for frame timing so it stays
+ * consistent across both client (60 Hz) and server (20 Hz) ticks.
  * </p>
  */
 public class EnemyAI implements ScriptObject {
@@ -77,18 +79,11 @@ public class EnemyAI implements ScriptObject {
     private transient int cellSize = 32;
     private transient boolean tilemapReady = false;
 
-    private transient long lastFrameNanos = System.nanoTime();
     private transient float deltaSec = 0f;
     private transient float contactTimer = 0f;
 
     /** Global list of all active EnemyAI instances for separation behavior. */
     private static final List<EnemyAI> allZombies = new ArrayList<>();
-
-    /**
-     * Server-side only: reference to the nearest client player for headless AI.
-     * Set by StandalonePlayer.serverTick() before calling FixedUpdate on the server.
-     */
-    public static transient GameObject serverPlayerRef = null;
 
     /**
      * Clears the global zombie list. Call when the game loop stops
@@ -108,9 +103,7 @@ public class EnemyAI implements ScriptObject {
         // ---------------------------------------------------------------
         // PHYSICS & COLLISION — runs in FixedUpdate before Update
         // ---------------------------------------------------------------
-        long now = System.nanoTime();
-        deltaSec = Math.min((now - lastFrameNanos) / 1_000_000_000f, 0.1f);
-        lastFrameNanos = now;
+        deltaSec = EngineContext.getDeltaSec();
 
         this.gameObject = parent;
 
@@ -142,10 +135,22 @@ public class EnemyAI implements ScriptObject {
             }
         }
 
-        GameObject player = GameObject.Find(playerObjectName);
+        // Find the player. On the server, player objects are named "ClientPlayer_N"
+        // (the original "Player" GameObject is stationary — ignore it).
+        // On the client, the player is named as configured in inspector.
+        GameObject player = null;
+        if (EngineContext.getServerNetwork() != null) {
+            // Server mode: chase the REMOTE player (ClientPlayer_N), not the
+            // stationary original "Player" which is just a template.
+            for (GameObject go : EngineContext.getActiveScene().GetGameObjects()) {
+                if (go.Get_GameObjectName().startsWith("ClientPlayer_")) {
+                    player = go;
+                    break;
+                }
+            }
+        }
         if (player == null) {
-            // On the server, player objects are named "ClientPlayer_N" — use the injected reference
-            player = serverPlayerRef;
+            player = GameObject.Find(playerObjectName);
         }
         if (player == null) {
             state = State.RETURN;
@@ -471,7 +476,9 @@ public class EnemyAI implements ScriptObject {
         int dx = Math.abs(gx1 - gx0), dy = -Math.abs(gy1 - gy0);
         int sx = gx0 < gx1 ? 1 : -1, sy = gy0 < gy1 ? 1 : -1;
         int err = dx + dy;
-        while (true) {
+        int maxSteps = 200; // safety limit to prevent infinite loop
+        while (maxSteps-- > 0) {
+            if (gx0 < 0 || gy0 < 0) return false; // off-grid → blocked
             if (!isWalkableTile(gx0, gy0)) return false;
             if (gx0 == gx1 && gy0 == gy1) break;
             int e2 = 2 * err;

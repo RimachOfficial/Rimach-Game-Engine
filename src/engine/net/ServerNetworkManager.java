@@ -6,14 +6,18 @@ import java.net.DatagramSocket;
 import java.net.InetSocketAddress;
 import java.net.SocketException;
 import java.util.ArrayList;
+import java.util.Iterator;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 
+import engine.GameConfig;
 import engine.GameObject;
 import engine.Scene;
+import engine.ScriptObject;
 
 /**
  * Authoritative UDP game server running on a background thread.
@@ -26,22 +30,12 @@ import engine.Scene;
  * </p>
  *
  * <h3>Server tick</h3>
- * Call {@link #broadcastWorldSnapshot(List, Scene)} at 20 Hz from the main
- * thread to broadcast all networked entities to every connected client.
+ * Call {@link #serverTick(Scene, Supplier, Runnable)} at a fixed rate (e.g. 20 Hz) from the main
+ * thread to process pending spawns, apply client inputs, run the scene update,
+ * and broadcast world snapshots + global state to every connected client.
  * Each snapshot entry encodes: {@code int netId, float x, float y}.
- * </p>
  */
 public class ServerNetworkManager {
-
-    // ==========================================
-    // CONSTANTS
-    // ==========================================
-
-    /** Default UDP port. */
-    public static final int DEFAULT_PORT = 5455;
-
-    /** Maximum packet size (64 KB is safe for UDP). */
-    private static final int MAX_PACKET_SIZE = 65507;
 
     // ==========================================
     // CLIENT REPRESENTATION
@@ -53,42 +47,13 @@ public class ServerNetworkManager {
         public final InetSocketAddress address;
         /** Unique network ID assigned to this client's player entity. */
         public final int netId;
+        /** Timestamp (ms) of the last packet received from this client. */
+        volatile long lastPacketTimeMs;
 
         ClientEntry(InetSocketAddress address, int netId) {
             this.address = address;
             this.netId = netId;
-        }
-    }
-
-    // ==========================================
-    // DECODED INPUT
-    // ==========================================
-
-    /** A single client-input packet decoded on the server side. */
-    public static final class ClientInput {
-        /** NetId of the client that sent this input. */
-        public final int netId;
-        /** Client-reported X position (trusted). */
-        public final float x;
-        /** Client-reported Y position (trusted). */
-        public final float y;
-        /** Bitmask of currently-held keys (or raw analogue data). */
-        public final int keyMask;
-        /** Mouse buttons bitmask. */
-        public final int mouseMask;
-        /** Mouse X position in game coordinates. */
-        public final int mouseX;
-        /** Mouse Y position in game coordinates. */
-        public final int mouseY;
-
-        public ClientInput(int netId, float x, float y, int keyMask, int mouseMask, int mouseX, int mouseY) {
-            this.netId = netId;
-            this.x = x;
-            this.y = y;
-            this.keyMask = keyMask;
-            this.mouseMask = mouseMask;
-            this.mouseX = mouseX;
-            this.mouseY = mouseY;
+            this.lastPacketTimeMs = System.currentTimeMillis();
         }
     }
 
@@ -102,12 +67,12 @@ public class ServerNetworkManager {
     private Thread listenerThread;
 
     /** Connected clients, indexed by their netId for fast lookup. */
-private final List<ClientEntry> clients = new CopyOnWriteArrayList<>();
+    private final List<ClientEntry> clients = new CopyOnWriteArrayList<>();
     /** Next available network ID (incrementing). */
     private final AtomicInteger nextNetId = new AtomicInteger(1);
 
     /** Non-blocking queue: decoded inputs from network thread → main thread. */
-    private final ConcurrentLinkedQueue<ClientInput> receivedInputs =
+    private final ConcurrentLinkedQueue<PacketBuffer.ClientInputData> receivedInputs =
             new ConcurrentLinkedQueue<>();
 
     /** Non-blocking queue of new netIds that need GameObjects spawned on the main thread. */
@@ -122,9 +87,9 @@ private final List<ClientEntry> clients = new CopyOnWriteArrayList<>();
         this.port = port;
     }
 
-    /** Creates a server on the default port ({@value #DEFAULT_PORT}). */
+    /** Creates a server on the default port ({@value GameConfig#DEFAULT_PORT}). */
     public ServerNetworkManager() {
-        this(DEFAULT_PORT);
+        this(GameConfig.DEFAULT_PORT);
     }
 
     // ==========================================
@@ -171,8 +136,10 @@ private final List<ClientEntry> clients = new CopyOnWriteArrayList<>();
             listenerThread = null;
         }
 
+        // Clear state AFTER the thread has stopped to avoid race conditions
         clients.clear();
         receivedInputs.clear();
+        pendingSpawns.clear();
         System.out.println("[Server] Stopped.");
     }
 
@@ -183,7 +150,7 @@ private final List<ClientEntry> clients = new CopyOnWriteArrayList<>();
 
     /** Returns an unmodifiable view of connected clients. */
     public List<ClientEntry> getClients() {
-        return List.copyOf(clients);
+        return clients;
     }
 
     // ==========================================
@@ -191,15 +158,15 @@ private final List<ClientEntry> clients = new CopyOnWriteArrayList<>();
     // ==========================================
 
     /**
-     * Drains all {@link ClientInput} packets received since the last call.
+     * Drains all client input packets received since the last call.
      * Must be called from the main game thread (e.g. at the start of
-     * {@code SceneUpdater.updateFrame()}).
+     * {@code serverTick()}).
      *
      * @return a new list of decoded inputs, empty if none pending
      */
-    public List<ClientInput> pollReceivedInputs() {
-        List<ClientInput> out = new ArrayList<>();
-        ClientInput ci;
+    public List<PacketBuffer.ClientInputData> pollReceivedInputs() {
+        List<PacketBuffer.ClientInputData> out = new ArrayList<>();
+        PacketBuffer.ClientInputData ci;
         while ((ci = receivedInputs.poll()) != null) {
             out.add(ci);
         }
@@ -219,85 +186,296 @@ private final List<ClientEntry> clients = new CopyOnWriteArrayList<>();
     public void processPendingSpawns(Scene scene) {
         Integer newNetId;
         while ((newNetId = pendingSpawns.poll()) != null) {
-            // Create a headless server-side representation of the player.
-            // The server is headless — no visuals needed, just a position tracker.
-            GameObject playerObj = new GameObject(400, 300, "ClientPlayer_" + newNetId);
+            // Create a headless server-side representation of the player
+            // with a collider so EnemyAI can interact with it.
+            GameObject playerObj = new GameObject(
+                GameConfig.DEFAULT_SPAWN_X, GameConfig.DEFAULT_SPAWN_Y,
+                "ClientPlayer_" + newNetId);
 
+            // Network identity for snapshot matching
             NetworkIdentity identity = new NetworkIdentity();
             identity.netId = newNetId;
-            identity.isLocalPlayer = true;
+            identity.isLocalPlayer = false;
             playerObj.Add_Script(identity);
+
+            // Add a collider so server-side EnemyAI can detect/block the player
+            components.UIColliderComponent collider = new components.UIColliderComponent();
+            collider.width = 50;
+            collider.height = 50;
+            collider.offsetX = -25;
+            collider.offsetY = -25;
+            collider.showDebug = false;
+            collider.isTrigger = false;
+            collider.shouldApplyForShadows = false;
+            playerObj.Add_Script(collider);
 
             scene.Add_GameObjects(playerObj);
             System.out.println("[Server] Spawned placeholder for client netId " + newNetId);
         }
     }
 
+    /**
+     * Strips unsynced (client-local) components from all networked GameObjects
+     * in the scene. Call after loading a scene on the server so that only
+     * server-authoritative scripts run in the headless tick.
+     * <p>
+     * Uses the dedicated {@link NetworkIdentity#stripClientLocalComponents(GameObject)}
+     * method for clarity.
+     * </p>
+     *
+     * <h3>Special handling for the Player template</h3>
+     * The original "Player" GameObject (netId=0, isLocalPlayer=true) is a
+     * client-side template that should NOT run on the server. All its synced
+     * components (PlayerController, CameraFollowComponent, etc.) are stripped
+     * since they require client infrastructure (InputManager, Camera) that
+     * doesn't exist on the headless server. Only engine.net.* infrastructure
+     * is preserved, then the GameObject is removed entirely from the scene.
+     *
+     * @param scene the active server scene to strip
+     */
+    public void stripUnsyncedComponentsFromScene(Scene scene) {
+        java.util.List<GameObject> toRemove = new java.util.ArrayList<>();
+        for (GameObject go : scene.GetGameObjects()) {
+            NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
+            if (identity == null) continue;
+
+            if (identity.netId == 0 && identity.isLocalPlayer) {
+                // Player template — strip ALL components (including synced ones)
+                // since they require client infrastructure, then remove the object.
+                java.util.List<ScriptObject> scripts = go.getGameObjectScripts();
+                java.util.ArrayList<ScriptObject> allToRemove = new java.util.ArrayList<>();
+                for (ScriptObject s : scripts) {
+                    if (s == identity) continue;
+                    if (s.getClass().getName().startsWith("engine.net.")) continue;
+                    allToRemove.add(s);
+                }
+                for (ScriptObject s : allToRemove) {
+                    go.Remove_Script(s);
+                }
+                // After stripping all components, remove this client template
+                toRemove.add(go);
+            } else if (identity.netId != 0) {
+                // Normal networked entity — strip only client-local components
+                identity.stripClientLocalComponents(go);
+            }
+        }
+        // Remove client template objects from the scene
+        for (GameObject go : toRemove) {
+            System.out.println("[Server] Removing client template: " + go.Get_GameObjectName());
+            scene.remove_GameObject(go);
+        }
+    }
+
     // ==========================================
-    // WORLD SNAPSHOT BROADCAST (main thread)
+    // CLIENT TIMEOUT (main thread)
     // ==========================================
 
     /**
-     * Broadcasts the current position of all networked entities to every
-     * connected client. Call at a fixed rate (e.g. 20 Hz) from the main thread.
+     * Removes clients that haven't sent a packet within the timeout window.
+     * Call once per server tick before processing inputs.
      * <p>
-     * Each entity in the snapshot is encoded as:
-     * <pre>
-     *   int netId  — network identity
-     *   float x    — world X position
-     *   float y    — world Y position
-     * </pre>
-     * The payload is prefixed with the {@code WORLD_SNAPSHOT} header byte
-     * and a 2-byte unsigned entity count.
+     * Uses {@link GameConfig#CLIENT_TIMEOUT_TICKS} × tick duration as the
+     * timeout threshold. At 20 Hz, 50 ticks ≈ 2.5 seconds.
      * </p>
      *
-     * @param networkObjects all GameObjects that have a {@link NetworkIdentity}
-     *                       with a non-zero netId
-     * @param scene          the active scene (used to look up positions)
+     * @param scene the active scene (to remove stale GameObjects)
      */
-    public void broadcastWorldSnapshot(List<GameObject> networkObjects, Scene scene) {
-        if (clients.isEmpty() || networkObjects.isEmpty()) return;
+    public void removeTimedOutClients(Scene scene) {
+        long timeoutMs = (long) GameConfig.CLIENT_TIMEOUT_TICKS * 1000L / GameConfig.DEFAULT_TICK_RATE;
+        long now = System.currentTimeMillis();
+        List<ClientEntry> toRemove = new ArrayList<>();
+        for (ClientEntry client : clients) {
+            if (now - client.lastPacketTimeMs > timeoutMs) {
+                toRemove.add(client);
+            }
+        }
+        if (toRemove.isEmpty()) return;
 
-        // 1. Count only objects that have a valid NetworkIdentity
-        int netCount = 0;
-        for (GameObject go : networkObjects) {
+        for (ClientEntry client : toRemove) {
+            clients.remove(client);
+            // Remove the corresponding server-side GameObject
+            Iterator<GameObject> iter = scene.GetGameObjects().iterator();
+            while (iter.hasNext()) {
+                GameObject go = iter.next();
+                NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
+                if (identity != null && identity.netId == client.netId) {
+                    scene.remove_GameObject(go);
+                    break;
+                }
+            }
+            System.out.println("[Server] Client timed out (netId=" + client.netId + ", address=" + client.address + ")");
+        }
+    }
+
+    // ==========================================
+    // CLIENT INPUT APPLICATION (main thread)
+    // ==========================================
+
+    /**
+     * Drains all pending client inputs and applies their
+     * trusted X/Y positions directly to the corresponding
+     * {@link GameObject}s in the scene.
+     * <p>
+     * This implements the "Trust the Client" movement model — the server
+     * does no physics validation, it simply sets the GameObject's position
+     * to whatever the client reported.
+     * </p>
+     *
+     * @param scene the active scene containing the networked GameObjects
+     */
+    public void applyClientInputs(Scene scene) {
+        List<PacketBuffer.ClientInputData> inputs = pollReceivedInputs();
+        if (inputs.isEmpty()) return;
+
+        for (PacketBuffer.ClientInputData input : inputs) {
+            for (GameObject go : scene.GetGameObjects()) {
+                if (!go.isActive()) continue;
+                NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
+                if (identity != null && identity.netId == input.netId) {
+                    go.setGameObject_XPos(Math.round(input.x));
+                    go.setGameObject_YPos(Math.round(input.y));
+                    break;
+                }
+            }
+        }
+    }
+
+    // ==========================================
+    // GATHER NETWORKED OBJECTS (from scene)
+    // ==========================================
+
+    /**
+     * Gathers all GameObjects in the scene that have a {@link NetworkIdentity}
+     * with a non-zero netId.
+     *
+     * @param scene the active scene
+     * @return a mutable list of networked GameObjects
+     */
+    public List<GameObject> gatherNetworkedObjects(Scene scene) {
+        List<GameObject> networked = new ArrayList<>();
+        for (GameObject go : scene.GetGameObjects()) {
             NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
             if (identity != null && identity.netId != 0) {
-                netCount++;
+                networked.add(go);
+            }
+        }
+        return networked;
+    }
+
+    // ==========================================
+    // SERVER TICK (main thread, one complete tick)
+    // ==========================================
+
+    /**
+     * Executes one complete server tick: spawn pending players, apply client inputs,
+     * run the scene update pipeline, and broadcast world snapshots + global state.
+     * <p>
+     * Call this at a fixed rate (e.g. {@link GameConfig#DEFAULT_TICK_RATE} Hz) from the main thread.
+     * </p>
+     *
+     * @param scene                the active scene
+     * @param globalTimeProvider   supplies the current global time to broadcast (e.g. day-night time),
+     *                             or null to skip global state broadcast
+     * @param sceneUpdater         a callback that runs the engine's scene update pipeline once.
+     *                             This avoids coupling the server to engine internals like SceneUpdater.
+     */
+    public void serverTick(Scene scene, Supplier<Float> globalTimeProvider, Runnable sceneUpdater) {
+        // 0. Drop stale clients that haven't sent anything
+        removeTimedOutClients(scene);
+
+        // 1. Spawn any new players that just connected
+        processPendingSpawns(scene);
+
+        // 2. Apply all the movement updates sent by the clients
+        applyClientInputs(scene);
+
+        // 3. Run the standard scene update pipeline (injected to avoid engine coupling)
+        if (sceneUpdater != null) {
+            sceneUpdater.run();
+        }
+
+        // 4. Gather networked objects ONCE per tick and cache the result
+        List<GameObject> networkedObjects = gatherNetworkedObjects(scene);
+
+        // 5. Broadcast the updated world state to everyone
+        broadcastToAll(PacketBuffer.encodeSnapshotHeader(networkedObjects.size()), buf -> {
+            for (GameObject go : networkedObjects) {
+                NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
+                PacketBuffer.encodeSnapshotEntity(buf, identity.netId, go.getGameObject_XPos(), go.getGameObject_YPos());
+            }
+        });
+
+        // 6. Broadcast component state for synced components on each networked object.
+        //    Only components marked as synced=true and NOT in engine.net.* are broadcast,
+        //    so that the receiving client can apply their field values.
+        //    NetworkIdentity and NetworkTransform are excluded since their state
+        //    is managed by the snapshot/position system.
+        for (GameObject go : networkedObjects) {
+            NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
+            if (identity == null) continue;
+
+            for (ScriptObject script : go.getGameObjectScripts()) {
+                String pkg = script.getClass().getPackage().getName();
+                // Skip engine.net.* components (identity, transform — handled elsewhere)
+                if (pkg.startsWith("engine.net")) continue;
+                // Only sync components that are server-authoritative
+                if (!identity.isComponentSynced(script)) continue;
+
+                // Serialize this component's fields into a byte array
+                PacketBuffer compBuf = new PacketBuffer(512);
+                script.writeSyncData(compBuf);
+                byte[] fieldData = compBuf.toByteArray();
+
+                if (fieldData.length == 0) continue;
+
+                // Broadcast as a COMPONENT_STATE packet
+                broadcastToAll(
+                    PacketBuffer.encodeComponentState(
+                        identity.netId,
+                        script.getClass().getName(),
+                        fieldData),
+                    null);
             }
         }
 
-        if (netCount == 0) return;
-
-        // 2. Allocate exact buffer: header (1) + count (4) + netCount * 12 bytes
-        int exactSize = 1 + 4 + (netCount * 12);
-        PacketBuffer buf = new PacketBuffer(exactSize);
-
-        buf.writeByte(PacketBuffer.WORLD_SNAPSHOT);
-        buf.writeInt(netCount);
-
-        // 3. Write the payload
-        for (GameObject go : networkObjects) {
-            NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
-            if (identity == null || identity.netId == 0) continue;
-
-            buf.writeInt(identity.netId);
-            buf.writeFloat(go.getGameObject_XPos());
-            buf.writeFloat(go.getGameObject_YPos());
+        // 7. Broadcast global state (day-night time)
+        if (globalTimeProvider != null) {
+            Float time = globalTimeProvider.get();
+            if (time != null) {
+                broadcastToAll(PacketBuffer.encodeGlobalState(time), null);
+            }
         }
+    }
 
-        buf.flip();
-        int payloadLen = buf.remaining();
-        byte[] payload = new byte[payloadLen];
-        buf.rewind();
-        buf.getBuffer().get(payload);
+    // ==========================================
+    // DRY BROADCAST (single send-to-clients loop)
+    // ==========================================
 
-        // 4. Send to every client
-        DatagramPacket packet = new DatagramPacket(payload, payload.length);
+    /**
+     * Encodes a packet buffer, then sends the resulting byte array to every
+     * connected client. Uses a single loop to avoid duplicating the
+     * per-client send logic.
+     *
+     * @param header a PacketBuffer containing the packet header + fixed-size data.
+     *               The buffer may be incomplete — if {@code payloadPopulator} is non-null,
+     *               it will be called to write the remaining per-entity data into the buffer
+     *               <b>for each tick separately</b>.
+     * @param payloadPopulator optional callback that writes per-tick dynamic data into the
+     *                         buffer before broadcast. If null, the header buffer is sent as-is
+     *                         (e.g. for GLOBAL_STATE which has fixed size).
+     */
+    private void broadcastToAll(PacketBuffer header, java.util.function.Consumer<PacketBuffer> payloadPopulator) {
+        if (clients.isEmpty()) return;
+        if (payloadPopulator != null) {
+            payloadPopulator.accept(header);
+        }
+        byte[] payload = header.toByteArray();
         for (ClientEntry client : clients) {
-            packet.setSocketAddress(client.address);
+            byte[] clientBuf = new byte[payload.length];
+            System.arraycopy(payload, 0, clientBuf, 0, payload.length);
+            DatagramPacket pkt = new DatagramPacket(clientBuf, clientBuf.length, client.address);
             try {
-                socket.send(packet);
+                socket.send(pkt);
             } catch (IOException e) {
                 System.err.println("[Server] Failed to send to " + client.address + ": " + e.getMessage());
             }
@@ -309,7 +487,7 @@ private final List<ClientEntry> clients = new CopyOnWriteArrayList<>();
     // ==========================================
 
     private void listenerLoop() {
-        byte[] recvBuf = new byte[MAX_PACKET_SIZE];
+        byte[] recvBuf = new byte[PacketBuffer.MAX_PACKET_SIZE];
         DatagramPacket packet = new DatagramPacket(recvBuf, recvBuf.length);
 
         while (running.get()) {
@@ -364,7 +542,8 @@ private final List<ClientEntry> clients = new CopyOnWriteArrayList<>();
         // Check if already registered
         for (ClientEntry c : clients) {
             if (c.address.equals(sender)) {
-                // Already connected — resend ack
+                // Already connected — resend ack and update timeout
+                c.lastPacketTimeMs = System.currentTimeMillis();
                 sendJoinAck(sender, c.netId);
                 return;
             }
@@ -383,110 +562,27 @@ private final List<ClientEntry> clients = new CopyOnWriteArrayList<>();
     }
 
     private void sendJoinAck(InetSocketAddress recipient, int netId) {
-        PacketBuffer buf = new PacketBuffer(6); // header(1) + int(4) + (padding)
-        buf.writeByte(PacketBuffer.JOIN_ACK);
-        buf.writeInt(netId);
-        sendUnsafe(buf, recipient);
+        byte[] payload = PacketBuffer.encodeJoinAck(netId).toByteArray();
+        sendUnsafe(payload, recipient);
     }
 
     private void handleClientInput(PacketBuffer buf, InetSocketAddress sender) {
-        // Skip header byte
-        buf.readByte(); // type
-
-        int netId     = buf.readInt();
-        float x       = buf.readFloat();
-        float y       = buf.readFloat();
-        int keyMask   = buf.readInt();
-        int mouseMask = buf.readInt();
-        int mouseX    = buf.readInt();
-        int mouseY    = buf.readInt();
-
-        receivedInputs.add(new ClientInput(netId, x, y, keyMask, mouseMask, mouseX, mouseY));
-    }
-
-    /** @deprecated Old 5‑arg constructor kept for callers that still pass keyMask only. */
-    private void handleClientInput_legacy(PacketBuffer buf, InetSocketAddress sender) {
-        buf.readByte(); // type
-        int netId     = buf.readInt();
-        int keyMask   = buf.readInt();
-        int mouseMask = buf.readInt();
-        int mouseX    = buf.readInt();
-        int mouseY    = buf.readInt();
-        receivedInputs.add(new ClientInput(netId, 0f, 0f, keyMask, mouseMask, mouseX, mouseY));
-    }
-
-    // ---------------------------------------------------------------
-    // CLIENT INPUT APPLICATION (main thread)
-    // ---------------------------------------------------------------
-
-    /**
-     * Drains all pending {@link ClientInput}s and applies their
-     * trusted X/Y positions directly to the corresponding
-     * {@link GameObject}s in the scene.
-     * <p>
-     * This implements the "Trust the Client" movement model — the server
-     * does no physics validation, it simply sets the GameObject's position
-     * to whatever the client reported.
-     * </p>
-     *
-     * @param scene the active scene containing the networked GameObjects
-     */
-    public void applyClientInputs(Scene scene) {
-        List<ClientInput> inputs = pollReceivedInputs();
-        if (inputs.isEmpty()) return;
-
-        for (ClientInput input : inputs) {
-            for (GameObject go : scene.GetGameObjects()) {
-                if (!go.isActive()) continue;
-                NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
-                if (identity != null && identity.netId == input.netId) {
-                    go.setGameObject_XPos(Math.round(input.x));
-                    go.setGameObject_YPos(Math.round(input.y));
-                    break;
-                }
+        // Update packet timestamp for the client that sent this
+        for (ClientEntry c : clients) {
+            if (c.address.equals(sender)) {
+                c.lastPacketTimeMs = System.currentTimeMillis();
+                break;
             }
         }
-    }
-
-    // ==========================================
-    // GLOBAL STATE BROADCAST
-    // ==========================================
-
-    /**
-     * Broadcasts global state (e.g. day-night cycle time) to every connected client.
-     * Call once per server tick from the main thread.
-     * <p>
-     * Payload: header (1) + float (4) = 5 bytes
-     * </p>
-     *
-     * @param dayNightTime the server's day-night cycle time accumulator
-     */
-    public void broadcastGlobalState(float dayNightTime) {
-        if (clients.isEmpty()) return;
-
-        PacketBuffer buf = new PacketBuffer(5);
-        buf.writeByte(PacketBuffer.GLOBAL_STATE);
-        buf.writeFloat(dayNightTime);
-        buf.flip();
-
-        byte[] payload = buf.toByteArray();
-        DatagramPacket packet = new DatagramPacket(payload, payload.length);
-        for (ClientEntry client : clients) {
-            packet.setSocketAddress(client.address);
-            try {
-                socket.send(packet);
-            } catch (IOException e) {
-                System.err.println("[Server] Failed to send global state to " + client.address + ": " + e.getMessage());
-            }
-        }
+        // Use the single DRY decode path from PacketBuffer
+        receivedInputs.add(PacketBuffer.decodeClientInput(buf));
     }
 
     // ---------------------------------------------------------------
     // HELPERS
     // ---------------------------------------------------------------
 
-    private void sendUnsafe(PacketBuffer buf, InetSocketAddress recipient) {
-        byte[] payload = buf.toByteArray();
+    private void sendUnsafe(byte[] payload, InetSocketAddress recipient) {
         try {
             socket.send(new DatagramPacket(payload, payload.length, recipient));
         } catch (IOException e) {

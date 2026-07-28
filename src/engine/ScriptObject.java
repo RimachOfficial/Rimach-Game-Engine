@@ -98,6 +98,48 @@ public interface ScriptObject {
     default int getRenderOrder() { return 0; }
 
     // ==========================================
+    // NETWORK SYNCHRONIZATION
+    // ==========================================
+
+    /**
+     * Writes this component's syncable state into the given packet buffer
+     * for transmission over the network.
+     * <p>
+     * The default implementation uses {@link engine.net.SyncSerializer#serialize}
+     * to auto-serialize all public non-transient fields of primitive,
+     * {@link String}, or {@link java.awt.Color} types.
+     * </p>
+     *
+     * <p>Override this method for components with complex field types
+     * (e.g. {@code HashMap}, {@code AnimationClip[]}). Call
+     * {@code NetworkSyncable.super.writeSyncData(buf)} first to handle
+     * primitive fields, then write complex fields manually.</p>
+     *
+     * @param buf the target packet buffer
+     */
+    default void writeSyncData(engine.net.PacketBuffer buf) {
+        engine.net.SyncSerializer.serialize(this, buf);
+    }
+
+    /**
+     * Reads this component's syncable state from the given packet buffer
+     * and applies it locally.
+     * <p>
+     * The default implementation uses {@link engine.net.SyncSerializer#deserialize}
+     * to auto-deserialize all public non-transient fields.
+     * </p>
+     *
+     * <p>Override this method if you overrode {@link #writeSyncData(PacketBuffer)}
+     * for custom serialization. Call {@code super.readSyncData(buf)} to handle
+     * the primitive fields, then read complex fields manually.</p>
+     *
+     * @param buf the source packet buffer
+     */
+    default void readSyncData(engine.net.PacketBuffer buf) {
+        engine.net.SyncSerializer.deserialize(this, buf);
+    }
+
+    // ==========================================
     // SPRITE BATCHING UTILITY
     // ==========================================
 

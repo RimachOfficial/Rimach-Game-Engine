@@ -93,21 +93,8 @@ public class PlayerController implements ScriptObject {
 
     @Override
     public void LateUpdate(GameObject parent) {
-        // === Send the final calculated position to the server ===
-        engine.net.ClientNetworkManager cm = engine.EngineContext.getClientNetwork();
-        if (cm != null && cm.isConnected()) {
-            InputManager input = InputManager.getCurrent();
-            if (input != null) {
-                cm.sendClientInput(
-                    parent.getGameObject_XPos(),
-                    parent.getGameObject_YPos(),
-                    input.getKeyMask(),
-                    input.getMouseMask(),
-                    input.getMouseX(),
-                    input.getMouseY()
-                );
-            }
-        }
+        // Network input is sent centrally by StandalonePlayer's game loop.
+        // This LateUpdate is intentionally left empty to avoid double-sending.
     }
 
     @Override

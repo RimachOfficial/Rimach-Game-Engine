@@ -52,8 +52,8 @@ public class HealthSystem implements ScriptObject {
     // ==========================================
     // RUNTIME STATE (transient — not serialized)
     // ==========================================
-    /** Current health (visible in inspector as read-only during play). */
-    public transient int currentHealth;
+    /** Current health. Visible in inspector as read-only during play, synced over network. */
+    public int currentHealth;
     private transient boolean invincible = false;
     private transient boolean isDead = false;
     private transient float flashTimer = 0f;

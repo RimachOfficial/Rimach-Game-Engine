@@ -15,6 +15,7 @@ import engine.CollisionSystem;
 import engine.DebugOverlay;
 import engine.EngineContext;
 import engine.FpsTracker;
+import engine.GameConfig;
 import engine.GameLoop;
 import engine.GameLoopRunner;
 import engine.GameObject;
@@ -22,6 +23,7 @@ import engine.InputManager;
 import engine.LightSystem;
 import engine.Scene;
 import engine.SceneRenderer;
+import engine.SceneUpdater;
 import engine.net.ClientNetworkManager;
 import engine.net.ServerNetworkManager;
 
@@ -71,8 +73,8 @@ public class StandalonePlayer {
     private static final int DEFAULT_WIDTH  = 768;
     private static final int DEFAULT_HEIGHT = 432;
 
-    /** Server tick rate for broadcasting world snapshots (Hz). */
-    private static final int SERVER_TICK_RATE = 20;
+    /** Server tick rate for broadcasting world snapshots (Hz). Shared with NetworkTransform. */
+    private static final int SERVER_TICK_RATE = engine.GameConfig.DEFAULT_TICK_RATE;
 
     // ==========================================
     // STATE
@@ -228,9 +230,12 @@ public class StandalonePlayer {
         }
 
         // Initialize EngineContext so scripts can resolve it
-        EngineContext.initialize(new CollisionSystem(), scene);
+        engine.CollisionSystem serverCollision = new CollisionSystem();
+        EngineContext.initialize(serverCollision, scene);
 
-        // Start the server
+        // Strip all client-local (unsynced) components from the scene
+        // (Tilemap registration happens automatically each tick via SceneUpdater.updateFrame)
+        // so the headless server only runs server-authoritative scripts
         ServerNetworkManager server = new ServerNetworkManager();
         try {
             server.start();
@@ -238,12 +243,15 @@ public class StandalonePlayer {
             System.err.println("FATAL: Could not start server: " + e.getMessage());
             System.exit(1);
         }
+        server.stripUnsyncedComponentsFromScene(scene);
+
+        System.out.println("[Server] Stripped unsynced (client-local) components from scene.");
 
         EngineContext.setServerNetwork(server);
 
-        System.out.println("[Server] Listening for clients on port " + ServerNetworkManager.DEFAULT_PORT);
+        System.out.println("[Server] Listening for clients on port " + engine.GameConfig.DEFAULT_PORT);
 
-        // Run the 20 Hz server tick loop
+        // Run the server tick loop at the configured rate
         final long TICK_INTERVAL_NS = 1_000_000_000L / SERVER_TICK_RATE;
         long lastTick = System.nanoTime();
 
@@ -253,7 +261,7 @@ public class StandalonePlayer {
 
             if (elapsed >= TICK_INTERVAL_NS) {
                 lastTick = now;
-                serverTick(server, scene);
+                serverTick(server, scene, serverCollision);
             } else {
                 // Yield to avoid busy-waiting
                 long sleepNs = TICK_INTERVAL_NS - elapsed - 200_000;
@@ -269,75 +277,28 @@ public class StandalonePlayer {
         }
     }
 
-    /** Server-side day-night time accumulator. */
-    private static float serverDayNightTime = 0f;
-
     /**
-     * Executes one server tick: spawn pending players, apply client inputs,
-     * run enemy AI, update day-night cycle, and broadcast world snapshots
-     * + global state.
+     * Executes one server tick: delegates to {@link ServerNetworkManager#serverTick}.
+     * The global time provider (DayNightCycle time) is resolved from the scene
+     * by component lookup and passed to the server as a {@link java.util.function.Supplier}.
      */
-    private static void serverTick(ServerNetworkManager server, Scene scene) {
-        // 1. Spawn any new players that just connected
-        server.processPendingSpawns(scene);
-
-        // 2. Apply all the movement updates sent by the clients
-        server.applyClientInputs(scene);
-
-        // 3. Find the nearest client player for enemy AI (headless server)
-        java.util.List<GameObject> clientPlayers = new java.util.ArrayList<>();
-        for (GameObject go : scene.GetGameObjects()) {
-            engine.net.NetworkIdentity ni = go.GetComponent(engine.net.NetworkIdentity.class);
-            if (ni != null && ni.isLocalPlayer) {
-                clientPlayers.add(go);
+    private static void serverTick(ServerNetworkManager server, Scene scene, CollisionSystem collSys) {
+        // Provide the global time (day-night) via a callback that finds
+        // the component each tick. The server has no direct dependency on DayNightCycle.
+        // Also inject a scene-update callback to decouple the server from SceneUpdater.
+        server.serverTick(scene, () -> {
+            for (GameObject go : scene.GetGameObjects()) {
+                components.DayNightCycle dnc = go.GetComponent(components.DayNightCycle.class);
+                if (dnc != null) {
+                    return dnc.getTime();
+                }
             }
-        }
-        // Pick the first client player as the reference for enemy AI
-        if (!clientPlayers.isEmpty()) {
-            userScripts.EnemyAI.serverPlayerRef = clientPlayers.get(0);
-        } else {
-            userScripts.EnemyAI.serverPlayerRef = null;
-        }
-
-        // 4. Run enemy AI on the server (FixedUpdate for all EnemyAI instances)
-        for (GameObject go : scene.GetGameObjects()) {
-            if (!go.isActive()) continue;
-            userScripts.EnemyAI enemy = go.GetComponent(userScripts.EnemyAI.class);
-            if (enemy != null) {
-                enemy.FixedUpdate(go);
-                enemy.Update(go);
+            return null; // no DayNightCycle in scene
+        }, () -> {
+            if (collSys != null) {
+                SceneUpdater.updateFrame(collSys, scene);
             }
-        }
-
-        // 5. Tick the day-night cycle on the server
-        float TICK_SEC = 1.0f / SERVER_TICK_RATE;
-        // Find any DayNightCycle component and advance it
-        components.DayNightCycle dnc = null;
-        for (GameObject go : scene.GetGameObjects()) {
-            dnc = go.GetComponent(components.DayNightCycle.class);
-            if (dnc != null) break;
-        }
-        if (dnc != null) {
-            // Advance the day-night cycle at the configured speed
-            dnc.setTime(dnc.getTime() + TICK_SEC * dnc.speed);
-            // Apply to LightSystem on the server (so shadows match)
-            float level = (float) (Math.sin(dnc.getTime()) * 0.5 + 0.5);
-            engine.LightSystem.setAmbientLevel(level);
-        }
-
-        // 6. Broadcast the updated world state to everyone
-        java.util.List<GameObject> networked = new java.util.ArrayList<>();
-        for (GameObject go : scene.GetGameObjects()) {
-            if (go.GetComponent(engine.net.NetworkIdentity.class) != null) {
-                networked.add(go);
-            }
-        }
-        server.broadcastWorldSnapshot(networked, scene);
-
-        // 7. Broadcast global state (day-night time)
-        if (dnc != null) {
-            server.broadcastGlobalState(dnc.getTime());
-        }
+        });
     }
 
     // ==========================================
@@ -446,7 +407,7 @@ public class StandalonePlayer {
     public void startWithClient(String connectAddress) {
         // Parse host:port
         String host = "127.0.0.1";
-        int port = ServerNetworkManager.DEFAULT_PORT;
+        int port = engine.GameConfig.DEFAULT_PORT;
         int colonIdx = connectAddress.lastIndexOf(':');
         if (colonIdx > 0) {
             host = connectAddress.substring(0, colonIdx);
@@ -470,24 +431,19 @@ public class StandalonePlayer {
 
         EngineContext.setClientNetwork(clientManager);
 
-        // 1. Strip remote PLAYER objects from the scene.
-        //    Objects with netId >= 1000 (like the enemy) are kept in the scene
-        //    because they have pre-configured components that snapshots will update.
-        //    Remote player objects (netId 1..999, isLocalPlayer=false) are stripped
-        //    and re-spawned by applySnapshotsToScene with cloned components.
-        java.util.List<GameObject> toRemove = new java.util.ArrayList<>();
-        for (GameObject go : activeScene.GetGameObjects()) {
-            engine.net.NetworkIdentity ni = go.GetComponent(engine.net.NetworkIdentity.class);
-            if (ni != null && !ni.isLocalPlayer && ni.netId < 1000) {
-                toRemove.add(go);
-            }
-        }
-        for (GameObject go : toRemove) {
-            activeScene.remove_GameObject(go);
-            System.out.println("[Client] Removed remote networked object: " + go.Get_GameObjectName());
-        }
+        // 1. Strip remote PLAYER objects from the scene (delegated to ClientNetworkManager).
+        //    Objects with netId >= PacketBuffer.THRESHOLD_PREASSIGNED (like the enemy with netId=1000)
+        //    are kept. Remote player objects (netId 1..THRESHOLD_PREASSIGNED-1) are
+        //    removed and re-spawned by applySnapshotsToScene with cloned components.
+        ClientNetworkManager.stripRemotePlayerObjects(activeScene);
 
-        // 2. Assign netId to the local player's NetworkIdentity
+        // 2. Strip server-authoritative (synced) components from pre-assigned entities
+        //    (netId >= THRESHOLD_PREASSIGNED) so server-driven AI (e.g. EnemyAI) does not
+        //    run locally on the client. Their positions are driven by server snapshots
+        //    via NetworkTransform.
+        ClientNetworkManager.stripPreAssignedSyncedComponents(activeScene);
+
+        // 3. Assign netId to the local player's NetworkIdentity
         for (GameObject go : activeScene.GetGameObjects()) {
             engine.net.NetworkIdentity ni = go.GetComponent(engine.net.NetworkIdentity.class);
             if (ni != null && ni.isLocalPlayer) {
@@ -535,9 +491,14 @@ public class StandalonePlayer {
                 }
             }
 
-            // === Drain network snapshots ===
+            // === Drain network snapshots (positions) ===
             if (clientManager != null && clientManager.isConnected()) {
                 clientManager.applySnapshotsToScene(activeScene);
+            }
+
+            // === Drain component state packets (field-level sync) ===
+            if (clientManager != null && clientManager.isConnected()) {
+                clientManager.applyComponentStatesToScene(activeScene);
             }
         });
 
