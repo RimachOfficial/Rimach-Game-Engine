@@ -107,9 +107,6 @@ public final class LightSystem {
      */
     private static final java.util.Stack<Path2D.Float> pathPool = new java.util.Stack<>();
 
-    /** Thread-local reusable list for shadow polygons to avoid per-frame allocation. */
-    private static final java.util.ArrayList<Path2D.Float> scratchPolys = new java.util.ArrayList<>();
-
     /**
      * Borrows an Area from the pool, or creates a new one if empty.
      * The caller must return it via {@link #returnArea(Area)}.

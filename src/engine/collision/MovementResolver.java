@@ -3,7 +3,6 @@ package engine.collision;
 import components.TilemapComponent;
 import engine.GameObject;
 import engine.math.BoundingBox;
-import java.util.ArrayList;
 import java.util.Map;
 
 /**
@@ -16,13 +15,6 @@ import java.util.Map;
 public final class MovementResolver {
 
     private MovementResolver() {}
-
-    /**
-     * Thread-local reusable buffer for collision candidates.
-     * Eliminates per-call ArrayList allocation in pushToContactX/Y.
-     */
-    private static final ThreadLocal<ArrayList<ColliderEntry>> candidatesPool =
-        ThreadLocal.withInitial(ArrayList::new);
 
     /**
      * Attempts to move the given GameObject by (dx, dy) with per-axis slide

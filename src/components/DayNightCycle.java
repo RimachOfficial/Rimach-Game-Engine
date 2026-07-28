@@ -4,7 +4,6 @@ import engine.GameObject;
 import engine.ScriptObject;
 import engine.EngineContext;
 import engine.LightSystem;
-import java.awt.Graphics2D;
 
 /**
  * Native component that creates a smooth day/night cycle by oscillating

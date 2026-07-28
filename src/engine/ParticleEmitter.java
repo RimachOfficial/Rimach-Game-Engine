@@ -5,11 +5,8 @@ import engine.particles.ParticleSimulator;
 import engine.particles.ParticleRenderer;
 import engine.particles.ParticleSnapshot;
 
-import java.awt.Color;
 import java.awt.Graphics2D;
 import java.util.Random;
-import engine.Camera;
-import engine.ScreenShake;
 
 /**
  * Static particle system for visual effects (blood, smoke, muzzle flash, dust).

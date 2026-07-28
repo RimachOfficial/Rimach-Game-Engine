@@ -100,7 +100,6 @@ public class TestLightSystem {
         assertTrue("LightComponent: flicker radius <= 220", r <= 220f);
 
         // Also verify it changes over time (two calls should differ after a delay)
-        float r1 = lc.getEffectiveRadius();
         try { Thread.sleep(50); } catch (InterruptedException e) {}
         float r2 = lc.getEffectiveRadius();
         // With speed=5 and 50ms delay, phase changes by 0.25 rad, so sin changes

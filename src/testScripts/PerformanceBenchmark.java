@@ -2,21 +2,17 @@ package testScripts;
 
 import engine.*;
 import engine.collision.ColliderEntry;
-import engine.collision.MovementResolver;
 import engine.collision.SpatialGrid;
 import engine.math.BoundingBox;
 import engine.pathfinding.AStarSolver;
 import engine.Pathfinding.WalkableCallback;
 import engine.particles.ParticleConfig;
 import engine.particles.ParticleRenderer;
-import engine.particles.ParticleSimulator;
 import engine.particles.ParticleSnapshot;
 
 import components.SpriteComponent;
 import components.UIColliderComponent;
 import components.LightComponent;
-import components.TilemapComponent;
-
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.RadialGradientPaint;
@@ -315,7 +311,7 @@ public class PerformanceBenchmark {
         float acc=0; for(int i=0;i<WARMUP;i++) acc+=MathUtils.lerp(0,100,0.5f);
         long s=System.nanoTime(); for(int i=0;i<ITERATIONS;i++) acc+=MathUtils.lerp(0,100,0.5f); long e=System.nanoTime();
         long s2=System.nanoTime(); for(int i=0;i<ITERATIONS;i++) acc+=0+(100-0)*0.5f; long e2=System.nanoTime();
-        report("MathUtils.lerp()",ITERATIONS,s,e); report("Inline lerp (reference)",ITERATIONS,s2,e2); passed++;
+        if(acc>-1){} report("MathUtils.lerp()",ITERATIONS,s,e); report("Inline lerp (reference)",ITERATIONS,s2,e2); passed++;
     }
 
     private void benchMathUtilsPowVsExp() {
@@ -323,7 +319,7 @@ public class PerformanceBenchmark {
         long s=System.nanoTime(); for(int i=0;i<ITERATIONS;i++) acc+=(float)Math.pow(0.9f,0.5f); long e=System.nanoTime();
         double lb=Math.log(0.9);
         long s2=System.nanoTime(); for(int i=0;i<ITERATIONS;i++) acc+=(float)Math.exp(lb*0.5f); long e2=System.nanoTime();
-        report("Math.pow(float, float)",ITERATIONS,s,e); report("Math.exp(Math.log(base)*exp)",ITERATIONS,s2,e2); passed++;
+        if(acc>-1){} report("Math.pow(float, float)",ITERATIONS,s,e); report("Math.exp(Math.log(base)*exp)",ITERATIONS,s2,e2); passed++;
     }
 
     private void benchAudioVolumeMath() {
@@ -408,9 +404,7 @@ public class PerformanceBenchmark {
         // Measure building shadow polys for 1 AABB (4 edges)
         List<Path2D.Float> polys = new ArrayList<>();
         // call via reflection-like approach: measure 4-edge AABB shadow construction
-        float lx=400, ly=300, bx=100, by=100, bw=50, bh=50, zoom=1;
-        // We use the same edge math as LightSystem.buildShadowForAABB
-        float extrude = 10000f * zoom;
+        float lx=400, ly=300, bx=100, by=100, bw=50, bh=50;
         // Just measure the edge dot product + polygon creation for 4 edges
         for (int w = 0; w < WARMUP; w++) {
             polys.clear();
@@ -444,14 +438,14 @@ public class PerformanceBenchmark {
 
     private void benchShadowPoly20Colliders() {
         Camera cam = new Camera(800,600); Camera.setCurrent(cam); cam.setZoom(1f);
-        List<Path2D.Float> polys = new ArrayList<>(); float lx=400, ly=300, zoom=1, extrude=10000f;
+        List<Path2D.Float> polys = new ArrayList<>(); float lx=400, ly=300, extrude=10000f;
         // Simulate 20 AABBs
         for (int w = 0; w < 100; w++) { polys.clear(); for (int c = 0; c < 20; c++) {
-            float bx=c*40+10, by=c*30+10, bw=30, bh=30;
+            float bx=c*40+10, by=c*30+10, bw=30;
             Path2D.Float p = new Path2D.Float(); p.moveTo(bx,by); p.lineTo(bx+bw,by); p.lineTo(lx+extrude,ly+extrude); p.closePath(); polys.add(p);
         }}
         long s = System.nanoTime(); for (int i = 0; i < 1000; i++) { polys.clear(); for (int c = 0; c < 20; c++) {
-            float bx=c*40, by=c*30, bw=30, bh=30;
+            float bx=c*40, by=c*30, bw=30;
             Path2D.Float p = new Path2D.Float(); p.moveTo(bx,by); p.lineTo(bx+bw,by); p.lineTo(lx+extrude,ly+extrude); p.closePath(); polys.add(p);
         }} long e = System.nanoTime();
         report("Light shadow poly 20 colliders", 1000, s, e); passed++;
@@ -487,7 +481,7 @@ public class PerformanceBenchmark {
         int W=20,H=20; boolean[][] collision = new boolean[W][H];
         for (int x=0;x<W;x++) for (int y=0;y<H;y++) collision[x][y] = (x+y)%3==0;
         List<Path2D.Float> polys = new ArrayList<>();
-        float lx=160, ly=160, radius=200, zoom=1;
+        float lx=160, ly=160, radius=200;
         int tw=16, th=16;
         int minCol=Math.max(0,(int)Math.floor((lx-radius)/tw)), maxCol=Math.min(W-1,(int)Math.floor((lx+radius-1)/tw));
         int minRow=Math.max(0,(int)Math.floor((ly-radius)/th)), maxRow=Math.min(H-1,(int)Math.floor((ly+radius-1)/th));
@@ -535,7 +529,6 @@ public class PerformanceBenchmark {
         // Measure the full geometry clip + 2-pass gradient fill (no screen rendering)
         Camera cam = new Camera(800,600); Camera.setCurrent(cam); cam.setZoom(1);
         LightComponent light = new LightComponent(); light.radius=200; light.intensity=1; light.color=Color.WHITE; light.castShadows=true;
-        GameObject parent = new GameObject(400,300,"L");
         BufferedImage lb = new BufferedImage(800,600,BufferedImage.TYPE_INT_ARGB); Graphics2D lg = lb.createGraphics();
         Ellipse2D.Float circle = new Ellipse2D.Float(200,100,400,400);
         Path2D.Float poly = new Path2D.Float(); poly.moveTo(300,250); poly.lineTo(350,250); poly.lineTo(300,300); poly.closePath();
@@ -658,11 +651,15 @@ public class PerformanceBenchmark {
         // Measure draining spawn queue items into arrays
         float[][] spawns = new float[1000][12];
         for (int i = 0; i < 1000; i++) { for (int j = 0; j < 12; j++) spawns[i][j]=j; }
+        @SuppressWarnings("unused")
+        float guard = spawns[999][11] + 1;
         for (int w = 0; w < 50; w++) {
+            @SuppressWarnings("unused")
             int idx = 0;
             for (int k = 0; k < 1000; k++) { idx++; }
         }
         long s = System.nanoTime(); for (int i = 0; i < 500; i++) {
+            @SuppressWarnings("unused")
             int idx = 0;
             for (int k = 0; k < 1000; k++) { idx++; }
         } long e = System.nanoTime();
@@ -832,9 +829,9 @@ public class PerformanceBenchmark {
             scene.Add_GameObjects(obj);
         }
         com.google.gson.Gson gson = ScriptObjectAdapter.createGson(true);
-        String json = gson.toJson(scene);
-        for (int w = 0; w < 50; w++) { json = gson.toJson(scene); }
-        long s = System.nanoTime(); for (int i = 0; i < 500; i++) { json = gson.toJson(scene); } long e = System.nanoTime();
+        gson.toJson(scene);
+        for (int w = 0; w < 50; w++) { gson.toJson(scene); }
+        long s = System.nanoTime(); for (int i = 0; i < 500; i++) { gson.toJson(scene); } long e = System.nanoTime();
         report("SceneSerializer JSON toJson (10 objs)", 500, s, e); passed++;
     }
 

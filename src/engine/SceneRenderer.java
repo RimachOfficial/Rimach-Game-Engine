@@ -1,10 +1,6 @@
 package engine;
 
-import engine.particles.ParticleRenderer;
-import engine.particles.ParticleSnapshot;
-
 import java.awt.Graphics2D;
-import java.awt.Toolkit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;

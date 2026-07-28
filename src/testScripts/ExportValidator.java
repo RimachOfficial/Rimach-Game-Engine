@@ -4,7 +4,6 @@ import engine.Camera;
 import engine.CollisionSystem;
 import engine.EngineContext;
 import engine.GameObject;
-import engine.InputManager;
 import engine.Scene;
 import engine.ScriptObject;
 import engine.SceneUpdater;
@@ -118,7 +117,6 @@ public class ExportValidator {
         System.out.print("[3/4] Running 120 game ticks... ");
         CollisionSystem cs = new CollisionSystem();
         Camera camera = new Camera(768, 576);
-        InputManager input = new InputManager();
         EngineContext.initialize(cs, scene);
 
         // Run 120 frames at 60fps (2 seconds of gameplay)
