@@ -1,8 +1,5 @@
 package main;
 
-import engine.net.NetworkedGameClient;
-import engine.net.NetPacket;
-
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
@@ -76,9 +73,6 @@ public class StandalonePlayer {
     private final boolean debugMode;
     private final transient FpsTracker fpsTracker = new FpsTracker();
 
-    /** Network client, non-null when --connect was used. */
-    private NetworkedGameClient netClient;
-
     // ==========================================
     // ENTRY POINT
     // ==========================================
@@ -133,9 +127,6 @@ public class StandalonePlayer {
         // === Parse CLI arguments ===
         String scenePath  = (bundleAppDir != null) ? bundleAppDir + "/scenes/DEMO_scene.json" : "scene.json";
         String assetsRoot = (bundleAppDir != null) ? bundleAppDir + "/assets" : "./assets";
-        String connectTo  = null;  // e.g. "localhost:54555"
-        String playerName = "Player";
-        String prefabName = "Player";
         boolean debugMode = false;
 
         for (int i = 0; i < args.length; i++) {
@@ -145,15 +136,6 @@ public class StandalonePlayer {
                     break;
                 case "--assets":
                     if (i + 1 < args.length) assetsRoot = args[++i];
-                    break;
-                case "--connect":
-                    if (i + 1 < args.length) connectTo = args[++i];
-                    break;
-                case "--name":
-                    if (i + 1 < args.length) playerName = args[++i];
-                    break;
-                case "--prefab":
-                    if (i + 1 < args.length) prefabName = args[++i];
                     break;
                 case "--debug":
                     debugMode = true;
@@ -173,17 +155,11 @@ public class StandalonePlayer {
         final String resolvedAssets = assetsRoot;
         final String resolvedScene  = scenePath;
         final boolean resolvedDebug = debugMode;
-        final String resolvedConnect = connectTo;
-        final String resolvedName = playerName;
-        final String resolvedPrefab = prefabName;
         SettingsManager.configureForStandalone(resolvedAssets);
 
         // === Launch on the EDT ===
         SwingUtilities.invokeLater(() -> {
             StandalonePlayer player = new StandalonePlayer(resolvedScene, resolvedDebug);
-            if (resolvedConnect != null) {
-                player.connectToServer(resolvedConnect, resolvedName, resolvedPrefab);
-            }
             player.start();
         });
     }
@@ -210,9 +186,6 @@ public class StandalonePlayer {
         System.out.println("Usage: StandalonePlayer [options]");
         System.out.println("  --scene <path>     Path to scene JSON file  (default: scene.json)");
         System.out.println("  --assets <dir>     Base assets directory     (default: ./assets)");
-        System.out.println("  --connect <host:port>  Connect to multiplayer server");
-        System.out.println("  --name <name>      Player name for multiplayer (default: Player)");
-        System.out.println("  --prefab <name>    Prefab name for player entity (default: Player)");
         System.out.println("  --debug            Enable debug HUD overlay  (default: off)");
         System.out.println("  --help, -h         Show this help message");
     }
@@ -253,36 +226,6 @@ public class StandalonePlayer {
     }
 
     // ==========================================
-    // NETWORKING
-    // ==========================================
-
-    /**
-     * Connects to a multiplayer server on a background thread.
-     * Updates the window title once connected.
-     */
-    private void connectToServer(String hostPort, String playerName, String prefabName) {
-        String[] parts = hostPort.split(":");
-        String host = parts[0];
-        int port = parts.length > 1 ? Integer.parseInt(parts[1]) : 54555;
-
-        netClient = new NetworkedGameClient(host, port, playerName, prefabName, activeScene);
-
-        new Thread(() -> {
-            System.out.println("[StandalonePlayer] Connecting to " + host + ":" + port + " ...");
-            boolean ok = netClient.connect();
-            if (ok) {
-                System.out.println("[StandalonePlayer] Connected! clientId=" + netClient.getClientId());
-                SwingUtilities.invokeLater(() ->
-                    frame.setTitle("Rimach Game — " + playerName + " (connected)"));
-            } else {
-                System.err.println("[StandalonePlayer] Failed to connect to server.");
-                SwingUtilities.invokeLater(() ->
-                    frame.setTitle("Rimach Game — DISCONNECTED"));
-            }
-        }, "Net-Connect").start();
-    }
-
-    // ==========================================
     // LIFE CYCLE
     // ==========================================
 
@@ -295,65 +238,11 @@ public class StandalonePlayer {
 
         fpsTracker.reset();
 
-        // If connected to a server, use a custom tick that sends input each frame
-        if (netClient != null) {
-            gameLoop = new GameLoop(dt -> {
-                GameLoopRunner.tick(dt, camera, collisionSystem, activeScene, inputManager);
-                sendInputToServer();
-            });
-            gameLoop.start(canvas::repaint);
-        } else {
-            gameLoop = GameLoopRunner.startSimple(
-                camera, collisionSystem, activeScene, inputManager, canvas::repaint);
-        }
-    }
-
-    /** Sends the current input state to the connected server. */
-    private void sendInputToServer() {
-        if (netClient == null || !netClient.isInGame()) return;
-        netClient.sendInput(
-            getKeysDownArray(),
-            getMouseDownArray(),
-            inputManager.getMouseX(),
-            inputManager.getMouseY());
-    }
-
-    /**
-     * Converts the InputManager's pressed-key set to a boolean array
-     * indexed by {@link java.awt.event.KeyEvent} key codes.
-     * The array is sized to cover VK_A through VK_Z (65-90) plus modifiers.
-     */
-    private static boolean[] getKeysDownArray() {
-        InputManager im = InputManager.getCurrent();
-        if (im == null) return new boolean[256];
-        boolean[] arr = new boolean[256];
-        // Use reflection to access pressedKeys — InputManager uses a Set<Integer>
-        // We can only check via isKeyDown. Scan common key codes.
-        for (int kc = 0; kc < 256; kc++) {
-            arr[kc] = im.isKeyDown(kc);
-        }
-        return arr;
-    }
-
-    /**
-     * Converts the InputManager's pressed-mouse set to a boolean array
-     * indexed by {@link java.awt.event.MouseEvent} button codes (1-3).
-     */
-    private static boolean[] getMouseDownArray() {
-        InputManager im = InputManager.getCurrent();
-        if (im == null) return new boolean[4];
-        boolean[] arr = new boolean[4];
-        for (int btn = 1; btn <= 3; btn++) {
-            arr[btn] = im.isMouseDown(btn);
-        }
-        return arr;
+        gameLoop = GameLoopRunner.startSimple(
+            camera, collisionSystem, activeScene, inputManager, canvas::repaint);
     }
 
     public void stop() {
-        if (netClient != null) {
-            netClient.disconnect();
-            netClient = null;
-        }
         fpsTracker.reset();
         GameLoopRunner.stop(gameLoop, () -> gameLoop = null);
     }

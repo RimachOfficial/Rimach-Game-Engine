@@ -37,6 +37,11 @@ public class GameObject {
     
     private ArrayList<ScriptObject> scripts = new ArrayList<>();
     
+    /** Incremented on every Add_Script / Remove_Script so external code can detect stale field caches. */
+    private transient int scriptVersion = 0;
+    
+    public int getScriptVersion() { return scriptVersion; }
+    
     public GameObject(int xPos, int yPos, String ObjectName) {
         this.x = xPos;
         this.y = yPos;
@@ -64,11 +69,13 @@ public class GameObject {
         
         scripts.add(script);
         renderScriptsDirty = true;
+        scriptVersion++;
     }
     
     public void Remove_Script(ScriptObject script) {
         scripts.remove(script);
         renderScriptsDirty = true;
+        scriptVersion++;
     }
     
     /**

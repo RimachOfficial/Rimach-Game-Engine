@@ -1,7 +1,5 @@
 package engine;
 
-import engine.net.NetworkManager;
-
 /**
  * Static context holding the runtime singletons for the engine.
  * <p>
@@ -67,11 +65,4 @@ public final class EngineContext {
         deltaSec = dt;
     }
 
-    /**
-     * Returns the NetworkManager singleton.
-     * Can be called from any engine or user code to access network state.
-     */
-    public static NetworkManager getNetworkManager() {
-        return NetworkManager.getInstance();
-    }
 }

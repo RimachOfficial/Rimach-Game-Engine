@@ -532,7 +532,8 @@ public class PropertiesWindowPanel extends JPanel {
             } catch (Exception ex) {
                 ex.printStackTrace();
                 JOptionPane.showMessageDialog(this, 
-                    "Failed to instantiate component.", "Reflection Error", JOptionPane.ERROR_MESSAGE);
+                    "Failed to instantiate component: " + ex.getMessage(),
+                    "Reflection Error", JOptionPane.ERROR_MESSAGE);
             }
         }
     }
