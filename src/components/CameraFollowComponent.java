@@ -68,8 +68,8 @@ public class CameraFollowComponent implements ScriptObject {
     /** Cached original camera speed before snap override. */
     private transient float originalCameraSpeed = -1f;
 
-    /** Cached original camera zoom before zoom override. */
-    private transient float originalZoom = -1f;
+    /** The base zoom to restore when zoom override is 0. Hardcoded to 1.0f (the engine's default). */
+    private static final float BASE_ZOOM = 1.0f;
 
     // Use a higher execution order so this runs after movement scripts (default order = 0)
     @Override
@@ -82,12 +82,9 @@ public class CameraFollowComponent implements ScriptObject {
         Camera cam = Camera.getCurrent();
         if (cam == null) return;
 
-        // Cache original camera values once for later restore
+        // Cache original camera speed once for later restore
         if (originalCameraSpeed < 0f) {
             originalCameraSpeed = cam.getSmoothSpeed();
-        }
-        if (originalZoom < 0f) {
-            originalZoom = cam.getZoom();
         }
 
         // Bind the camera's follow target to this GameObject
@@ -107,11 +104,14 @@ public class CameraFollowComponent implements ScriptObject {
             } else if (originalCameraSpeed > 0f) {
                 cam.setSmoothSpeed(originalCameraSpeed);
             }
-            // Apply zoom override if set, otherwise restore default
+            // Apply zoom override if set, otherwise restore the engine default.
+            // Always restore to a hardcoded 1.0f — never capture dynamically from
+            // the camera, because that value could be influenced by other scripts
+            // that ran earlier in the frame (order 0 vs our order 100).
             if (zoom > 0f) {
                 cam.setZoom(zoom);
-            } else if (originalZoom > 0f) {
-                cam.setZoom(originalZoom);
+            } else {
+                cam.setZoom(BASE_ZOOM);
             }
         }
     }

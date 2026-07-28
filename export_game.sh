@@ -206,6 +206,12 @@ if [ -f "$SCENE_COPY" ]; then
     sed -i 's|"/home/[a-zA-Z][a-zA-Z]*/|"|g' "$SCENE_COPY" 2>/dev/null || true
 fi
 
+# Copy the user's settings.properties so exported game uses the same
+# resolution, audio volumes, etc. as configured in Preferences.
+if [ -f "settings.properties" ]; then
+    cp "settings.properties" "$BUILD_DIR/"
+fi
+
 echo -e "${COLOR_GREEN}  ✓ Assets and scene files copied${COLOR_RESET}"
 
 # =============================================
@@ -321,6 +327,11 @@ case "$PLATFORM" in
         fi
         if [ -d "assets/audio" ] && [ "$(ls -A assets/audio 2>/dev/null)" ]; then
             cp -r assets/audio/* "$OUTDIR/assets/audio/" 2>/dev/null || true
+        fi
+
+        # Copy user's settings.properties so exported game matches Preferences resolution
+        if [ -f "settings.properties" ]; then
+            cp "settings.properties" "$OUTDIR/"
         fi
 
         # Copy scene file

@@ -78,7 +78,7 @@ public class StandalonePlayer {
     // ==========================================
 
     public static void main(String[] args) {
-        // === Detect jpackage bundle root ===
+        // === Detect jpackage bundle root first ===
         // When launched via jpackage, the binary lives at <bundle>/bin/<name>
         // and the app resources are at <bundle>/lib/app/.
         String bundleAppDir = null;
@@ -96,6 +96,33 @@ public class StandalonePlayer {
                 }
             }
         }
+
+        // === Load user settings (resolution, audio volumes, etc.) ===
+        // Try the bundle's resource directory first (jpackage puts it in lib/app/),
+        // then fall back to CWD for development and Windows export.
+        if (bundleAppDir != null) {
+            java.io.File bundleSettings = new java.io.File(bundleAppDir, "settings.properties");
+            if (bundleSettings.isFile()) {
+                try (java.io.FileInputStream in = new java.io.FileInputStream(bundleSettings)) {
+                    java.util.Properties props = new java.util.Properties();
+                    props.load(in);
+                    // Apply loaded properties manually (avoid re-reading from CWD)
+                    applySettingsFromProperties(props);
+                } catch (java.io.IOException | NumberFormatException e) {
+                    // Fall through to default load
+                    SettingsManager.loadSettings();
+                }
+            } else {
+                SettingsManager.loadSettings();
+            }
+        } else {
+            SettingsManager.loadSettings();
+        }
+
+        // Re-sync GAME_WIDTH/GAME_HEIGHT from the loaded settings so the
+        // exported game matches the resolution configured in Preferences.
+        GAME_WIDTH  = SettingsManager.gameResWidth;
+        GAME_HEIGHT = SettingsManager.gameResHeight;
 
         // === Parse CLI arguments ===
         String scenePath  = (bundleAppDir != null) ? bundleAppDir + "/scenes/DEMO_scene.json" : "scene.json";
@@ -139,6 +166,24 @@ public class StandalonePlayer {
             StandalonePlayer player = new StandalonePlayer(resolvedScene, resolvedDebug);
             player.start();
         });
+    }
+
+    /**
+     * Applies settings from a Properties object to SettingsManager static fields,
+     * mirroring what {@link SettingsManager#loadSettings()} does.
+     * This avoids re-reading from a file when the properties are already loaded.
+     */
+    private static void applySettingsFromProperties(java.util.Properties props) {
+        SettingsManager.masterVolume = Float.parseFloat(props.getProperty("masterVolume", "1.0"));
+        SettingsManager.sfxVolume = Float.parseFloat(props.getProperty("sfxVolume", "1.0"));
+        SettingsManager.musicVolume = Float.parseFloat(props.getProperty("musicVolume", "1.0"));
+        SettingsManager.windowWidth = Integer.parseInt(props.getProperty("windowWidth", "1280"));
+        SettingsManager.windowHeight = Integer.parseInt(props.getProperty("windowHeight", "720"));
+        SettingsManager.globalScale = Float.parseFloat(props.getProperty("globalScale", "1.0"));
+        SettingsManager.baseFontSize = Integer.parseInt(props.getProperty("baseFontSize", "12"));
+        SettingsManager.isMaximized = Boolean.parseBoolean(props.getProperty("isMaximized", "false"));
+        SettingsManager.gameResWidth = Integer.parseInt(props.getProperty("gameResWidth", "768"));
+        SettingsManager.gameResHeight = Integer.parseInt(props.getProperty("gameResHeight", "432"));
     }
 
     private static void printUsage() {
