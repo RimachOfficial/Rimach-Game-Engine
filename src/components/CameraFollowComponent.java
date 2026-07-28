@@ -23,6 +23,7 @@ import java.awt.Graphics2D;
  *   <li><b>offsetX</b>, <b>offsetY</b> — additional world-space offset from the target's position</li>
  *   <li><b>snapOnStart</b> — if true, instantly snaps the camera to the target on scene load</li>
  *   <li><b>smoothSpeed</b> — overrides the camera's smooth speed while following this target</li>
+ *   <li><b>zoom</b> — overrides the camera's zoom level while following this target (0 = use camera default)</li>
  * </ul>
  */
 public class CameraFollowComponent implements ScriptObject {
@@ -52,6 +53,12 @@ public class CameraFollowComponent implements ScriptObject {
      */
     public float smoothSpeed = 0f;
 
+    /**
+     * Overrides the camera's zoom level while following this target.
+     * Set to 0 to use the camera's default zoom (usually 1.0).
+     */
+    public float zoom = 0f;
+
     // ==========================================
     // INTERNAL STATE
     // ==========================================
@@ -60,6 +67,9 @@ public class CameraFollowComponent implements ScriptObject {
 
     /** Cached original camera speed before snap override. */
     private transient float originalCameraSpeed = -1f;
+
+    /** Cached original camera zoom before zoom override. */
+    private transient float originalZoom = -1f;
 
     // Use a higher execution order so this runs after movement scripts (default order = 0)
     @Override
@@ -72,9 +82,12 @@ public class CameraFollowComponent implements ScriptObject {
         Camera cam = Camera.getCurrent();
         if (cam == null) return;
 
-        // Store original camera speed once so we can restore later
+        // Cache original camera values once for later restore
         if (originalCameraSpeed < 0f) {
             originalCameraSpeed = cam.getSmoothSpeed();
+        }
+        if (originalZoom < 0f) {
+            originalZoom = cam.getZoom();
         }
 
         // Bind the camera's follow target to this GameObject
@@ -84,12 +97,21 @@ public class CameraFollowComponent implements ScriptObject {
         if (snapOnStart && !hasSnapped) {
             hasSnapped = true;
             cam.setSmoothSpeed(1.0f);
+            if (zoom > 0f) {
+                cam.setZoom(zoom);
+            }
         } else {
             // Restore configured or original speed on subsequent frames
             if (smoothSpeed > 0f) {
                 cam.setSmoothSpeed(smoothSpeed);
             } else if (originalCameraSpeed > 0f) {
                 cam.setSmoothSpeed(originalCameraSpeed);
+            }
+            // Apply zoom override if set, otherwise restore default
+            if (zoom > 0f) {
+                cam.setZoom(zoom);
+            } else if (originalZoom > 0f) {
+                cam.setZoom(originalZoom);
             }
         }
     }

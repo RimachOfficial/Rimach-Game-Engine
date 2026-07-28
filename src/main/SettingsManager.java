@@ -25,6 +25,10 @@ public class SettingsManager {
     public static boolean isMaximized = false;
     public static Font uiFont = new Font("SansSerif", Font.PLAIN, baseFontSize);
 
+    /** Internal game resolution (width × height) — independent of window size. */
+    public static int gameResWidth  = 768;
+    public static int gameResHeight = 432;
+
     /** Base directory for texture files (relative to project root). */
     public static String texturesDir = "assets/textures/";
 
@@ -91,6 +95,8 @@ public class SettingsManager {
             globalScale = Float.parseFloat(props.getProperty("globalScale", "1.0"));
             baseFontSize = Integer.parseInt(props.getProperty("baseFontSize", "12"));
             isMaximized = Boolean.parseBoolean(props.getProperty("isMaximized", "false"));
+            gameResWidth  = Integer.parseInt(props.getProperty("gameResWidth", "768"));
+            gameResHeight = Integer.parseInt(props.getProperty("gameResHeight", "432"));
             
             uiFont = new Font("SansSerif", Font.PLAIN, baseFontSize);
         } catch (IOException | NumberFormatException e) {
@@ -109,6 +115,8 @@ public class SettingsManager {
         props.setProperty("globalScale", String.valueOf(globalScale));
         props.setProperty("baseFontSize", String.valueOf(baseFontSize));
         props.setProperty("isMaximized", String.valueOf(isMaximized));
+        props.setProperty("gameResWidth", String.valueOf(gameResWidth));
+        props.setProperty("gameResHeight", String.valueOf(gameResHeight));
 
         try (FileOutputStream out = new FileOutputStream(SETTINGS_FILE)) {
             props.store(out, "Rimach Engine Preferences");

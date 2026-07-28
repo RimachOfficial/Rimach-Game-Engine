@@ -2,6 +2,9 @@ package main;
 
 import java.awt.Color;
 import java.awt.Dimension;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.awt.image.BufferedImage;
 
 import javax.swing.JFrame;
 import javax.swing.JPanel;
@@ -48,9 +51,13 @@ public class StandalonePlayer {
     // CONSTANTS
     // ==========================================
 
-    /** Default screen dimensions (can be made configurable later). */
+    /** Fixed internal game resolution — independent of window size (from Settings). */
+    public static int GAME_WIDTH  = SettingsManager.gameResWidth;
+    public static int GAME_HEIGHT = SettingsManager.gameResHeight;
+
+    /** Default screen dimensions (initial window size, matches 16:9). */
     private static final int DEFAULT_WIDTH  = 768;
-    private static final int DEFAULT_HEIGHT = 576;
+    private static final int DEFAULT_HEIGHT = 432;
 
     // ==========================================
     // STATE
@@ -208,14 +215,95 @@ public class StandalonePlayer {
 
         private final transient java.util.ArrayList<GameObject> flatList = new java.util.ArrayList<>();
 
+        /** Off-screen buffer rendered at fixed game resolution, then scaled to panel. */
+        private transient BufferedImage gameBuffer;
+
         GameCanvas() {
             setBackground(Color.BLACK);
             setFocusable(true);
             setPreferredSize(new Dimension(DEFAULT_WIDTH, DEFAULT_HEIGHT));
 
             addKeyListener(inputManager);
-            addMouseListener(inputManager);
-            addMouseMotionListener(inputManager);
+
+            // Wrap mouse listeners to convert screen coords → game coords
+            addMouseListener(wrapMouseListener(inputManager));
+            addMouseMotionListener(wrapMouseMotionListener(inputManager));
+        }
+
+        // ==========================================
+        // MOUSE — Screen-to-game coordinate conversion
+        // ==========================================
+
+        private float pixelScaleX = 1f;
+        private float pixelScaleY = 1f;
+
+        private java.awt.event.MouseListener wrapMouseListener(
+                final java.awt.event.MouseListener target) {
+            return new java.awt.event.MouseAdapter() {
+                @Override public void mousePressed(java.awt.event.MouseEvent e) {
+                    target.mousePressed(convertMouseEvent(e));
+                }
+                @Override public void mouseReleased(java.awt.event.MouseEvent e) {
+                    target.mouseReleased(convertMouseEvent(e));
+                }
+                @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                    target.mouseClicked(convertMouseEvent(e));
+                }
+                @Override public void mouseEntered(java.awt.event.MouseEvent e) {
+                    target.mouseEntered(convertMouseEvent(e));
+                }
+                @Override public void mouseExited(java.awt.event.MouseEvent e) {
+                    target.mouseExited(convertMouseEvent(e));
+                }
+                private java.awt.event.MouseEvent convertMouseEvent(java.awt.event.MouseEvent e) {
+                    int gx = screenToGameX(e.getX());
+                    int gy = screenToGameY(e.getY());
+                    return new java.awt.event.MouseEvent(
+                        (java.awt.Component) e.getSource(), e.getID(), e.getWhen(),
+                        e.getModifiersEx(), gx, gy, e.getClickCount(),
+                        e.isPopupTrigger(), e.getButton());
+                }
+            };
+        }
+
+        private java.awt.event.MouseMotionListener wrapMouseMotionListener(
+                final java.awt.event.MouseMotionListener target) {
+            return new java.awt.event.MouseAdapter() {
+                @Override public void mouseMoved(java.awt.event.MouseEvent e) {
+                    target.mouseMoved(convertMouseEvent(e));
+                }
+                @Override public void mouseDragged(java.awt.event.MouseEvent e) {
+                    target.mouseDragged(convertMouseEvent(e));
+                }
+                private java.awt.event.MouseEvent convertMouseEvent(java.awt.event.MouseEvent e) {
+                    int gx = screenToGameX(e.getX());
+                    int gy = screenToGameY(e.getY());
+                    return new java.awt.event.MouseEvent(
+                        (java.awt.Component) e.getSource(), e.getID(), e.getWhen(),
+                        e.getModifiersEx(), gx, gy, e.getClickCount(),
+                        e.isPopupTrigger(), e.getButton());
+                }
+            };
+        }
+
+        private int screenToGameX(int screenX) {
+            int pw = getWidth();
+            int drawW = Math.round(GAME_WIDTH * pixelScaleX);
+            int offsetX = (pw - drawW) / 2;
+            int inDrawX = screenX - offsetX;
+            if (inDrawX < 0) inDrawX = 0;
+            if (inDrawX >= drawW) inDrawX = drawW - 1;
+            return Math.round(inDrawX / pixelScaleX);
+        }
+
+        private int screenToGameY(int screenY) {
+            int ph = getHeight();
+            int drawH = Math.round(GAME_HEIGHT * pixelScaleY);
+            int offsetY = (ph - drawH) / 2;
+            int inDrawY = screenY - offsetY;
+            if (inDrawY < 0) inDrawY = 0;
+            if (inDrawY >= drawH) inDrawY = drawH - 1;
+            return Math.round(inDrawY / pixelScaleY);
         }
 
         @Override
@@ -223,21 +311,68 @@ public class StandalonePlayer {
             super.paintComponent(g);
             if (activeScene == null || activeScene.GetGameObjects() == null) return;
 
-            java.awt.Graphics2D g2 = (java.awt.Graphics2D) g;
+            int panelW = getWidth();
+            int panelH = getHeight();
+            if (panelW <= 0 || panelH <= 0) return;
 
-            // Update viewport to match actual canvas size (handles resize)
-            camera.setViewportSize(getWidth(), getHeight());
+            // --- Letterboxed draw rect (maintain 16:9) ---
+            float gameAspect = (float) GAME_WIDTH / GAME_HEIGHT;
+            float panelAspect = (float) panelW / panelH;
 
-            SceneRenderer.renderScene(g2, camera, activeScene, flatList, true);
+            int drawW, drawH, drawX, drawY;
+            if (panelAspect > gameAspect) {
+                drawH = panelH;
+                drawW = Math.round(drawH * gameAspect);
+                drawX = (panelW - drawW) / 2;
+                drawY = 0;
+            } else {
+                drawW = panelW;
+                drawH = Math.round(drawW / gameAspect);
+                drawX = 0;
+                drawY = (panelH - drawH) / 2;
+            }
 
-            // -- Darkness overlay with dynamic lights --
-            // Lights self-register via LightComponent.Render() during SceneRenderer.renderScene().
-            LightSystem.render(g2, getWidth(), getHeight(), camera);
+            pixelScaleX = (float) drawW / GAME_WIDTH;
+            pixelScaleY = (float) drawH / GAME_HEIGHT;
 
-            // Record this completed frame for real FPS tracking (standalone version)
+            // --- Ensure off-screen buffer ---
+            if (gameBuffer == null || gameBuffer.getWidth() != GAME_WIDTH
+                                   || gameBuffer.getHeight() != GAME_HEIGHT) {
+                gameBuffer = new BufferedImage(GAME_WIDTH, GAME_HEIGHT, BufferedImage.TYPE_INT_ARGB);
+            }
+
+            // --- Render into fixed-resolution buffer ---
+            Graphics2D bg = gameBuffer.createGraphics();
+            try {
+                bg.setBackground(Color.BLACK);
+                bg.clearRect(0, 0, GAME_WIDTH, GAME_HEIGHT);
+
+                camera.setViewportSize(GAME_WIDTH, GAME_HEIGHT);
+
+                SceneRenderer.renderScene(bg, camera, activeScene, flatList, true);
+
+                LightSystem.render(bg, GAME_WIDTH, GAME_HEIGHT, camera);
+            } finally {
+                bg.dispose();
+            }
+
+            // --- Scale buffer to panel with nearest-neighbor ---
+            Graphics2D g2 = (Graphics2D) g;
+            Object oldAA = g2.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
+            Object oldInterp = g2.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+
+            g2.setColor(Color.BLACK);
+            g2.fillRect(0, 0, panelW, panelH);
+
+            g2.drawImage(gameBuffer, drawX, drawY, drawW, drawH, null);
+
+            if (oldAA != null) g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, oldAA);
+            if (oldInterp != null) g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, oldInterp);
+
+            // Render debug HUD overlay directly on panel (screen space, above the scaled buffer)
             fpsTracker.recordFrame();
-
-            // Render debug HUD overlay if in debug mode
             if (debugMode) {
                 DebugOverlay.render(g2, fpsTracker, gameLoop);
             }

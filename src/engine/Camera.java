@@ -127,9 +127,9 @@ public class Camera {
 
         // Compute desired position from follow target
         if (followTarget != null) {
-            // Center the camera on the target
-            float desiredX = followTarget.getGameObject_XPos() - viewportWidth / 2f;
-            float desiredY = followTarget.getGameObject_YPos() - viewportHeight / 2f;
+            // Center the camera on the target, accounting for zoom
+            float desiredX = followTarget.getGameObject_XPos() - viewportWidth / (2f * zoom);
+            float desiredY = followTarget.getGameObject_YPos() - viewportHeight / (2f * zoom);
 
             targetX = desiredX;
             targetY = desiredY;
