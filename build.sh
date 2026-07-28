@@ -28,6 +28,7 @@ SRC_DIRS=(
     "src/main"
     "src/userScripts"
     "src/testScripts"
+    "src/engine/net"
 )
 
 COLOR_GREEN='\033[0;32m'
