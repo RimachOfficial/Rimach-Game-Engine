@@ -1,5 +1,8 @@
 package engine;
 
+import engine.net.ClientNetworkManager;
+import engine.net.ServerNetworkManager;
+
 /**
  * Static context holding the runtime singletons for the engine.
  * <p>
@@ -18,6 +21,12 @@ public final class EngineContext {
     private static CollisionSystem collisionSystem;
     private static Scene activeScene;
     private static boolean initialized = false;
+
+    /** Network client (null when not in client mode). */
+    private static ClientNetworkManager clientNetwork;
+
+    /** Network server (null when not in server mode). */
+    private static ServerNetworkManager serverNetwork;
 
     /** Frame delta time in seconds, set each tick by the game loop. */
     private static float deltaSec = 1f / 60f;
@@ -47,6 +56,30 @@ public final class EngineContext {
     /** Returns {@code true} once {@link #initialize} has been called. */
     public static boolean isInitialized() {
         return initialized;
+    }
+
+    // ==========================================
+    // NETWORK ACCESSORS
+    // ==========================================
+
+    /** Sets the network client. Call before starting the game loop. */
+    public static void setClientNetwork(ClientNetworkManager net) {
+        clientNetwork = net;
+    }
+
+    /** Returns the network client, or null if not in client mode. */
+    public static ClientNetworkManager getClientNetwork() {
+        return clientNetwork;
+    }
+
+    /** Sets the network server. Call before starting the game loop. */
+    public static void setServerNetwork(ServerNetworkManager net) {
+        serverNetwork = net;
+    }
+
+    /** Returns the network server, or null if not in server mode. */
+    public static ServerNetworkManager getServerNetwork() {
+        return serverNetwork;
     }
 
     /**

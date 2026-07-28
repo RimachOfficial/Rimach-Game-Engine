@@ -61,6 +61,35 @@ public class InputManager implements KeyListener, MouseListener, MouseMotionList
     public int getMouseX() { return mouseX; }
     public int getMouseY() { return mouseY; }
 
+    // ==========================================
+    // BITMASK HELPERS (for network serialization)
+    // ==========================================
+
+    /**
+     * Returns a bitmask of all currently pressed key codes.
+     * Each bit position corresponds to a key code modulo 32.
+     * Note: this is a lossy compression — keys with the same
+     * code modulo 32 will collide. Sufficient for WASD/arrows.
+     */
+    public int getKeyMask() {
+        int mask = 0;
+        for (int code : pressedKeys) {
+            mask |= (1 << (code & 0x1F));
+        }
+        return mask;
+    }
+
+    /**
+     * Returns a bitmask of all currently pressed mouse buttons.
+     */
+    public int getMouseMask() {
+        int mask = 0;
+        for (int btn : pressedMouseButtons) {
+            mask |= (1 << btn);
+        }
+        return mask;
+    }
+
     // --- Swing Listener Implementations ---
 
     @Override

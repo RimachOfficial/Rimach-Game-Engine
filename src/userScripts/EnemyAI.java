@@ -85,6 +85,12 @@ public class EnemyAI implements ScriptObject {
     private static final List<EnemyAI> allZombies = new ArrayList<>();
 
     /**
+     * Server-side only: reference to the nearest client player for headless AI.
+     * Set by StandalonePlayer.serverTick() before calling FixedUpdate on the server.
+     */
+    public static transient GameObject serverPlayerRef = null;
+
+    /**
      * Clears the global zombie list. Call when the game loop stops
      * and old instances are no longer valid (e.g. scene reload).
      */
@@ -137,6 +143,10 @@ public class EnemyAI implements ScriptObject {
         }
 
         GameObject player = GameObject.Find(playerObjectName);
+        if (player == null) {
+            // On the server, player objects are named "ClientPlayer_N" — use the injected reference
+            player = serverPlayerRef;
+        }
         if (player == null) {
             state = State.RETURN;
             moveAlongReturnPath(parent);

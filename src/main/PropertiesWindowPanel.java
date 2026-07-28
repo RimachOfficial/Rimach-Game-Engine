@@ -485,7 +485,9 @@ public class PropertiesWindowPanel extends JPanel {
             "SFXPlayerComponent",
             "MusicPlayerComponent",
             "LightComponent",
-            "DayNightCycle"
+            "DayNightCycle",
+            "NetworkIdentity",
+            "NetworkTransform"
         };
         
         java.util.ArrayList<String> availableOptions = new java.util.ArrayList<>();
@@ -522,7 +524,13 @@ public class PropertiesWindowPanel extends JPanel {
         
         if (selectedComponent != null) {
             try {
-                Class<?> clazz = Class.forName("components." + selectedComponent);
+                // Network components live in engine.net package, not components.
+                Class<?> clazz;
+                if (selectedComponent.equals("NetworkIdentity") || selectedComponent.equals("NetworkTransform")) {
+                    clazz = Class.forName("engine.net." + selectedComponent);
+                } else {
+                    clazz = Class.forName("components." + selectedComponent);
+                }
                 ScriptObject newComp = (ScriptObject) clazz.getDeclaredConstructor().newInstance();
                 
                 targetObject.Add_Script(newComp);

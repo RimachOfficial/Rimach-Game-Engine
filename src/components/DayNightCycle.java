@@ -27,9 +27,31 @@ public class DayNightCycle implements ScriptObject {
     /** Internal timer, accumulated each frame. */
     private transient float time = 0f;
 
+    /** Returns the current time accumulator (for server broadcast). */
+    public float getTime() {
+        return time;
+    }
+
+    /**
+     * Sets the time accumulator directly (called by server when ticking).
+     * This allows the server to drive the day-night cycle.
+     */
+    public void setTime(float t) {
+        this.time = t;
+    }
+
     @Override
     public void Update(GameObject parent) {
-        time += EngineContext.getDeltaSec() * speed;
+        // If we're a networked client receiving GLOBAL_STATE from the server,
+        // the server drives the time. Check via EngineContext.
+        engine.net.ClientNetworkManager client = EngineContext.getClientNetwork();
+        if (client != null && client.isConnected() && client.hasServerDayNightTime()) {
+            // Use server time directly — no local accumulation
+            time = client.getServerDayNightTime();
+        } else {
+            time += EngineContext.getDeltaSec() * speed;
+        }
+
         // Oscillate between 0.0 and 1.0 using sine
         float level = (float) (Math.sin(time) * 0.5 + 0.5);
         LightSystem.setAmbientLevel(level);

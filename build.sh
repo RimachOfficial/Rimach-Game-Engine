@@ -247,11 +247,19 @@ if ! $SKIP_TESTS; then
         exit 1
     fi
 
-    # Run TestRunner via Java
-    java -cp "$CLASSES_DIR:$CLASSPATH" testScripts.TestRunner 2>&1 || {
+    # Run tests — suppress verbose individual test lines, show only summary
+    TMP_OUT=$(mktemp)
+    set +e  # temporarily disable exit-on-error so we capture the exit code
+    java -cp "$CLASSES_DIR:$CLASSPATH" testScripts.TestRunner > "$TMP_OUT" 2>&1
+    JAVA_EXIT=$?
+    set -e
+    # Print only the final totals line and any errors
+    grep -E "(Total:|Failed: [1-9]|Error)" "$TMP_OUT" || true
+    rm -f "$TMP_OUT"
+    if [ "$JAVA_EXIT" -ne 0 ]; then
         step_fail "Tests failed"
         exit 1
-    }
+    fi
     step_done "Tests passed"
 fi
 
