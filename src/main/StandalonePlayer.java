@@ -283,6 +283,10 @@ public class StandalonePlayer {
      * by component lookup and passed to the server as a {@link java.util.function.Supplier}.
      */
     private static void serverTick(ServerNetworkManager server, Scene scene, CollisionSystem collSys) {
+        // Set delta time so scripts like EnemyAI can use EngineContext.getDeltaSec()
+        // to advance timers. The server ticks at 20 Hz, so delta = 1/20 = 0.05s.
+        EngineContext.setDeltaSec(1.0f / GameConfig.DEFAULT_TICK_RATE);
+
         // Provide the global time (day-night) via a callback that finds
         // the component each tick. The server has no direct dependency on DayNightCycle.
         // Also inject a scene-update callback to decouple the server from SceneUpdater.

@@ -139,10 +139,22 @@ public class NetworkIdentity implements ScriptObject {
         if (go == null || script == null) return false;
         NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
         if (identity == null) return false;
+
+        // === Server-side check ===
+        // On the headless server, do NOT skip synced components — they are the
+        // authoritative copies that should run. Only client-local (synced=false)
+        // components should be skipped on the server (they were already stripped
+        // by stripClientLocalComponents() during scene init, but guard anyway).
+        if (engine.EngineContext.getServerNetwork() != null) {
+            return !identity.isComponentSynced(script);
+        }
+
         // Local player scripts always run on this client
         if (identity.isLocalPlayer) return false;
         // engine.net.* infrastructure is never skipped
         if (script.getClass().getName().startsWith("engine.net.")) return false;
+        // UIColliderComponent must always execute on the client (registers collider each frame)
+        if (script.getClass().getName().equals("components.UIColliderComponent")) return false;
         // If synced and not local player → remote proxy → skip execution
         return identity.isComponentSynced(script);
     }
@@ -168,6 +180,10 @@ public class NetworkIdentity implements ScriptObject {
         for (ScriptObject s : scripts) {
             if (s == this) continue;
             if (s.getClass().getName().startsWith("engine.net.")) continue;
+            // Never mark UIColliderComponent as a remote proxy — it needs to
+            // register itself via EarlyUpdate on every frame, even for remote
+            // entities, otherwise collision detection breaks for the client.
+            if (s.getClass().getName().equals("components.UIColliderComponent")) continue;
             if (isComponentSynced(s)) {
                 remoteProxyScripts.add(s);
             }

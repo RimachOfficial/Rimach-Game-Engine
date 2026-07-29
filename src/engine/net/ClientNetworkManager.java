@@ -374,8 +374,12 @@ public class ClientNetworkManager {
     public void applyComponentStates(Scene scene) {
         PacketBuffer.ComponentStateData cs;
         while ((cs = receivedComponentStates.poll()) != null) {
-            // Skip our own component state (local player driven by local input)
-            if (cs.netId == this.assignedNetId) continue;
+            // Do NOT skip the local player's own component state — we need to
+            // receive server-authoritative field updates like HealthSystem.currentHealth
+            // and EnemyAI.aiState. WORLD_SNAPSHOT already has its own guard to skip
+            // the local player's position (see applySnapshotEntries). COMPONENT_STATE
+            // only carries field-level data (health, AI state, etc.) which should come
+            // from the server for all entities including the local player.
 
             // Find the GameObject with matching netId
             for (GameObject go : scene.GetGameObjects()) {
