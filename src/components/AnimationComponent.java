@@ -65,6 +65,28 @@ public class AnimationComponent implements ScriptObject {
         /** If true, the clip restarts after the last frame. */
         public boolean loop;
 
+        @Override
+        public boolean equals(Object o) {
+            if (this == o) return true;
+            if (o == null || getClass() != o.getClass()) return false;
+            AnimationClip that = (AnimationClip) o;
+            if (name == null ? that.name != null : !name.equals(that.name)) return false;
+            if (frameWidth != that.frameWidth || frameHeight != that.frameHeight) return false;
+            if (Float.compare(that.frameDuration, frameDuration) != 0) return false;
+            if (loop != that.loop) return false;
+            if (!java.util.Arrays.equals(frameX, that.frameX)) return false;
+            return java.util.Arrays.equals(frameY, that.frameY);
+        }
+
+        @Override
+        public int hashCode() {
+            int result = name != null ? name.hashCode() : 0;
+            result = 31 * result + frameWidth;
+            result = 31 * result + frameHeight;
+            result = 31 * result + (loop ? 1 : 0);
+            return result;
+        }
+
         public AnimationClip() {}
 
         /**
@@ -112,7 +134,7 @@ public class AnimationComponent implements ScriptObject {
     // ==========================================
 
     /** All registered animation clips, keyed by name. */
-    private HashMap<String, AnimationClip> clips = new HashMap<>();
+    public HashMap<String, AnimationClip> clips = new HashMap<>();
 
     /** Index of the current frame within the active clip. */
     private transient int currentFrameIndex = 0;

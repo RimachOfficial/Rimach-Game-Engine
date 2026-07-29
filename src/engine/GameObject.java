@@ -99,13 +99,19 @@ public class GameObject {
      */
     public void runCombinedPhases() {
         for (ScriptObject s : this.scripts) {
-            s.FixedUpdate(this);
+            if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
+                s.FixedUpdate(this);
+            }
         }
         for (ScriptObject s : this.scripts) {
-            s.Update(this);
+            if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
+                s.Update(this);
+            }
         }
         for (ScriptObject s : this.scripts) {
-            s.LateUpdate(this);
+            if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
+                s.LateUpdate(this);
+            }
         }
         for (GameObject child : this.children) {
             child.runCombinedPhases();
@@ -135,7 +141,9 @@ public class GameObject {
     /** Runs EarlyUpdate on this object and all descendants. */
     public void runPhaseEarlyUpdate() {
         for (ScriptObject s : this.scripts) {
-            s.EarlyUpdate(this);
+            if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
+                s.EarlyUpdate(this);
+            }
         }
         for (GameObject child : this.children) {
             child.runPhaseEarlyUpdate();
@@ -145,7 +153,9 @@ public class GameObject {
     /** Runs Update on this object and all descendants. */
     public void runPhaseUpdate() {
         for (ScriptObject s : this.scripts) {
-            s.Update(this);
+            if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
+                s.Update(this);
+            }
         }
         for (GameObject child : this.children) {
             child.runPhaseUpdate();
@@ -155,7 +165,9 @@ public class GameObject {
     /** Runs LateUpdate on this object and all descendants. */
     public void runPhaseLateUpdate() {
         for (ScriptObject s : this.scripts) {
-            s.LateUpdate(this);
+            if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
+                s.LateUpdate(this);
+            }
         }
         for (GameObject child : this.children) {
             child.runPhaseLateUpdate();
@@ -165,7 +177,9 @@ public class GameObject {
     /** Runs FixedUpdate on this object and all descendants. */
     public void runPhaseFixedUpdate() {
         for (ScriptObject s : this.scripts) {
-            s.FixedUpdate(this);
+            if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
+                s.FixedUpdate(this);
+            }
         }
         for (GameObject child : this.children) {
             child.runPhaseFixedUpdate();

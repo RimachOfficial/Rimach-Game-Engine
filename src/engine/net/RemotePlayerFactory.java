@@ -114,9 +114,18 @@ public class RemotePlayerFactory {
     }
 
     /**
-     * Clones client-local (unsynced) components from the local player to the remote player.
-     * Components explicitly marked as synced=true in syncOverrides and engine.net.*
-     * infrastructure components are excluded.
+     * Clones ALL components from the local player to the remote player, including
+     * both client-local and server-authoritative (synced) components.
+     * <p>
+     * Synced components are kept on the remote player as <b>remote proxies</b>:
+     * they remain present to receive COMPONENT_STATE packets from the server,
+     * but their Update/FixedUpdate/EarlyUpdate/LateUpdate are skipped by the
+     * engine loops (checked via {@link engine.net.NetworkIdentity#shouldSkipOnClient}).
+     * </p>
+     * <p>
+     * engine.net.* infrastructure components (NetworkIdentity, NetworkTransform)
+     * are already attached to the remote player above and are NOT cloned.
+     * </p>
      */
     private void cloneLocalComponents(GameObject localPlayer, GameObject remotePlayer, int netId,
                                        NetworkIdentity remoteIdentity) {
@@ -124,16 +133,13 @@ public class RemotePlayerFactory {
         if (localIdentity == null) return;
 
         int clonedCount = 0;
+        int syncedCount = 0;
         for (ScriptObject script : localPlayer.getGameObjectScripts()) {
             String className = script.getClass().getName();
 
             // Skip engine.net.* — NetworkIdentity and NetworkTransform are
             // already attached to the remote player above
             if (className.startsWith("engine.net.")) {
-                continue;
-            }
-            // Skip components explicitly marked as server-authoritative (synced=true)
-            if (localIdentity.isComponentSynced(script)) {
                 continue;
             }
 
@@ -145,6 +151,12 @@ public class RemotePlayerFactory {
                     if (Modifier.isTransient(f.getModifiers())) continue;
                     f.set(cloned, f.get(script));
                 }
+
+                // Skip CameraFollowComponent — remote players must NEVER steal the camera
+                if (className.equals("components.CameraFollowComponent")) {
+                    continue;
+                }
+
                 // Override the color on UIShapeComponent so each remote player gets a unique color
                 if (className.equals("components.UIShapeComponent")) {
                     try {
@@ -154,16 +166,47 @@ public class RemotePlayerFactory {
                         // hexColor field not present — silently skip
                     }
                 }
+
+                // Fix AnimationComponent: copy the transient clips HashMap manually
+                if (className.equals("components.AnimationComponent")) {
+                    try {
+                        Field clipsField = cloned.getClass().getField("clips");
+                        Field origClipsField = script.getClass().getField("clips");
+                        clipsField.set(cloned, origClipsField.get(script));
+                    } catch (Exception ignored) {
+                        // clips field not present or not accessible — silently skip
+                    }
+                }
+
+                // Fix HealthSystem initial health for remote players: the clone copies currentHealth
+                // from the local template (scene JSON may set it to 0). Ensure it starts at maxHealth.
+                if (className.equals("userScripts.HealthSystem")) {
+                    try {
+                        Field maxHpField = cloned.getClass().getField("maxHealth");
+                        Field curHpField = cloned.getClass().getField("currentHealth");
+                        curHpField.set(cloned, maxHpField.getInt(cloned));
+                    } catch (Exception ignored) {
+                        // fields not present — silently skip
+                    }
+                }
+
                 remotePlayer.Add_Script(cloned);
                 clonedCount++;
+
+                // If synced, mark as remote proxy
+                if (localIdentity.isComponentSynced(script)) {
+                    syncedCount++;
+                }
             } catch (Exception e) {
                 System.err.println("[RemotePlayerFactory] Failed to clone component " + className + ": " + e.getMessage());
             }
         }
-        System.out.println("[RemotePlayerFactory] Cloned " + clonedCount + " component(s) for RemotePlayer_" + netId);
+        System.out.println("[RemotePlayerFactory] Cloned " + clonedCount + " component(s) for RemotePlayer_" + netId
+            + " (" + syncedCount + " synced as remote proxies)");
 
-        // Copy syncOverrides from local player (for future component queries)
+        // Copy syncOverrides from local player and mark synced scripts as remote proxies
         remoteIdentity.syncOverrides = new HashMap<>(localIdentity.syncOverrides);
+        remoteIdentity.markScriptsAsRemoteProxies(remotePlayer);
     }
 
     // ==========================================

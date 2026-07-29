@@ -4,6 +4,8 @@ import engine.GameObject;
 import engine.ScriptObject;
 import java.awt.Graphics2D;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * ScriptObject that assigns a network identity to a GameObject.
@@ -21,9 +23,13 @@ import java.util.HashMap;
  * </p>
  * <ul>
  *   <li><b>true</b> (or missing) → server-authoritative: runs on the server,
- *       stripped from remote clients. The client only receives position updates.</li>
- *   <li><b>false</b> → client-local: stripped from the server at load time,
- *       runs only on the client's local machine (e.g. visual effects, UI).</li>
+ *       kept on the client as a <b>remote proxy</b> (component is present but
+ *       its Update/FixedUpdate/EarlyUpdate/LateUpdate methods are skipped).
+ *       The client applies state from {@code COMPONENT_STATE} packets via
+ *       {@link ScriptObject#readSyncData(PacketBuffer)}.</li>
+ *   <li><b>false</b> → client-local: runs only on the client's local machine
+ *       (e.g. visual effects, UI, input handling). Stripped from the server
+ *       at load time.</li>
  * </ul>
  * <p>
  * Components in the {@code engine.net.*} package are always kept on both sides
@@ -61,6 +67,32 @@ public class NetworkIdentity implements ScriptObject {
     public HashMap<String, Boolean> syncOverrides = new HashMap<>();
 
     // ==========================================
+    // REMOTE PROXY TRACKING
+    // ==========================================
+
+    /**
+     * Set of scripts on this GameObject that are remote proxies.
+     * A remote proxy script is kept on the client (not stripped) but its
+     * Update/FixedUpdate/EarlyUpdate/LateUpdate are skipped — it only
+     * receives state from COMPONENT_STATE packets.
+     * <p>
+     * Populated by {@link #markScriptsAsRemoteProxies(GameObject)} which
+     * replaces the old destructive {@link #stripServerSyncedComponents(GameObject)}.
+     * </p>
+     */
+    private transient Set<ScriptObject> remoteProxyScripts = new HashSet<>();
+
+    /**
+     * Returns true if the given script is a remote proxy on this entity.
+     *
+     * @param script the script to check
+     * @return true if the script should be skipped for local execution
+     */
+    public boolean isRemoteProxy(ScriptObject script) {
+        return remoteProxyScripts.contains(script);
+    }
+
+    // ==========================================
     // SYNC QUERY
     // ==========================================
 
@@ -76,7 +108,7 @@ public class NetworkIdentity implements ScriptObject {
         String className = script.getClass().getName();
         // engine.net.* components are always kept on both sides (infrastructure)
         if (className.startsWith("engine.net.")) {
-            return true;
+            return false; // Infrastructure — never skip
         }
         // Check explicit overrides
         Boolean override = syncOverrides.get(className);
@@ -85,6 +117,61 @@ public class NetworkIdentity implements ScriptObject {
         }
         // Default: synced
         return true;
+    }
+
+    /**
+     * Returns true if the given script should be skipped during local execution
+     * on the client (i.e., it's a remote proxy).
+     * <p>
+     * A script qualifies as a remote proxy if ALL of the following are true:
+     * <ol>
+     *   <li>This entity is NOT the local player ({@code isLocalPlayer == false})</li>
+     *   <li>The script is marked as synced (server-authoritative)</li>
+     *   <li>The script is NOT an {@code engine.net.*} infrastructure component</li>
+     * </ol>
+     * </p>
+     *
+     * @param go     the GameObject containing the script
+     * @param script the script to check
+     * @return true if the script should be skipped on the client
+     */
+    public static boolean shouldSkipOnClient(GameObject go, ScriptObject script) {
+        if (go == null || script == null) return false;
+        NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
+        if (identity == null) return false;
+        // Local player scripts always run on this client
+        if (identity.isLocalPlayer) return false;
+        // engine.net.* infrastructure is never skipped
+        if (script.getClass().getName().startsWith("engine.net.")) return false;
+        // If synced and not local player → remote proxy → skip execution
+        return identity.isComponentSynced(script);
+    }
+
+    // ==========================================
+    // COMPONENT STRIPPING (REPLACED)
+    // ==========================================
+
+    /**
+     * Instead of removing server-authoritative components from the client,
+     * marks them as remote proxies so their Update/FixedUpdate/EarlyUpdate/LateUpdate
+     * are skipped but they remain on the client to receive COMPONENT_STATE packets.
+     * <p>
+     * Called on the <b>client</b> for remote entities to turn server-authoritative
+     * components into remote proxies. NetworkIdentity and engine.net.* infrastructure
+     * are always preserved and never proxied.
+     * </p>
+     *
+     * @param go the GameObject whose synced components should become remote proxies
+     */
+    public void markScriptsAsRemoteProxies(GameObject go) {
+        java.util.List<ScriptObject> scripts = go.getGameObjectScripts();
+        for (ScriptObject s : scripts) {
+            if (s == this) continue;
+            if (s.getClass().getName().startsWith("engine.net.")) continue;
+            if (isComponentSynced(s)) {
+                remoteProxyScripts.add(s);
+            }
+        }
     }
 
     /**
@@ -115,29 +202,14 @@ public class NetworkIdentity implements ScriptObject {
     }
 
     /**
-     * Strips server-authoritative (synced) components from the given GameObject,
-     * keeping only client-local components.
-     * <p>
-     * Called on the <b>client</b> for remote entities to remove server-authoritative
-     * components that should not run locally (their state is driven by snapshots).
-     * NetworkIdentity and engine.net.* infrastructure are always preserved.
-     * </p>
-     *
-     * @param go the GameObject to strip
+     * @deprecated Replaced by {@link #markScriptsAsRemoteProxies(GameObject)}.
+     * This method now delegates to {@link #markScriptsAsRemoteProxies(GameObject)}
+     * instead of removing components. Components are kept on the client but
+     * their execution is skipped via {@link #shouldSkipOnClient(GameObject, ScriptObject)}.
      */
+    @Deprecated
     public void stripServerSyncedComponents(GameObject go) {
-        java.util.List<ScriptObject> scripts = go.getGameObjectScripts();
-        java.util.ArrayList<ScriptObject> toRemove = new java.util.ArrayList<>();
-        for (ScriptObject s : scripts) {
-            if (s == this) continue;
-            if (s.getClass().getName().startsWith("engine.net.")) continue;
-            if (isComponentSynced(s)) {
-                toRemove.add(s);
-            }
-        }
-        for (ScriptObject s : toRemove) {
-            go.Remove_Script(s);
-        }
+        markScriptsAsRemoteProxies(go);
     }
 
     // ==========================================

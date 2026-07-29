@@ -54,7 +54,21 @@ public class EnemyAI implements ScriptObject {
     public float contactDelay;
 
     // ==========================================
-    // RUNTIME STATE
+    // NETWORK-SYNCED STATE
+    // ==========================================
+    // 
+    // This is synced to clients via COMPONENT_STATE packets
+    // from the server. The client uses it for render/debug info.
+    // ==========================================
+
+    /**
+     * Current AI state index: 0=IDLE, 1=WANDER, 2=CHASE, 3=RETURN.
+     * Auto-synced over network so remote clients can display the correct state.
+     */
+    public int aiState = 0;
+
+    // ==========================================
+    // RUNTIME STATE (transient — not serialized)
     // ==========================================
 
     private transient int spawnX, spawnY;
@@ -199,6 +213,9 @@ public class EnemyAI implements ScriptObject {
                 break;
         }
 
+        // Sync the public aiState field from the private enum for network broadcast
+        aiState = state.ordinal();
+
         // Apply separation
         applySeparation(parent);
 
@@ -230,8 +247,30 @@ public class EnemyAI implements ScriptObject {
         int x = parent.getGameObject_XPos();
         int y = parent.getGameObject_YPos();
 
-        g2.setColor(state == State.CHASE ? Color.RED : (state == State.RETURN ? Color.ORANGE : Color.BLUE));
-        g2.drawString(state.toString(), x - 15, y - 25);
+        // Use the public aiState for rendering so remote clients (where the state
+        // machine doesn't run) show the correct state synced from the server.
+        String stateLabel;
+        Color stateColor;
+        switch (aiState) {
+            case 2:
+                stateLabel = "CHASE";
+                stateColor = Color.RED;
+                break;
+            case 3:
+                stateLabel = "RETURN";
+                stateColor = Color.ORANGE;
+                break;
+            case 1:
+                stateLabel = "WANDER";
+                stateColor = Color.BLUE;
+                break;
+            default:
+                stateLabel = "IDLE";
+                stateColor = Color.BLUE;
+                break;
+        }
+        g2.setColor(stateColor);
+        g2.drawString(stateLabel, x - 15, y - 25);
 
         if (showDetectionRadius) {
             g2.setColor(new Color(255, 0, 0, 30));

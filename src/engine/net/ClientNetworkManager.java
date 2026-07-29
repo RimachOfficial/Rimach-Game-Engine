@@ -305,30 +305,40 @@ public class ClientNetworkManager {
     }
 
     /**
-     * Strips server-authoritative (synced) components from pre-assigned entities
+     * Marks server-authoritative (synced) components as remote proxies on pre-assigned entities
      * (netId >= THRESHOLD_PREASSIGNED) on the client.
      * <p>
      * Pre-assigned entities like enemies have server-running AI components
-     * (EnemyAI) that must NOT run on the client, because the server broadcasts
-     * their positions via snapshots and NetworkTransform drives rendering.
-     * This call removes those synced components so only client-local visuals
-     * (e.g. UIShapeComponent) and network infrastructure remain.
+     * (EnemyAI) that must NOT run their local Update/FixedUpdate on the client,
+     * because the server broadcasts their state via COMPONENT_STATE packets.
+     * This call marks those synced components as remote proxies so they remain
+     * on the client (to receive state from packets) but their lifecycle methods
+     * are skipped by the engine loops.
      * </p>
      *
-     * @param scene the scene to strip
+     * @param scene the scene to mark
      */
-    public static void stripPreAssignedSyncedComponents(Scene scene) {
-        int strippedCount = 0;
+    public static void markPreAssignedSyncedComponents(Scene scene) {
+        int markedCount = 0;
         for (GameObject go : scene.GetGameObjects()) {
             NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
             if (identity != null && identity.netId >= PacketBuffer.THRESHOLD_PREASSIGNED) {
-                identity.stripServerSyncedComponents(go);
-                strippedCount++;
+                identity.markScriptsAsRemoteProxies(go);
+                markedCount++;
             }
         }
-        if (strippedCount > 0) {
-            System.out.println("[Client] Stripped server-synced components from " + strippedCount + " pre-assigned entities.");
+        if (markedCount > 0) {
+            System.out.println("[Client] Marked server-synced components as remote proxies on " + markedCount + " pre-assigned entities.");
         }
+    }
+
+    /**
+     * @deprecated Replaced by {@link #markPreAssignedSyncedComponents(Scene)}.
+     * Components are now kept on the client as remote proxies instead of being stripped.
+     */
+    @Deprecated
+    public static void stripPreAssignedSyncedComponents(Scene scene) {
+        markPreAssignedSyncedComponents(scene);
     }
 
     /**

@@ -437,11 +437,12 @@ public class StandalonePlayer {
         //    removed and re-spawned by applySnapshotsToScene with cloned components.
         ClientNetworkManager.stripRemotePlayerObjects(activeScene);
 
-        // 2. Strip server-authoritative (synced) components from pre-assigned entities
-        //    (netId >= THRESHOLD_PREASSIGNED) so server-driven AI (e.g. EnemyAI) does not
-        //    run locally on the client. Their positions are driven by server snapshots
-        //    via NetworkTransform.
-        ClientNetworkManager.stripPreAssignedSyncedComponents(activeScene);
+        // 2. Mark server-authoritative (synced) components as remote proxies on pre-assigned
+        //    entities (netId >= THRESHOLD_PREASSIGNED) so server-driven AI (e.g. EnemyAI) does
+        //    not run locally on the client. Components remain on the client to receive
+        //    COMPONENT_STATE packets, but their Update/FixedUpdate/EarlyUpdate/LateUpdate
+        //    are skipped by the engine loops.
+        ClientNetworkManager.markPreAssignedSyncedComponents(activeScene);
 
         // 3. Assign netId to the local player's NetworkIdentity
         for (GameObject go : activeScene.GetGameObjects()) {

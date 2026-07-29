@@ -198,6 +198,14 @@ public class ServerNetworkManager {
             identity.isLocalPlayer = false;
             playerObj.Add_Script(identity);
 
+            // Add a HealthSystem so server-side EnemyAI contact damage works
+            userScripts.HealthSystem health = new userScripts.HealthSystem();
+            health.maxHealth = 100;
+            health.invincibilityDuration = 0.5f;
+            health.uiOffsetX = -30;
+            health.uiOffsetY = -50;
+            playerObj.Add_Script(health);
+
             // Add a collider so server-side EnemyAI can detect/block the player
             components.UIColliderComponent collider = new components.UIColliderComponent();
             collider.width = 50;

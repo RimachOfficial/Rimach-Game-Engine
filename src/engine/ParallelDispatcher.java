@@ -148,6 +148,7 @@ public final class ParallelDispatcher {
             if (!obj.isActive()) continue;
 
             for (ScriptObject script : entry.sortedScripts()) {
+                if (engine.net.NetworkIdentity.shouldSkipOnClient(obj, script)) continue;
                 if (debugMode) {
                     try {
                         script.EarlyUpdate(obj);
@@ -165,6 +166,7 @@ public final class ParallelDispatcher {
             if (!obj.isActive()) continue;
 
             for (ScriptObject script : entry.sortedScripts()) {
+                if (engine.net.NetworkIdentity.shouldSkipOnClient(obj, script)) continue;
                 if (debugMode) {
                     try {
                         script.Update(obj);
@@ -182,6 +184,7 @@ public final class ParallelDispatcher {
             if (!obj.isActive()) continue;
 
             for (ScriptObject script : entry.sortedScripts()) {
+                if (engine.net.NetworkIdentity.shouldSkipOnClient(obj, script)) continue;
                 if (debugMode) {
                     try {
                         script.LateUpdate(obj);
@@ -199,6 +202,7 @@ public final class ParallelDispatcher {
             if (!obj.isActive()) continue;
 
             for (ScriptObject script : entry.sortedScripts()) {
+                if (engine.net.NetworkIdentity.shouldSkipOnClient(obj, script)) continue;
                 if (debugMode) {
                     try {
                         script.FixedUpdate(obj);
@@ -389,6 +393,7 @@ public final class ParallelDispatcher {
         }
 
         private void invokePhase(ScriptObject script, GameObject obj) {
+            if (engine.net.NetworkIdentity.shouldSkipOnClient(obj, script)) return;
             switch (phase) {
                 case EARLY_UPDATE: script.EarlyUpdate(obj); break;
                 case UPDATE:       script.Update(obj);       break;
