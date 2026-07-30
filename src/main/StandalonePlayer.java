@@ -251,6 +251,10 @@ public class StandalonePlayer {
 
         System.out.println("[Server] Listening for clients on port " + engine.GameConfig.DEFAULT_PORT);
 
+        // Track tick count for periodic re-stripping of the scene
+        final long RE_STRIP_INTERVAL = 200; // re-strip every 200 ticks (~10 seconds at 20 Hz)
+        long tickCount = 0;
+
         // Run the server tick loop at the configured rate
         final long TICK_INTERVAL_NS = 1_000_000_000L / SERVER_TICK_RATE;
         long lastTick = System.nanoTime();
@@ -262,6 +266,15 @@ public class StandalonePlayer {
             if (elapsed >= TICK_INTERVAL_NS) {
                 lastTick = now;
                 serverTick(server, scene, serverCollision);
+
+                // Periodically re-strip unsynced components from the scene.
+                // New player objects created via processPendingSpawns are already
+                // stripped per-spawn (see Bug 3 fix), but this periodic pass catches
+                // any other dynamically-added objects that may carry client-local components.
+                tickCount++;
+                if (tickCount % RE_STRIP_INTERVAL == 0) {
+                    server.stripUnsyncedComponentsFromScene(scene);
+                }
             } else {
                 // Yield to avoid busy-waiting
                 long sleepNs = TICK_INTERVAL_NS - elapsed - 200_000;

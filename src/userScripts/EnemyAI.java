@@ -149,68 +149,88 @@ public class EnemyAI implements ScriptObject {
             }
         }
 
-        // Find the player. On the server, player objects are named "ClientPlayer_N"
-        // (the original "Player" GameObject is stationary — ignore it).
-        // On the client, the player is named as configured in inspector.
-        GameObject player = null;
+        // Find all players.
+        // On the server, remote player objects are named "ClientPlayer_N"
+        // (the original "Player" GameObject is stationary — it was already
+        // stripped from the server scene). On the client, the player is
+        // named as configured in inspector (e.g. "Player").
+        List<GameObject> players = new ArrayList<>();
         if (EngineContext.getServerNetwork() != null) {
-            // Server mode: chase the REMOTE player (ClientPlayer_N), not the
-            // stationary original "Player" which is just a template.
+            // Server mode: collect ALL remote players (ClientPlayer_N)
             for (GameObject go : EngineContext.getActiveScene().GetGameObjects()) {
                 if (go.Get_GameObjectName().startsWith("ClientPlayer_")) {
-                    player = go;
-                    break;
+                    players.add(go);
                 }
             }
-        }
-        if (player == null) {
-            player = GameObject.Find(playerObjectName);
-        }
-        if (player == null) {
-            state = State.RETURN;
-            moveAlongReturnPath(parent);
-            return;
+        } else {
+            // Client or standalone mode: find player by name
+            GameObject p = GameObject.Find(playerObjectName);
+            if (p != null) players.add(p);
         }
 
-        float distToPlayer = MathUtils.distance(parent, player);
+        // Find the nearest player for movement/chase decisions
+        GameObject nearestPlayer = null;
+        float nearestDist = Float.MAX_VALUE;
+        for (GameObject p : players) {
+            float d = MathUtils.distance(parent, p);
+            if (d < nearestDist) {
+                nearestDist = d;
+                nearestPlayer = p;
+            }
+        }
 
-        switch (state) {
-            case IDLE:
-            case WANDER:
-                if (distToPlayer <= detectionRange) {
-                    state = State.CHASE;
-                    currentPath = null;
-                    pathRecalcTimer = 0f;
-                } else {
-                    updateWander(parent);
-                }
-                break;
+        if (nearestPlayer == null) {
+            // No players exist at all (e.g. empty server, or single-player scene
+            // without player object) — stay at spawn in IDLE state
+            if (state != State.IDLE) {
+                state = State.IDLE;
+                currentPath = null;
+                returnPath = null;
+            }
+            // Still wander around spawn if idle
+            if (state == State.IDLE || state == State.WANDER) {
+                updateWander(parent);
+            }
+        } else {
+            // State machine driven by distance to nearest player
+            switch (state) {
+                case IDLE:
+                case WANDER:
+                    if (nearestDist <= detectionRange) {
+                        state = State.CHASE;
+                        currentPath = null;
+                        pathRecalcTimer = 0f;
+                    } else {
+                        updateWander(parent);
+                    }
+                    break;
 
-            case CHASE:
-                if (distToPlayer > loseInterestRange) {
-                    state = State.RETURN;
-                    currentPath = null;
-                    returnPath = null;
-                    returnPathIndex = 0;
-                } else {
-                    chasePlayer(parent, player);
-                }
-                break;
+                case CHASE:
+                    if (nearestDist > loseInterestRange) {
+                        state = State.RETURN;
+                        currentPath = null;
+                        returnPath = null;
+                        returnPathIndex = 0;
+                    } else {
+                        chasePlayer(parent, nearestPlayer);
+                    }
+                    break;
 
-            case RETURN:
-                float distToSpawn = MathUtils.distance(
-                    parent.getGameObject_XPos(), parent.getGameObject_YPos(), spawnX, spawnY);
-                if (distToSpawn <= spawnArrivalDist) {
-                    parent.setGameObject_XPos(spawnX);
-                    parent.setGameObject_YPos(spawnY);
-                    engine.CollisionSystem cs = EngineContext.getCollisionSystem();
-                    if (cs != null) cs.syncColliderPosition(parent);
-                    state = State.IDLE;
-                    returnPath = null;
-                } else {
-                    returnToSpawn(parent);
-                }
-                break;
+                case RETURN:
+                    float distToSpawn = MathUtils.distance(
+                        parent.getGameObject_XPos(), parent.getGameObject_YPos(), spawnX, spawnY);
+                    if (distToSpawn <= spawnArrivalDist) {
+                        parent.setGameObject_XPos(spawnX);
+                        parent.setGameObject_YPos(spawnY);
+                        engine.CollisionSystem cs = EngineContext.getCollisionSystem();
+                        if (cs != null) cs.syncColliderPosition(parent);
+                        state = State.IDLE;
+                        returnPath = null;
+                    } else {
+                        returnToSpawn(parent);
+                    }
+                    break;
+            }
         }
 
         // Sync the public aiState field from the private enum for network broadcast
@@ -219,20 +239,23 @@ public class EnemyAI implements ScriptObject {
         // Apply separation
         applySeparation(parent);
 
-        // Contact damage via CollisionSystem
-        if (player != null) {
-            engine.CollisionSystem cs = EngineContext.getCollisionSystem();
-            if (cs != null) {
-                List<GameObject> overlapping = cs.getOverlapping(parent);
-                if (overlapping.contains(player)) {
+        // Contact damage via CollisionSystem — damage ALL overlapping players
+        engine.CollisionSystem cs = EngineContext.getCollisionSystem();
+        if (cs != null && !players.isEmpty()) {
+            List<GameObject> overlapping = cs.getOverlapping(parent);
+            boolean anyPlayerOverlapping = false;
+            for (GameObject p : players) {
+                if (overlapping.contains(p)) {
+                    anyPlayerOverlapping = true;
                     contactTimer += deltaSec;
                     if (contactTimer >= contactDelay) {
                         contactTimer = 0f;
-                        player.SendMessage("TakeDamage", contactDamage);
+                        p.SendMessage("TakeDamage", contactDamage);
                     }
-                } else {
-                    contactTimer = 0f;
                 }
+            }
+            if (!anyPlayerOverlapping) {
+                contactTimer = 0f;
             }
         }
     }

@@ -202,6 +202,27 @@ public class HealthSystem implements ScriptObject {
         // parent.setActive(false); // Uncomment to disable on death
     }
 
+    // ==========================================
+    // NETWORK SYNCHRONIZATION
+    // ==========================================
+
+    /**
+     * Custom sync: only transmit {@link #currentHealth} and {@link #isDead}
+     * — the runtime-changing fields. All other public fields are inspector
+     * constants that should NOT be overwritten by COMPONENT_STATE packets.
+     */
+    @Override
+    public void writeSyncData(engine.net.PacketBuffer buf) {
+        buf.writeInt(currentHealth);
+        buf.writeByte(isDead ? (byte) 1 : (byte) 0);
+    }
+
+    @Override
+    public void readSyncData(engine.net.PacketBuffer buf) {
+        this.currentHealth = buf.readInt();
+        this.isDead = buf.readByte() != 0;
+    }
+
     @Override
     public int getExecutionOrder() { return -5; }  // Run early so other scripts see updated health
 

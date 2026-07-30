@@ -72,18 +72,8 @@ mcp_tools:
       - "Refactoring a core system (e.g., changing the serialization logic)."
       - "Debugging a tricky issue that requires tracing through the lifecycle."
     how_to_use:
-      - "Invoke with: 'MCP: Use sequential-thinking to outline the steps for [task].'"
+      - "Invoke with: 'Use sequential-thinking to outline the steps for [task].'"
       - "Wait for the plan to be outlined before writing any code."
-
-  memory:
-    description: "Persistent knowledge storage that survives across sessions."
-    when_to_use:
-      - "After learning a new architectural detail (e.g., where the Camera system lives)."
-      - "To recall information instead of re-reading files (e.g., 'What is the ScriptObject lifecycle?')."
-      - "To store the location of key classes for quick access."
-    how_to_use:
-      - "Store facts using: 'MCP: Use memory to store: [fact].'"
-      - "Retrieve facts using: 'MCP: Recall from memory: [query].'"
 
   filesystem:
     description: "Read/write specific files without loading the entire project into context."
@@ -93,18 +83,33 @@ mcp_tools:
       - "To verify the exact signature of a method or class."
     how_to_use:
       - "Use absolute paths relative to the project root."
-      - "Example: 'MCP: Use filesystem to read src/engine/GameObject.java'."
+      - "Example: 'Use filesystem to read src/engine/GameObject.java'."
+
+  codebase_memory:
+    description: "Persistent knowledge graph of the entire codebase (AST-based). Stores classes, functions, call chains, and dependencies. Currently indexed with 3,891 nodes and 15,664 edges."
+    when_to_use:
+      - "Architecture questions (e.g., 'What calls moveAndCollide?')."
+      - "Finding all implementations of an interface or subclass."
+      - "Tracing a call path across multiple files without reading them all."
+      - "Checking dependencies before refactoring (e.g., 'What depends on PacketBuffer?')."
+      - "Discovering all places where a specific function or field is used."
+    how_to_use:
+      - "Query via: 'Use codebase-memory to find all references to [symbol].'"
+      - "Trace paths via: 'Use codebase-memory to trace callers of [method].'"
+      - "Get architecture: 'Use codebase-memory to show me the architecture of the networking package.'"
+      - "After major changes, update the index: 'Re-index this project with codebase-memory.'"
 
   general_workflow:
-    - "For any task that requires more than 1 file change, ALWAYS use sequential-thinking first."
-    - "When starting a new session, query memory to re-establish context (e.g., 'Recall the project structure')."
-    - "Never guess code signatures. Use filesystem to read the actual source file first."
-    - "If you successfully fix a tricky bug or learn a specific pattern, store it in memory for future tasks."
+    - "For any task requiring structural understanding (e.g., refactoring), use codebase-memory FIRST to locate all relevant symbols."
+    - "When debugging a bug that spans multiple files, use codebase-memory to trace the entire call chain."
+    - "For tasks requiring file modifications, always read the exact file content using filesystem before making changes."
+    - "Store important architectural decisions in memory (the `memory` MCP server) for cross-session recall."
 
   testing_requirements:
     description: "Every new feature or engine change must be covered by tests and verified before committing."
     rules:
       - "New features require test coverage in src/testScripts/"
       - "Engine performance changes: add benchmarks to PerformanceBenchmark.java"
-      - "Always run ./build.sh and verify all tests pass before committing"
-
+      - "Run ./test.sh (not ./build.sh) to build + run tests before committing"
+      - "Default ./build.sh does NOT run tests — use ./test.sh or ./build.sh --run-tests to test"
+      - "Do NOT run tests unnecessarily after every incremental implementation change; only run ./test.sh when ready to verify correctness before a commit"

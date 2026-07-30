@@ -242,10 +242,35 @@ public class ClientNetworkManager {
      * @param entries snapshot entries to apply
      * @param scene   the active scene
      */
+    /**
+     * HashMap for O(1) netId → GameObject lookups.
+     * Built lazily by {@link #buildNetIdMap(Scene)} and used by
+     * {@link #applySnapshotEntries} instead of O(N) linear scans.
+     */
+    private java.util.HashMap<Integer, GameObject> netIdMap = new java.util.HashMap<>();
+
+    /**
+     * (Re)builds the netId lookup map from the scene.
+     * Call whenever the scene's networked objects change.
+     */
+    private void buildNetIdMap(Scene scene) {
+        netIdMap.clear();
+        for (GameObject go : scene.getAllGameObjectsFlat()) {
+            if (!go.isActive()) continue;
+            NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
+            if (identity != null && identity.netId != 0) {
+                netIdMap.put(identity.netId, go);
+            }
+        }
+    }
+
     public void applySnapshotEntries(java.util.List<PacketBuffer.SnapshotEntryData> entries, Scene scene) {
         if (entries == null || entries.isEmpty()) return;
 
-        long tick = System.currentTimeMillis();
+        long tick = System.nanoTime();
+
+        // Rebuild netId map for O(1) lookups
+        buildNetIdMap(scene);
 
         for (PacketBuffer.SnapshotEntryData se : entries) {
             // Skip local player — its position is driven by local input, not server snapshots
@@ -253,25 +278,15 @@ public class ClientNetworkManager {
                 continue;
             }
 
-            boolean found = false;
-
-            // 1. Search for existing GameObject
-            for (GameObject go : scene.GetGameObjects()) {
-                if (!go.isActive()) continue;
-                NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
-
-                if (identity != null && identity.netId == se.netId) {
-                    NetworkTransform nt = go.GetComponent(NetworkTransform.class);
-                    if (nt != null) {
-                        nt.pushSnapshot(tick, se.x, se.y);
-                    }
-                    found = true;
-                    break;
+            // 1. Search for existing GameObject via O(1) map lookup
+            GameObject go = netIdMap.get(se.netId);
+            if (go != null && go.isActive()) {
+                NetworkTransform nt = go.GetComponent(NetworkTransform.class);
+                if (nt != null) {
+                    nt.pushSnapshot(tick, se.x, se.y);
                 }
-            }
-
-            // 2. If it doesn't exist locally, SPAWN IT!
-            if (!found) {
+            } else {
+                // 2. If it doesn't exist locally, SPAWN IT!
                 remotePlayerFactory.spawnRemotePlayer(se, scene, tick,
                     () -> findLocalPlayer(scene));
             }
@@ -292,7 +307,7 @@ public class ClientNetworkManager {
      */
     public static void stripRemotePlayerObjects(Scene scene) {
         java.util.List<GameObject> toRemove = new java.util.ArrayList<>();
-        for (GameObject go : scene.GetGameObjects()) {
+        for (GameObject go : scene.getAllGameObjectsFlat()) {
             NetworkIdentity ni = go.GetComponent(NetworkIdentity.class);
             if (ni != null && !ni.isLocalPlayer && ni.netId > 0 && ni.netId < PacketBuffer.THRESHOLD_PREASSIGNED) {
                 toRemove.add(go);
@@ -320,7 +335,7 @@ public class ClientNetworkManager {
      */
     public static void markPreAssignedSyncedComponents(Scene scene) {
         int markedCount = 0;
-        for (GameObject go : scene.GetGameObjects()) {
+        for (GameObject go : scene.getAllGameObjectsFlat()) {
             NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
             if (identity != null && identity.netId >= PacketBuffer.THRESHOLD_PREASSIGNED) {
                 identity.markScriptsAsRemoteProxies(go);
@@ -346,7 +361,7 @@ public class ClientNetworkManager {
      * a NetworkIdentity with isLocalPlayer=true.
      */
     public static GameObject findLocalPlayer(Scene scene) {
-        for (GameObject go : scene.GetGameObjects()) {
+        for (GameObject go : scene.getAllGameObjectsFlat()) {
             NetworkIdentity ni = go.GetComponent(NetworkIdentity.class);
             if (ni != null && ni.isLocalPlayer) {
                 return go;
@@ -382,7 +397,7 @@ public class ClientNetworkManager {
             // from the server for all entities including the local player.
 
             // Find the GameObject with matching netId
-            for (GameObject go : scene.GetGameObjects()) {
+            for (GameObject go : scene.getAllGameObjectsFlat()) {
                 if (!go.isActive()) continue;
                 NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
                 if (identity == null || identity.netId != cs.netId) continue;
@@ -477,6 +492,10 @@ public class ClientNetworkManager {
                 handleComponentState(buf);
                 break;
 
+            case PacketBuffer.COMPONENT_STATE_BATCH:
+                handleComponentStateBatch(buf);
+                break;
+
             default:
                 // Silently ignore unknown types
                 break;
@@ -487,6 +506,16 @@ public class ClientNetworkManager {
         PacketBuffer.ComponentStateData cs = PacketBuffer.decodeComponentState(buf);
         if (cs != null) {
             receivedComponentStates.add(cs);
+        }
+    }
+
+    private void handleComponentStateBatch(PacketBuffer buf) {
+        java.util.List<PacketBuffer.ComponentStateData> entries =
+            PacketBuffer.decodeComponentStateBatch(buf);
+        for (PacketBuffer.ComponentStateData cs : entries) {
+            if (cs != null) {
+                receivedComponentStates.add(cs);
+            }
         }
     }
 
@@ -502,8 +531,26 @@ public class ClientNetworkManager {
         }
     }
 
+    /**
+     * Last received tick sequence number for out-of-order packet rejection.
+     * Used by handleWorldSnapshot to discard stale snapshots.
+     */
+    private int lastTickSequence = 0;
+
     private void handleWorldSnapshot(PacketBuffer buf) {
-        buf.readByte(); // skip header — use single DRY decode path
+        buf.readByte(); // skip header type byte
+
+        // Read tick sequence and reject out-of-order packets
+        int tickSequence = PacketBuffer.decodeSnapshotTickSequence(buf);
+        if (tickSequence > 0 && tickSequence <= lastTickSequence) {
+            // Discard stale / out-of-order snapshot on the listener thread
+            // to avoid filling the queue with obsolete data
+            return;
+        }
+        if (tickSequence > 0) {
+            lastTickSequence = tickSequence;
+        }
+
         java.util.List<PacketBuffer.SnapshotEntryData> entries =
                 PacketBuffer.decodeSnapshotPayload(buf);
         for (PacketBuffer.SnapshotEntryData se : entries) {

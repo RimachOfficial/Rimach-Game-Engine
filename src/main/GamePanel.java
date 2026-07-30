@@ -7,6 +7,8 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
+import java.util.ArrayList;
+import java.util.List;
 
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -71,6 +73,9 @@ public class GamePanel extends JPanel {
 
     /** Tracks real FPS based on actual paintComponent completions. */
     private final transient FpsTracker fpsTracker = new FpsTracker();
+
+    /** Processes launched via the Start Server / Open Client buttons. */
+    private final List<Process> launchedProcesses = new ArrayList<>();
 
     // ==========================================
     // FIXED-RESOLUTION BUFFER
@@ -226,17 +231,19 @@ public class GamePanel extends JPanel {
                 return;
             }
             try {
-                java.io.File script = new java.io.File("run_server.sh");
-                if (!script.isFile()) {
-                    JOptionPane.showMessageDialog(this,
-                        "run_server.sh not found in project root.",
-                        "Script Not Found",
-                        JOptionPane.ERROR_MESSAGE);
-                    return;
+                // Resolve to absolute path
+                java.io.File sceneFile = new java.io.File(scenePath);
+                if (!sceneFile.isAbsolute()) {
+                    sceneFile = new java.io.File(System.getProperty("user.dir"), scenePath);
                 }
-                String[] cmd = { "bash", script.getAbsolutePath(), scenePath };
-                Runtime.getRuntime().exec(cmd, null, new java.io.File(System.getProperty("user.dir")));
-                System.out.println("[Launcher] Started server with scene: " + scenePath);
+                String absScene = sceneFile.getCanonicalPath();
+                String cp = "build/classes:lib/gson-2.14.0.jar";
+                String cmd = "java -cp \"" + cp + "\" main.StandalonePlayer --server --scene \"" + absScene + "\"; echo; echo '=== Server stopped. Press Enter to close ==='; read";
+                Process proc = launchTerminal("Rimach Server [" + sceneFile.getName() + "]", cmd);
+                if (proc != null) {
+                    launchedProcesses.add(proc);
+                }
+                System.out.println("[Launcher] Started server with scene: " + absScene);
             } catch (java.io.IOException ex) {
                 System.err.println("[Launcher] Failed to launch server: " + ex.getMessage());
             }
@@ -254,24 +261,62 @@ public class GamePanel extends JPanel {
                 return;
             }
             try {
-                java.io.File script = new java.io.File("run_client.sh");
-                if (!script.isFile()) {
-                    JOptionPane.showMessageDialog(this,
-                        "run_client.sh not found in project root.",
-                        "Script Not Found",
-                        JOptionPane.ERROR_MESSAGE);
-                    return;
+                // Resolve to absolute path
+                java.io.File sceneFile = new java.io.File(scenePath);
+                if (!sceneFile.isAbsolute()) {
+                    sceneFile = new java.io.File(System.getProperty("user.dir"), scenePath);
                 }
-                String[] cmd = { "bash", script.getAbsolutePath(), scenePath, "127.0.0.1:5455" };
-                Runtime.getRuntime().exec(cmd, null, new java.io.File(System.getProperty("user.dir")));
-                System.out.println("[Launcher] Started client with scene: " + scenePath);
+                String absScene = sceneFile.getCanonicalPath();
+                String cp = "build/classes:lib/gson-2.14.0.jar";
+                String serverAddr = "127.0.0.1:5455";
+                String cmd = "java -cp \"" + cp + "\" main.StandalonePlayer --connect \"" + serverAddr + "\" --scene \"" + absScene + "\"; echo; echo '=== Client closed. Press Enter to exit ==='; read";
+                Process proc = launchTerminal("Rimach Client [" + serverAddr + "]", cmd);
+                if (proc != null) {
+                    launchedProcesses.add(proc);
+                }
+                System.out.println("[Launcher] Started client with scene: " + absScene);
             } catch (java.io.IOException ex) {
                 System.err.println("[Launcher] Failed to launch client: " + ex.getMessage());
             }
         });
 
+        javax.swing.JButton terminateAllBtn = new javax.swing.JButton("\u2716 Terminate All");
+        terminateAllBtn.setToolTipText("Close all server and client terminals launched from this editor");
+        terminateAllBtn.addActionListener(e -> {
+            int count = launchedProcesses.size();
+
+            // 1. Kill the tracked Process objects (works for xterm/konsole/mate-terminal
+            //    but NOT for gnome-terminal which daemonizes)
+            for (Process p : launchedProcesses) {
+                if (p.isAlive()) {
+                    try {
+                        p.destroyForcibly();
+                        p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS);
+                    } catch (Exception ignored) { }
+                }
+            }
+            launchedProcesses.clear();
+
+            // 2. Kill the bash shell running inside gnome-terminal windows.
+            //    gnome-terminal daemonizes its windows under gnome-terminal-server, so
+            //    the Process object we tracked is orphaned and destroy() does nothing.
+            //    Killing the bash child causes gnome-terminal to close the window.
+            //    This also works for any other terminal type.
+            try {
+                // Match bash processes whose -c argument contains "main.StandalonePlayer"
+                // (both --server and --connect variants)
+                Runtime.getRuntime().exec(new String[]{
+                    "bash", "-c",
+                    "pkill -f 'bash.*StandalonePlayer' 2>/dev/null; true"
+                });
+            } catch (java.io.IOException ignored) { }
+
+            System.out.println("[Launcher] Terminated " + count + " process(es)");
+        });
+
         editorToolbar.add(startServerBtn);
         editorToolbar.add(openClientBtn);
+        editorToolbar.add(terminateAllBtn);
         editorToolbar.add(javax.swing.Box.createHorizontalStrut(20));
         editorToolbar.add(playBtn);
         editorToolbar.add(pauseBtn);
@@ -296,6 +341,38 @@ public class GamePanel extends JPanel {
 
         this.setFocusable(true);
         this.requestFocusInWindow();
+    }
+
+    /**
+     * Launches a terminal emulator window running the given shell command.
+     * Returns the Process directly (the terminal itself), so destroy() actually closes
+     * the window — unlike going through a bash wrapper that daemonizes.
+     */
+    private static Process launchTerminal(String title, String cmd) throws java.io.IOException {
+        String[] terminalCmd;
+        // Prefer gnome-terminal; fallback to xterm, konsole, mate-terminal
+        if (new java.io.File("/usr/bin/gnome-terminal").canExecute()
+                || new java.io.File("/usr/local/bin/gnome-terminal").canExecute()) {
+            // gnome-terminal -- bash -c '...' — the process IS the terminal
+            terminalCmd = new String[] {
+                "gnome-terminal", "--title", title, "--", "bash", "-c", cmd
+            };
+        } else if (new java.io.File("/usr/bin/xterm").canExecute()) {
+            terminalCmd = new String[] {
+                "xterm", "-T", title, "-e", "bash -c '" + cmd.replace("'", "'\\''") + "'"
+            };
+        } else if (new java.io.File("/usr/bin/konsole").canExecute()) {
+            terminalCmd = new String[] {
+                "konsole", "--new-tab", "-p", "tabtitle=" + title, "-e", "bash -c '" + cmd.replace("'", "'\\''") + "'"
+            };
+        } else if (new java.io.File("/usr/bin/mate-terminal").canExecute()) {
+            terminalCmd = new String[] {
+                "mate-terminal", "--title", title, "-e", "bash -c '" + cmd.replace("'", "'\\''") + "'"
+            };
+        } else {
+            throw new java.io.IOException("No supported terminal found");
+        }
+        return Runtime.getRuntime().exec(terminalCmd, null, new java.io.File(System.getProperty("user.dir")));
     }
 
     /**

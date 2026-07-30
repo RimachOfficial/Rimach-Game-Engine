@@ -4,8 +4,6 @@ import engine.GameObject;
 import engine.ScriptObject;
 import java.awt.Graphics2D;
 import java.util.HashMap;
-import java.util.HashSet;
-import java.util.Set;
 
 /**
  * ScriptObject that assigns a network identity to a GameObject.
@@ -66,31 +64,14 @@ public class NetworkIdentity implements ScriptObject {
      */
     public HashMap<String, Boolean> syncOverrides = new HashMap<>();
 
-    // ==========================================
-    // REMOTE PROXY TRACKING
-    // ==========================================
-
-    /**
-     * Set of scripts on this GameObject that are remote proxies.
-     * A remote proxy script is kept on the client (not stripped) but its
-     * Update/FixedUpdate/EarlyUpdate/LateUpdate are skipped — it only
-     * receives state from COMPONENT_STATE packets.
-     * <p>
-     * Populated by {@link #markScriptsAsRemoteProxies(GameObject)} which
-     * replaces the old destructive {@link #stripServerSyncedComponents(GameObject)}.
-     * </p>
-     */
-    private transient Set<ScriptObject> remoteProxyScripts = new HashSet<>();
-
-    /**
-     * Returns true if the given script is a remote proxy on this entity.
-     *
-     * @param script the script to check
-     * @return true if the script should be skipped for local execution
-     */
-    public boolean isRemoteProxy(ScriptObject script) {
-        return remoteProxyScripts.contains(script);
-    }
+    // REMOTE PROXY TRACKING is handled purely by
+    // {@link #shouldSkipOnClient(GameObject, ScriptObject)} which checks
+    // {@link #isComponentSynced(ScriptObject)}. The old
+    // {@code remoteProxyScripts} Set was dead code — it was never read
+    // by {@code shouldSkipOnClient} and has been removed.
+    //
+    // {@link #markScriptsAsRemoteProxies(GameObject)} is retained as a
+    // no-op for backward compatibility so existing callers don't break.
 
     // ==========================================
     // SYNC QUERY
@@ -175,19 +156,22 @@ public class NetworkIdentity implements ScriptObject {
      *
      * @param go the GameObject whose synced components should become remote proxies
      */
+    /**
+     * Marks server-authoritative (synced) components as remote proxies on the
+     * given GameObject.
+     * <p>
+     * This method is now a no-op because remote-proxy detection is handled
+     * entirely by {@link #shouldSkipOnClient(GameObject, ScriptObject)} which
+     * checks {@link #isComponentSynced(ScriptObject)} at runtime. The method
+     * is retained for backward compatibility with existing callers.
+     * </p>
+     *
+     * @param go the GameObject whose synced components should become remote proxies
+     */
     public void markScriptsAsRemoteProxies(GameObject go) {
-        java.util.List<ScriptObject> scripts = go.getGameObjectScripts();
-        for (ScriptObject s : scripts) {
-            if (s == this) continue;
-            if (s.getClass().getName().startsWith("engine.net.")) continue;
-            // Never mark UIColliderComponent as a remote proxy — it needs to
-            // register itself via EarlyUpdate on every frame, even for remote
-            // entities, otherwise collision detection breaks for the client.
-            if (s.getClass().getName().equals("components.UIColliderComponent")) continue;
-            if (isComponentSynced(s)) {
-                remoteProxyScripts.add(s);
-            }
-        }
+        // Remote proxy detection is now handled purely by shouldSkipOnClient().
+        // The old remoteProxyScripts Set was dead code and has been removed.
+        // This method is kept as a no-op for backward compatibility.
     }
 
     /**

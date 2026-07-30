@@ -283,8 +283,9 @@ public final class SyncSerializer {
                 buf.readInt();
                 break;
             case TYPE_INT:
-            case TYPE_FLOAT:
                 buf.readInt();
+                break;
+            case TYPE_FLOAT:
                 buf.readFloat();
                 break;
             case TYPE_DOUBLE:

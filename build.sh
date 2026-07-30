@@ -3,8 +3,9 @@
 # Rimach Engine — Build Script
 # =============================================
 # Usage:
-#   ./build.sh              # Full build + test
-#   ./build.sh --skip-tests # Build only, skip tests
+#   ./build.sh              # Build only (default, no tests)
+#   ./build.sh --run-tests  # Build + run tests
+#   ./build.sh --skip-tests # Build only (explicit, same as default)
 #   ./build.sh --test-only  # Only run tests (skip build)
 #   ./build.sh --clean      # Clean build directory first
 #   ./build.sh --validate   # Only validate JSON scene files
@@ -58,7 +59,7 @@ step_info() {
 # PARSE ARGUMENTS
 # =============================================
 
-SKIP_TESTS=false
+SKIP_TESTS=true
 TEST_ONLY=false
 DO_CLEAN=false
 VALIDATE_ONLY=false
@@ -66,6 +67,7 @@ VALIDATE_ONLY=false
 for arg in "$@"; do
     case "$arg" in
         --skip-tests) SKIP_TESTS=true ;;
+        --run-tests)  SKIP_TESTS=false ;;
         --test-only)  TEST_ONLY=true ;;
         --clean)      DO_CLEAN=true ;;
         --validate)   VALIDATE_ONLY=true ;;

@@ -72,8 +72,8 @@ public class NetworkTransform implements ScriptObject {
      */
     private transient float interpFraction = 0f;
 
-    /** Timestamp delta (ms) between the two snapshots being interpolated. */
-    private transient long segmentDurationMs = 0L;
+    /** Timestamp delta (nanoseconds) between the two snapshots being interpolated. */
+    private transient long segmentDurationNs = 0L;
 
     // ==========================================
     // PUBLIC API (called by ClientNetworkManager)
@@ -84,6 +84,14 @@ public class NetworkTransform implements ScriptObject {
      * Called from the main game thread after receiving a WORLD_SNAPSHOT packet.
      *
      * @param timestamp server tick or timestamp
+     * @param x         world X position
+     * @param y         world Y position
+     */
+    /**
+     * Pushes a new server snapshot into the interpolation buffer.
+     * Timestamp is in nanoseconds (from {@link System#nanoTime()}).
+     *
+     * @param timestamp server tick timestamp in nanoseconds
      * @param x         world X position
      * @param y         world Y position
      */
@@ -98,7 +106,7 @@ public class NetworkTransform implements ScriptObject {
     public void clearSnapshots() {
         snapshotQueue.clear();
         interpFraction = 0f;
-        segmentDurationMs = 0L;
+        segmentDurationNs = 0L;
     }
 
     /** Returns the number of buffered snapshots (for debug display). */
@@ -139,18 +147,17 @@ public class NetworkTransform implements ScriptObject {
         TransformSnapshot a = iter.next();
         TransformSnapshot b = iter.next();
 
-        // Compute segment duration from the actual timestamp delta
-        // between the two snapshots. Clamp to at least 1ms to avoid
-        // division by zero.
-        if (segmentDurationMs == 0L) {
-            long deltaMs = b.timestamp - a.timestamp;
-            segmentDurationMs = Math.max(deltaMs, 1L);
+        // Compute segment duration from the actual nanoTime delta
+        // between the two snapshots. Clamp to at least 1 millisecond
+        // (1_000_000 ns) to avoid division by zero.
+        if (segmentDurationNs == 0L) {
+            long deltaNs = b.timestamp - a.timestamp;
+            segmentDurationNs = Math.max(deltaNs, 1_000_000L);
         }
 
         // Advance interpolation fraction using real delta-time scaled
-        // by the segment duration. This correctly handles both fast and
-        // delayed snapshots.
-        float step = (EngineContext.getDeltaSec() * 1000f) / segmentDurationMs;
+        // by the segment duration in nanoseconds.
+        float step = (EngineContext.getDeltaSec() * 1_000_000_000f) / segmentDurationNs;
         interpFraction = Math.min(interpFraction + step, 1.0f);
 
         float lerpX = a.x + (b.x - a.x) * interpFraction;
@@ -163,7 +170,7 @@ public class NetworkTransform implements ScriptObject {
         if (interpFraction >= 1.0f) {
             snapshotQueue.pollFirst();
             interpFraction = 0f;
-            segmentDurationMs = 0L; // Recompute on next segment
+            segmentDurationNs = 0L; // Recompute on next segment
         }
     }
 

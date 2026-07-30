@@ -128,6 +128,10 @@ public class PerformanceBenchmark {
         safeRun("InputManager isKeyDown poll", this::benchInputManager);
         safeRun("AnimationComponent frame advance", this::benchAnimationComponent);
 
+        // Networking benchmarks
+        safeRun("NetId HashMap O(1) lookup 200 entities", this::benchNetIdHashMap);
+        safeRun("NetId linear O(N) scan 200 entities", this::benchNetIdLinearScan);
+
         results.add("");
         results.add("========================================");
         results.add("  Benchmark Complete");
@@ -840,6 +844,70 @@ public class PerformanceBenchmark {
         for (int w = 0; w < 100; w++) { boolean b = im.isKeyDown(java.awt.event.KeyEvent.VK_SPACE); if (b) {} }
         long s = System.nanoTime(); for (int i = 0; i < ITERATIONS; i++) { boolean b = im.isKeyDown(java.awt.event.KeyEvent.VK_SPACE); if (b) {} } long e = System.nanoTime();
         report("InputManager isKeyDown (miss)", ITERATIONS, s, e); passed++;
+    }
+
+    // ==========================================
+    //  NETWORKING BENCHMARKS (added for Bug 5)
+    // ==========================================
+
+    private void benchNetIdHashMap() {
+        // Simulate HashMap lookup: 200 entities, 1000 lookups per iteration
+        java.util.HashMap<Integer, GameObject> map = new java.util.HashMap<>();
+        for (int i = 1; i <= 200; i++) {
+            GameObject go = new GameObject(i*10, i*10, "NetObj" + i);
+            map.put(i, go);
+        }
+        // Warmup
+        for (int w = 0; w < 1000; w++) {
+            GameObject hit = map.get(42);
+            if (hit != null) {} // prevent dead-code elimination
+        }
+        long s = System.nanoTime();
+        for (int i = 0; i < ITERATIONS; i++) {
+            for (int id = 1; id <= 200; id++) {
+                GameObject hit = map.get(id);
+                if (hit != null) {}
+            }
+        }
+        long e = System.nanoTime();
+        report("NetId HashMap O(1) lookup (200 lookups per iter)", ITERATIONS, s, e);
+        passed++;
+    }
+
+    private void benchNetIdLinearScan() {
+        // Simulate old O(N) linear scan for comparison: 200 objects, scan for each netId
+        java.util.ArrayList<GameObject> objs = new java.util.ArrayList<>();
+        for (int i = 1; i <= 200; i++) {
+            GameObject go = new GameObject(i*10, i*10, "NetObj" + i);
+            engine.net.NetworkIdentity ni = new engine.net.NetworkIdentity();
+            ni.netId = i;
+            go.Add_Script(ni);
+            objs.add(go);
+        }
+        // Warmup
+        for (int w = 0; w < 100; w++) {
+            for (int id = 1; id <= 10; id++) {
+                for (GameObject go : objs) {
+                    engine.net.NetworkIdentity ni = go.GetComponent(engine.net.NetworkIdentity.class);
+                    if (ni != null && ni.netId == id) break;
+                }
+            }
+        }
+        // Measure: for 20 target netIds, scan all 200 objects each
+        final int SEARCH_TARGETS = 20;
+        long s = System.nanoTime();
+        for (int i = 0; i < 5000; i++) {
+            for (int t = 0; t < SEARCH_TARGETS; t++) {
+                int targetId = (t * 10 + 1) % 200 + 1;
+                for (GameObject go : objs) {
+                    engine.net.NetworkIdentity ni = go.GetComponent(engine.net.NetworkIdentity.class);
+                    if (ni != null && ni.netId == targetId) break;
+                }
+            }
+        }
+        long e = System.nanoTime();
+        report("NetId linear O(N) scan (20 targets, 200 objs)", 5000, s, e);
+        passed++;
     }
 
     private void benchAnimationComponent() {

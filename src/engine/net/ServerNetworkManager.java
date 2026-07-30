@@ -78,6 +78,9 @@ public class ServerNetworkManager {
     /** Non-blocking queue of new netIds that need GameObjects spawned on the main thread. */
     private final ConcurrentLinkedQueue<Integer> pendingSpawns = new ConcurrentLinkedQueue<>();
 
+    /** Monotonically increasing tick counter for snapshot sequence numbering. */
+    private int tickSequence = 0;
+
     // ==========================================
     // CONSTRUCTION
     // ==========================================
@@ -217,6 +220,11 @@ public class ServerNetworkManager {
             collider.shouldApplyForShadows = false;
             playerObj.Add_Script(collider);
 
+            // Strip any client-local components that may have been added by
+            // the scene template on this new player object. This ensures the
+            // server only runs server-authoritative components.
+            identity.stripClientLocalComponents(playerObj);
+
             scene.Add_GameObjects(playerObj);
             System.out.println("[Server] Spawned placeholder for client netId " + newNetId);
         }
@@ -243,7 +251,7 @@ public class ServerNetworkManager {
      */
     public void stripUnsyncedComponentsFromScene(Scene scene) {
         java.util.List<GameObject> toRemove = new java.util.ArrayList<>();
-        for (GameObject go : scene.GetGameObjects()) {
+        for (GameObject go : scene.getAllGameObjectsFlat()) {
             NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
             if (identity == null) continue;
 
@@ -301,15 +309,11 @@ public class ServerNetworkManager {
 
         for (ClientEntry client : toRemove) {
             clients.remove(client);
-            // Remove the corresponding server-side GameObject
-            Iterator<GameObject> iter = scene.GetGameObjects().iterator();
-            while (iter.hasNext()) {
-                GameObject go = iter.next();
-                NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
-                if (identity != null && identity.netId == client.netId) {
-                    scene.remove_GameObject(go);
-                    break;
-                }
+            // Remove the corresponding server-side GameObject using O(1) map lookup
+            GameObject go = netIdMap.get(client.netId);
+            if (go != null) {
+                netIdMap.remove(client.netId);
+                scene.remove_GameObject(go);
             }
             System.out.println("[Server] Client timed out (netId=" + client.netId + ", address=" + client.address + ")");
         }
@@ -331,19 +335,35 @@ public class ServerNetworkManager {
      *
      * @param scene the active scene containing the networked GameObjects
      */
+    /** HashMap for O(1) netId → GameObject lookups on the server. */
+    private java.util.HashMap<Integer, GameObject> netIdMap = new java.util.HashMap<>();
+
+    /**
+     * (Re)builds the netId lookup map from the scene.
+     */
+    private void buildNetIdMap(Scene scene) {
+        netIdMap.clear();
+        for (GameObject go : scene.getAllGameObjectsFlat()) {
+            if (!go.isActive()) continue;
+            NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
+            if (identity != null && identity.netId != 0) {
+                netIdMap.put(identity.netId, go);
+            }
+        }
+    }
+
     public void applyClientInputs(Scene scene) {
         List<PacketBuffer.ClientInputData> inputs = pollReceivedInputs();
         if (inputs.isEmpty()) return;
 
+        // Rebuild netId map once per inputs batch
+        buildNetIdMap(scene);
+
         for (PacketBuffer.ClientInputData input : inputs) {
-            for (GameObject go : scene.GetGameObjects()) {
-                if (!go.isActive()) continue;
-                NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
-                if (identity != null && identity.netId == input.netId) {
-                    go.setGameObject_XPos(Math.round(input.x));
-                    go.setGameObject_YPos(Math.round(input.y));
-                    break;
-                }
+            GameObject go = netIdMap.get(input.netId);
+            if (go != null && go.isActive()) {
+                go.setGameObject_XPos(Math.round(input.x));
+                go.setGameObject_YPos(Math.round(input.y));
             }
         }
     }
@@ -361,7 +381,7 @@ public class ServerNetworkManager {
      */
     public List<GameObject> gatherNetworkedObjects(Scene scene) {
         List<GameObject> networked = new ArrayList<>();
-        for (GameObject go : scene.GetGameObjects()) {
+        for (GameObject go : scene.getAllGameObjectsFlat()) {
             NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
             if (identity != null && identity.netId != 0) {
                 networked.add(go);
@@ -405,8 +425,9 @@ public class ServerNetworkManager {
         // 4. Gather networked objects ONCE per tick and cache the result
         List<GameObject> networkedObjects = gatherNetworkedObjects(scene);
 
-        // 5. Broadcast the updated world state to everyone
-        broadcastToAll(PacketBuffer.encodeSnapshotHeader(networkedObjects.size()), buf -> {
+        // 5. Broadcast the updated world state to everyone with a monotonic tick sequence
+        tickSequence++;
+        broadcastToAll(PacketBuffer.encodeSnapshotHeader(networkedObjects.size(), tickSequence), buf -> {
             for (GameObject go : networkedObjects) {
                 NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
                 PacketBuffer.encodeSnapshotEntity(buf, identity.netId, go.getGameObject_XPos(), go.getGameObject_YPos());
@@ -414,10 +435,13 @@ public class ServerNetworkManager {
         });
 
         // 6. Broadcast component state for synced components on each networked object.
+        //    All component states are collected into a single batch packet per tick
+        //    to avoid sending N separate UDP datagrams (each with 20+ bytes of header overhead).
         //    Only components marked as synced=true and NOT in engine.net.* are broadcast,
         //    so that the receiving client can apply their field values.
         //    NetworkIdentity and NetworkTransform are excluded since their state
         //    is managed by the snapshot/position system.
+        java.util.ArrayList<PacketBuffer.ComponentStateData> batchedStates = new java.util.ArrayList<>();
         for (GameObject go : networkedObjects) {
             NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
             if (identity == null) continue;
@@ -436,14 +460,14 @@ public class ServerNetworkManager {
 
                 if (fieldData.length == 0) continue;
 
-                // Broadcast as a COMPONENT_STATE packet
-                broadcastToAll(
-                    PacketBuffer.encodeComponentState(
-                        identity.netId,
-                        script.getClass().getName(),
-                        fieldData),
-                    null);
+                batchedStates.add(new PacketBuffer.ComponentStateData(
+                    identity.netId,
+                    script.getClass().getName(),
+                    fieldData));
             }
+        }
+        if (!batchedStates.isEmpty()) {
+            broadcastToAll(PacketBuffer.encodeComponentStateBatch(batchedStates), null);
         }
 
         // 7. Broadcast global state (day-night time)

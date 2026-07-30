@@ -46,6 +46,12 @@ public final class PacketBuffer {
     /** Server broadcasts component state data for a single networked entity. */
     public static final byte COMPONENT_STATE  = 0x06;
 
+    /**
+     * Server broadcasts multiple component states in a single packet.
+     * Format: header(1) + count(4) + [netId(4) + classNameLen(2) + className(N) + fieldDataLen(4) + fieldData(N)]×N
+     */
+    public static final byte COMPONENT_STATE_BATCH = 0x07;
+
     // ==========================================
     // PACKET SIZE CONSTANTS (bytes)
     // ==========================================
@@ -170,13 +176,19 @@ public final class PacketBuffer {
 
     // ----- WORLD_SNAPSHOT -----
 
-    /** Encodes a WORLD_SNAPSHOT header (type + count). Returns new buffer sized to fit the payload. */
-    public static PacketBuffer encodeSnapshotHeader(int entityCount) {
-        int size = 1 + 4 + (entityCount * SNAPSHOT_ENTRY_SIZE);
+    /** Encodes a WORLD_SNAPSHOT header (type + tickSequence + count). Returns new buffer sized to fit the payload. */
+    public static PacketBuffer encodeSnapshotHeader(int entityCount, int tickSequence) {
+        int size = 1 + 4 + 4 + (entityCount * SNAPSHOT_ENTRY_SIZE);
         PacketBuffer buf = new PacketBuffer(size);
         buf.writeByte(WORLD_SNAPSHOT);
+        buf.writeInt(tickSequence);
         buf.writeInt(entityCount);
         return buf;
+    }
+
+    // Backward-compatible overload that uses tickSequence=0 (for tests)
+    public static PacketBuffer encodeSnapshotHeader(int entityCount) {
+        return encodeSnapshotHeader(entityCount, 0);
     }
 
     /** Appends a single entity entry to a WORLD_SNAPSHOT buffer. */
@@ -195,6 +207,29 @@ public final class PacketBuffer {
      * </p>
      *
      * @param buf a PacketBuffer positioned at the entity count (right after header byte)
+     * @return list of decoded snapshot entries
+     */
+    /**
+     * Decodes the tick sequence from a WORLD_SNAPSHOT header.
+     * Assumes the buffer is positioned just after the type byte.
+     *
+     * @param buf a PacketBuffer positioned after the header byte
+     * @return the tick sequence number
+     */
+    public static int decodeSnapshotTickSequence(PacketBuffer buf) {
+        return buf.readInt();
+    }
+
+    /**
+     * Decodes a complete WORLD_SNAPSHOT payload into a list of {@link SnapshotEntryData}.
+     * Assumes the buffer is positioned just after the tick sequence int.
+     * <p>
+     * Format (after header + tickSequence): entityCount(4) + entry×N
+     * The caller is responsible for reading the tick sequence first via
+     * {@link #decodeSnapshotTickSequence(PacketBuffer)}.
+     * </p>
+     *
+     * @param buf a PacketBuffer positioned at the entity count (after tick sequence)
      * @return list of decoded snapshot entries
      */
     public static List<SnapshotEntryData> decodeSnapshotPayload(PacketBuffer buf) {
@@ -249,6 +284,60 @@ public final class PacketBuffer {
         byte[] fieldData = new byte[dataLen];
         buf.getBuffer().get(fieldData);
         return new ComponentStateData(netId, className, fieldData);
+    }
+
+    // ----- COMPONENT_STATE_BATCH -----
+
+    /**
+     * Encodes a batch COMPONENT_STATE_BATCH packet.
+     * All component states are packed into a single buffer to avoid
+     * sending N separate UDP datagrams per tick.
+     *
+     * <p>Format: header(1) + count(4) + entry×N where each entry is:
+     * netId(4) + classNameLen(2) + className(N) + fieldDataLen(4) + fieldData(N)
+     *
+     * @param entries list of component state entries to batch
+     * @return a new PacketBuffer containing the batch
+     */
+    public static PacketBuffer encodeComponentStateBatch(
+            java.util.List<ComponentStateData> entries) {
+        // Estimate size: header(1) + count(4) + sum of entry sizes
+        int estimatedSize = 5;
+        for (ComponentStateData entry : entries) {
+            estimatedSize += 4 + 2 + entry.className.length() + 4 + entry.fieldData.length;
+        }
+        PacketBuffer buf = new PacketBuffer(estimatedSize);
+        buf.writeByte(COMPONENT_STATE_BATCH);
+        buf.writeInt(entries.size());
+        for (ComponentStateData entry : entries) {
+            buf.writeInt(entry.netId);
+            buf.writeString(entry.className);
+            buf.writeInt(entry.fieldData.length);
+            buf.getBuffer().put(entry.fieldData);
+        }
+        return buf;
+    }
+
+    /**
+     * Decodes a COMPONENT_STATE_BATCH packet into a list of ComponentStateData.
+     * Assumes the buffer is positioned at position 0 and starts with the header byte.
+     *
+     * @param buf the source buffer
+     * @return list of decoded component state entries
+     */
+    public static java.util.List<ComponentStateData> decodeComponentStateBatch(PacketBuffer buf) {
+        buf.readByte(); // skip header
+        int count = buf.readInt();
+        java.util.List<ComponentStateData> entries = new java.util.ArrayList<>(count);
+        for (int i = 0; i < count; i++) {
+            int netId = buf.readInt();
+            String className = buf.readString();
+            int dataLen = buf.readInt();
+            byte[] fieldData = new byte[dataLen];
+            buf.getBuffer().get(fieldData);
+            entries.add(new ComponentStateData(netId, className, fieldData));
+        }
+        return entries;
     }
 
     // ----- GLOBAL_STATE -----
@@ -364,7 +453,8 @@ public final class PacketBuffer {
 
     /**
      * Writes a UTF-8 string prefixed by a 2-byte unsigned length.
-     * Truncates to 65535 bytes max if the encoded payload exceeds that.
+     *
+     * @throws IllegalArgumentException if the UTF-8 encoded string exceeds 65535 bytes
      */
     public PacketBuffer writeString(String s) {
         if (s == null || s.isEmpty()) {
@@ -372,9 +462,14 @@ public final class PacketBuffer {
             return this;
         }
         byte[] encoded = s.getBytes(StandardCharsets.UTF_8);
-        int len = Math.min(encoded.length, 65535);
-        buf.putShort((short) len);
-        buf.put(encoded, 0, len);
+        if (encoded.length > 65535) {
+            throw new IllegalArgumentException(
+                "String too long for 2-byte length prefix: " + encoded.length
+                + " bytes (max 65535). String: \"" + s.substring(0, Math.min(50, s.length()))
+                + "...\"");
+        }
+        buf.putShort((short) encoded.length);
+        buf.put(encoded);
         return this;
     }
 
