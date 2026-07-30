@@ -477,6 +477,28 @@ public class ServerNetworkManager {
                 broadcastToAll(PacketBuffer.encodeGlobalState(time), null);
             }
         }
+
+        // 8. Debug: log per-entity state for objects with showDebug=true
+        for (GameObject go : networkedObjects) {
+            NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
+            if (identity == null || !identity.showDebug) continue;
+            StringBuilder sb = new StringBuilder();
+            sb.append("[Server Debug] Tick ").append(tickSequence)
+              .append(" netId=").append(identity.netId)
+              .append(" name=\"").append(go.Get_GameObjectName()).append("\"")
+              .append(" pos=(").append(go.getGameObject_XPos()).append(",").append(go.getGameObject_YPos()).append(")");
+            for (ScriptObject s : go.getGameObjectScripts()) {
+                if (s instanceof userScripts.EnemyAI) {
+                    userScripts.EnemyAI ai = (userScripts.EnemyAI) s;
+                    sb.append(" EnemyAI[aiState=").append(ai.aiState).append("]");
+                }
+                if (s instanceof userScripts.HealthSystem) {
+                    userScripts.HealthSystem hs = (userScripts.HealthSystem) s;
+                    sb.append(" Health[current=").append(hs.currentHealth).append("/").append(hs.maxHealth).append("]");
+                }
+            }
+            System.out.println(sb.toString());
+        }
     }
 
     // ==========================================

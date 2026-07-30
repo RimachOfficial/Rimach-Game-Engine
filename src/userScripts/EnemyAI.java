@@ -35,7 +35,6 @@ public class EnemyAI implements ScriptObject {
 
     public int wanderSpeed = 1;
     public int chaseSpeed = 3;
-    public int returnSpeed = 2;
     public float detectionRange = 200f;
     public float loseInterestRange = 300f;
     public int contactDamage = 5;
@@ -50,9 +49,6 @@ public class EnemyAI implements ScriptObject {
     // Flow-field recomputation
     public float flowFieldRecalcInterval = 0.5f;
 
-    // Return to spawn
-    public float spawnArrivalDist = 16f;
-
     // Contact damage delay
     public float contactDelay;
 
@@ -61,7 +57,7 @@ public class EnemyAI implements ScriptObject {
     // ==========================================
 
     /**
-     * Current AI state index: 0=IDLE, 1=WANDER, 2=CHASE, 3=RETURN.
+     * Current AI state index: 0=IDLE, 1=WANDER, 2=CHASE.
      * Auto-synced over network so remote clients can display the correct state.
      */
     public int aiState = 0;
@@ -74,7 +70,7 @@ public class EnemyAI implements ScriptObject {
     private transient boolean spawnCaptured = false;
     private transient GameObject gameObject;
 
-    private enum State { IDLE, WANDER, CHASE, RETURN }
+    private enum State { IDLE, WANDER, CHASE }
     private transient State state = State.IDLE;
 
     private transient int wanderTargetX, wanderTargetY;
@@ -227,10 +223,9 @@ public class EnemyAI implements ScriptObject {
         }
 
         // ==========================================
-        // STATE MACHINE
+        // STATE MACHINE (no RETURN — zombies just wander when they lose interest)
         // ==========================================
         if (nearestPlayer == null) {
-            // No players exist at all — stay at spawn in IDLE state
             if (state != State.IDLE) {
                 state = State.IDLE;
             }
@@ -250,23 +245,11 @@ public class EnemyAI implements ScriptObject {
 
                 case CHASE:
                     if (nearestDist > loseInterestRange) {
-                        state = State.RETURN;
+                        // Lost interest — go back to wandering around spawn
+                        state = State.IDLE;
+                        wanderTimer = 0f; // pick a new wander target next tick
                     } else {
                         chasePlayer(parent, nearestPlayer);
-                    }
-                    break;
-
-                case RETURN:
-                    float distToSpawn = MathUtils.distance(
-                        parent.getGameObject_XPos(), parent.getGameObject_YPos(), spawnX, spawnY);
-                    if (distToSpawn <= spawnArrivalDist) {
-                        parent.setGameObject_XPos(spawnX);
-                        parent.setGameObject_YPos(spawnY);
-                        engine.CollisionSystem cs = EngineContext.getCollisionSystem();
-                        if (cs != null) cs.syncColliderPosition(parent);
-                        state = State.IDLE;
-                    } else {
-                        returnToSpawn(parent);
                     }
                     break;
             }
@@ -274,9 +257,6 @@ public class EnemyAI implements ScriptObject {
 
         // Sync the public aiState field from the private enum for network broadcast
         aiState = state.ordinal();
-
-        // Apply separation
-        applySeparation(parent);
 
         // Contact damage via CollisionSystem — damage ALL overlapping players
         engine.CollisionSystem cs = EngineContext.getCollisionSystem();
@@ -317,10 +297,6 @@ public class EnemyAI implements ScriptObject {
             case 2:
                 stateLabel = "CHASE";
                 stateColor = Color.RED;
-                break;
-            case 3:
-                stateLabel = "RETURN";
-                stateColor = Color.ORANGE;
                 break;
             case 1:
                 stateLabel = "WANDER";
@@ -379,7 +355,9 @@ public class EnemyAI implements ScriptObject {
         }
 
         if (state == State.WANDER) {
-            moveToward(parent, wanderTargetX, wanderTargetY, wanderSpeed);
+            int mx = getMoveX(parent, wanderTargetX, wanderTargetY, wanderSpeed);
+            int my = getMoveY(parent, wanderTargetX, wanderTargetY, wanderSpeed);
+            applyCombinedMovement(parent, mx, my);
             if (MathUtils.distance(parent.getGameObject_XPos(), parent.getGameObject_YPos(),
                                    wanderTargetX, wanderTargetY) < 4f) {
                 state = State.IDLE;
@@ -401,32 +379,27 @@ public class EnemyAI implements ScriptObject {
                 // Move one grid step in the flow field direction
                 int targetX = tileToPixelCenterX(gx + dir.dx);
                 int targetY = tileToPixelCenterY(gy + dir.dy);
-                moveToward(parent, targetX, targetY, chaseSpeed);
+                int mx = getMoveX(parent, targetX, targetY, chaseSpeed);
+                int my = getMoveY(parent, targetX, targetY, chaseSpeed);
+                applyCombinedMovement(parent, mx, my);
                 return;
             }
         }
 
         // Fallback: direct movement toward player whenever flow field is stale
         // or the enemy is already at a source cell
-        moveToward(parent, player.getGameObject_XPos(), player.getGameObject_YPos(), chaseSpeed);
+        int mx = getMoveX(parent, player.getGameObject_XPos(), player.getGameObject_YPos(), chaseSpeed);
+        int my = getMoveY(parent, player.getGameObject_XPos(), player.getGameObject_YPos(), chaseSpeed);
+        applyCombinedMovement(parent, mx, my);
     }
 
     // ==========================================
-    // RETURN TO SPAWN (direct movement — collision system handles walls)
+    // SEPARATION — returns displacement vector (pixels, floats)
     // ==========================================
-    private void returnToSpawn(GameObject parent) {
-        moveToward(parent, spawnX, spawnY, returnSpeed);
-    }
-
-    // ==========================================
-    // SEPARATION
-    // ==========================================
-    private void applySeparation(GameObject parent) {
-        float sepX = 0, sepY = 0;
-        int count = 0;
+    private float computeSeparationX(GameObject parent) {
+        float sep = 0;
         float myX = parent.getGameObject_XPos();
         float myY = parent.getGameObject_YPos();
-
         for (EnemyAI other : allZombies) {
             if (other == this || other.gameObject == null) continue;
             float dx = myX - other.gameObject.getGameObject_XPos();
@@ -434,39 +407,73 @@ public class EnemyAI implements ScriptObject {
             float dist = (float)Math.sqrt(dx*dx + dy*dy);
             if (dist < separationRadius && dist > 0.001f) {
                 float force = (separationRadius - dist) / separationRadius * separationForce;
-                sepX += (dx / dist) * force;
-                sepY += (dy / dist) * force;
-                count++;
+                sep += (dx / dist) * force;
             }
         }
-
-        if (count > 0) {
-            parent.setGameObject_XPos(Math.round(parent.getGameObject_XPos() + sepX));
-            parent.setGameObject_YPos(Math.round(parent.getGameObject_YPos() + sepY));
-
-            engine.CollisionSystem cs = EngineContext.getCollisionSystem();
-            if (cs != null) cs.syncColliderPosition(parent);
+        return sep;
+    }
+    private float computeSeparationY(GameObject parent) {
+        float sep = 0;
+        float myX = parent.getGameObject_XPos();
+        float myY = parent.getGameObject_YPos();
+        for (EnemyAI other : allZombies) {
+            if (other == this || other.gameObject == null) continue;
+            float dx = myX - other.gameObject.getGameObject_XPos();
+            float dy = myY - other.gameObject.getGameObject_YPos();
+            float dist = (float)Math.sqrt(dx*dx + dy*dy);
+            if (dist < separationRadius && dist > 0.001f) {
+                float force = (separationRadius - dist) / separationRadius * separationForce;
+                sep += (dy / dist) * force;
+            }
         }
+        return sep;
     }
 
     // ==========================================
-    // MOVEMENT (uses CollisionSystem)
+    // MOVEMENT — combined chase/wander + separation through collision system
+    //
+    // IMPORTANT: Both getMoveX/getMoveY clamp to the remaining distance
+    // so the enemy never overshoots its target. Without this clamp, the enemy
+    // would oscillate past the target and back each frame (the "teleport" jitter).
     // ==========================================
-    private void moveToward(GameObject parent, int tx, int ty, int speed) {
-        float dx = tx - parent.getGameObject_XPos();
-        float dy = ty - parent.getGameObject_YPos();
-        float dist = (float)Math.sqrt(dx*dx + dy*dy);
-        if (dist < 0.5f) return;
 
-        int moveX = Math.round(dx / dist * speed);
-        int moveY = Math.round(dy / dist * speed);
+    /** Computes the raw per-axis X displacement toward (targetX, targetY) at the given speed,
+     *  clamped to not overshoot the remaining X distance. */
+    private int getMoveX(GameObject parent, int targetX, int targetY, int speed) {
+        float dx = targetX - parent.getGameObject_XPos();
+        float dy = targetY - parent.getGameObject_YPos();
+        float dist = (float)Math.sqrt(dx*dx + dy*dy);
+        if (dist < 0.5f) return 0;
+        int move = Math.round(dx / dist * speed);
+        // Clamp to remaining distance so we never overshoot
+        return (int)Math.min(Math.abs(move), Math.abs(dx)) * (move < 0 ? -1 : 1);
+    }
+    /** Computes the raw per-axis Y displacement toward (targetX, targetY) at the given speed,
+     *  clamped to not overshoot the remaining Y distance. */
+    private int getMoveY(GameObject parent, int targetX, int targetY, int speed) {
+        float dx = targetX - parent.getGameObject_XPos();
+        float dy = targetY - parent.getGameObject_YPos();
+        float dist = (float)Math.sqrt(dx*dx + dy*dy);
+        if (dist < 0.5f) return 0;
+        int move = Math.round(dy / dist * speed);
+        // Clamp to remaining distance so we never overshoot
+        return (int)Math.min(Math.abs(move), Math.abs(dy)) * (move < 0 ? -1 : 1);
+    }
+
+    /** Applies combined movement (chase/wander + separation) through collision system in one step. */
+    private void applyCombinedMovement(GameObject parent, int moveX, int moveY) {
+        float sepX = computeSeparationX(parent);
+        float sepY = computeSeparationY(parent);
+        int totalX = moveX + Math.round(sepX);
+        int totalY = moveY + Math.round(sepY);
+        if (totalX == 0 && totalY == 0) return;
 
         engine.CollisionSystem cs = EngineContext.getCollisionSystem();
         if (cs != null) {
-            cs.moveAndCollide(parent, moveX, moveY);
+            cs.moveAndCollide(parent, totalX, totalY);
         } else {
-            parent.setGameObject_XPos(parent.getGameObject_XPos() + moveX);
-            parent.setGameObject_YPos(parent.getGameObject_YPos() + moveY);
+            parent.setGameObject_XPos(parent.getGameObject_XPos() + totalX);
+            parent.setGameObject_YPos(parent.getGameObject_YPos() + totalY);
         }
     }
 

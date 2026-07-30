@@ -39,6 +39,7 @@ import java.util.HashMap;
  *   <li><b>netId</b> — unique network identifier (set at runtime, 0 = unassigned)</li>
  *   <li><b>isLocalPlayer</b> — true only for the local client's own entity</li>
  *   <li><b>syncOverrides</b> — per-component sync flags (key=className, value=synced)</li>
+ *   <li><b>showDebug</b> — when true, server logs this entity's position + script state each tick</li>
  * </ul>
  */
 public class NetworkIdentity implements ScriptObject {
@@ -63,6 +64,12 @@ public class NetworkIdentity implements ScriptObject {
      * </p>
      */
     public HashMap<String, Boolean> syncOverrides = new HashMap<>();
+
+    /**
+     * When true, the server logs this entity's position + script state
+     * to the console every tick. Set in the scene JSON per-entity.
+     */
+    public boolean showDebug = false;
 
     // REMOTE PROXY TRACKING is handled purely by
     // {@link #shouldSkipOnClient(GameObject, ScriptObject)} which checks
