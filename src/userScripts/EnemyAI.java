@@ -2,10 +2,11 @@ package userScripts;
 
 import components.TilemapComponent;
 import engine.GameObject;
-import engine.math.BoundingBox;
 import engine.MathUtils;
 import engine.Pathfinding;
 import engine.ScriptObject;
+import engine.pathfinding.FlowField;
+import engine.pathfinding.FlowField.Dir;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.util.ArrayList;
@@ -13,11 +14,17 @@ import java.util.List;
 import engine.EngineContext;
 
 /**
- * Zombie AI with separation, tile collision, and A* pathfinding.
+ * Zombie AI with separation, tile collision, and shared flow-field pathfinding.
+ * <p>
+ * Instead of running expensive per-enemy A*, all enemies read from a single
+ * {@link FlowField} distance map computed from all player positions. Each
+ * enemy follows the gradient downhill — O(1) per enemy, O(grid) total.
+ * </p>
+ *
  * <p>
  * Uses the engine's CollisionSystem for movement against tilemap and entities.
  * Uses {@link EngineContext#getDeltaSec()} for frame timing so it stays
- * consistent across both client (60 Hz) and server (20 Hz) ticks.
+ * consistent across both client (60 Hz) and server (20 Hz) ticks.
  * </p>
  */
 public class EnemyAI implements ScriptObject {
@@ -40,25 +47,17 @@ public class EnemyAI implements ScriptObject {
     public float separationRadius = 20f;
     public float separationForce = 0.5f;
 
-    // Path recalculation
-    public float pathRecalcInterval = 0.5f;
-    public float playerMoveThreshold = 64f;
+    // Flow-field recomputation
+    public float flowFieldRecalcInterval = 0.5f;
 
     // Return to spawn
     public float spawnArrivalDist = 16f;
 
-    // Movement smoothing
-    public float lerpSmoothFactor = 0.5f;
-
-    //contact damage delay 
+    // Contact damage delay
     public float contactDelay;
 
     // ==========================================
     // NETWORK-SYNCED STATE
-    // ==========================================
-    // 
-    // This is synced to clients via COMPONENT_STATE packets
-    // from the server. The client uses it for render/debug info.
     // ==========================================
 
     /**
@@ -73,13 +72,7 @@ public class EnemyAI implements ScriptObject {
 
     private transient int spawnX, spawnY;
     private transient boolean spawnCaptured = false;
-    private transient List<Pathfinding.Point> currentPath = null;
-    private transient int pathIndex = 0;
-    private transient float pathRecalcTimer = 0f;
-    private transient int lastPlayerGridX = -1;
-    private transient int lastPlayerGridY = -1;
-    private transient List<Pathfinding.Point> returnPath = null;
-    private transient int returnPathIndex = 0;
+    private transient GameObject gameObject;
 
     private enum State { IDLE, WANDER, CHASE, RETURN }
     private transient State state = State.IDLE;
@@ -99,6 +92,19 @@ public class EnemyAI implements ScriptObject {
     /** Global list of all active EnemyAI instances for separation behavior. */
     private static final List<EnemyAI> allZombies = new ArrayList<>();
 
+    // ==========================================
+    // SHARED FLOW FIELD (static — one for all enemies)
+    // ==========================================
+
+    /** The shared distance field, recomputed periodically from all player positions. */
+    private static FlowField chaseField = null;
+
+    /** Timer tracking when to recompute the flow field. */
+    private static float flowFieldTimer = 0f;
+
+    /** Cached list of player grid cells fed into the last recompute. */
+    private static List<int[]> cachedPlayerCells = new ArrayList<>();
+
     /**
      * Clears the global zombie list. Call when the game loop stops
      * and old instances are no longer valid (e.g. scene reload).
@@ -106,7 +112,14 @@ public class EnemyAI implements ScriptObject {
     public static void clearAll() {
         allZombies.clear();
     }
-    private transient GameObject gameObject;
+
+    /**
+     * Recomputes the shared flow field from all player grid positions.
+     * Called once per frame by the first enemy that ticked.
+     */
+    private static void recomputeFlowField(int gridW, int gridH, Pathfinding.WalkableCallback isWalkable) {
+        chaseField = FlowField.compute(cachedPlayerCells, isWalkable, gridW, gridH);
+    }
 
     // ==========================================
     // LIFECYCLE
@@ -114,11 +127,7 @@ public class EnemyAI implements ScriptObject {
 
     @Override
     public void FixedUpdate(GameObject parent) {
-        // ---------------------------------------------------------------
-        // PHYSICS & COLLISION — runs in FixedUpdate before Update
-        // ---------------------------------------------------------------
         deltaSec = EngineContext.getDeltaSec();
-
         this.gameObject = parent;
 
         // Lazy init tilemap
@@ -150,10 +159,6 @@ public class EnemyAI implements ScriptObject {
         }
 
         // Find all players.
-        // On the server, remote player objects are named "ClientPlayer_N"
-        // (the original "Player" GameObject is stationary — it was already
-        // stripped from the server scene). On the client, the player is
-        // named as configured in inspector (e.g. "Player").
         List<GameObject> players = new ArrayList<>();
         if (EngineContext.getServerNetwork() != null) {
             // Server mode: collect ALL remote players (ClientPlayer_N)
@@ -168,7 +173,7 @@ public class EnemyAI implements ScriptObject {
             if (p != null) players.add(p);
         }
 
-        // Find the nearest player for movement/chase decisions
+        // Find the nearest player for detection/state decisions
         GameObject nearestPlayer = null;
         float nearestDist = Float.MAX_VALUE;
         for (GameObject p : players) {
@@ -179,27 +184,65 @@ public class EnemyAI implements ScriptObject {
             }
         }
 
+        // ==========================================
+        // UPDATE SHARED FLOW FIELD (done once, not per enemy)
+        // ==========================================
+        if (walkableGrid != null) {
+            flowFieldTimer += deltaSec;
+            boolean needsRecalc = flowFieldTimer >= flowFieldRecalcInterval;
+
+            // Check if any player moved to a new grid cell
+            if (!needsRecalc && cachedPlayerCells.size() == players.size()) {
+                for (int i = 0; i < players.size(); i++) {
+                    GameObject p = players.get(i);
+                    int px = pixelToTileXStatic(p.getGameObject_XPos(), cellSize);
+                    int py = pixelToTileYStatic(p.getGameObject_YPos(), cellSize);
+                    int[] cached = cachedPlayerCells.get(i);
+                    if (cached[0] != px || cached[1] != py) {
+                        needsRecalc = true;
+                        break;
+                    }
+                }
+            } else if (players.size() != cachedPlayerCells.size()) {
+                needsRecalc = true;
+            }
+
+            if (needsRecalc) {
+                flowFieldTimer = 0f;
+                cachedPlayerCells.clear();
+                int gridW = walkableGrid.length;
+                int gridH = walkableGrid[0].length;
+                for (GameObject p : players) {
+                    int px = clampStatic(pixelToTileXStatic(p.getGameObject_XPos(), cellSize), 0, gridW - 1);
+                    int py = clampStatic(pixelToTileYStatic(p.getGameObject_YPos(), cellSize), 0, gridH - 1);
+                    cachedPlayerCells.add(new int[]{px, py});
+                }
+
+                Pathfinding.WalkableCallback cb = (x, y) -> {
+                    if (x < 0 || x >= gridW || y < 0 || y >= gridH) return false;
+                    return walkableGrid[x][y];
+                };
+                recomputeFlowField(gridW, gridH, cb);
+            }
+        }
+
+        // ==========================================
+        // STATE MACHINE
+        // ==========================================
         if (nearestPlayer == null) {
-            // No players exist at all (e.g. empty server, or single-player scene
-            // without player object) — stay at spawn in IDLE state
+            // No players exist at all — stay at spawn in IDLE state
             if (state != State.IDLE) {
                 state = State.IDLE;
-                currentPath = null;
-                returnPath = null;
             }
-            // Still wander around spawn if idle
             if (state == State.IDLE || state == State.WANDER) {
                 updateWander(parent);
             }
         } else {
-            // State machine driven by distance to nearest player
             switch (state) {
                 case IDLE:
                 case WANDER:
                     if (nearestDist <= detectionRange) {
                         state = State.CHASE;
-                        currentPath = null;
-                        pathRecalcTimer = 0f;
                     } else {
                         updateWander(parent);
                     }
@@ -208,9 +251,6 @@ public class EnemyAI implements ScriptObject {
                 case CHASE:
                     if (nearestDist > loseInterestRange) {
                         state = State.RETURN;
-                        currentPath = null;
-                        returnPath = null;
-                        returnPathIndex = 0;
                     } else {
                         chasePlayer(parent, nearestPlayer);
                     }
@@ -225,7 +265,6 @@ public class EnemyAI implements ScriptObject {
                         engine.CollisionSystem cs = EngineContext.getCollisionSystem();
                         if (cs != null) cs.syncColliderPosition(parent);
                         state = State.IDLE;
-                        returnPath = null;
                     } else {
                         returnToSpawn(parent);
                     }
@@ -301,10 +340,15 @@ public class EnemyAI implements ScriptObject {
                         (int)(detectionRange * 2), (int)(detectionRange * 2));
         }
 
-        if (showPath && currentPath != null && state == State.CHASE) {
-            g2.setColor(Color.YELLOW);
-            for (Pathfinding.Point p : currentPath) {
-                g2.fillRect(p.x - 2, p.y - 2, 4, 4);
+        if (showPath && chaseField != null && state == State.CHASE) {
+            // Visualize the local gradient direction as a small arrow
+            int gx = pixelToTileX(x);
+            int gy = pixelToTileY(y);
+            Dir dir = chaseField.getDirection(gx, gy);
+            if (dir != null) {
+                g2.setColor(Color.YELLOW);
+                int arrowLen = 12;
+                g2.drawLine(x, y, x + dir.dx * arrowLen, y + dir.dy * arrowLen);
             }
         }
     }
@@ -345,110 +389,33 @@ public class EnemyAI implements ScriptObject {
     }
 
     // ==========================================
-    // CHASE
+    // CHASE (flow-field gradient following)
     // ==========================================
     private void chasePlayer(GameObject parent, GameObject player) {
-        if (walkableGrid == null) {
-            moveToward(parent, player.getGameObject_XPos(), player.getGameObject_YPos(), chaseSpeed);
-            return;
-        }
-
-        pathRecalcTimer += deltaSec;
-        int pGX = pixelToTileX(player.getGameObject_XPos());
-        int pGY = pixelToTileY(player.getGameObject_YPos());
-        boolean playerMoved = (pGX != lastPlayerGridX || pGY != lastPlayerGridY);
-        if (playerMoved) {
-            lastPlayerGridX = pGX;
-            lastPlayerGridY = pGY;
-        }
-
-        boolean recalc = (currentPath == null || pathIndex >= currentPath.size());
-        if (!recalc && (pathRecalcTimer >= pathRecalcInterval || playerMoved)) {
-            recalc = true;
-        }
-
-        if (recalc) {
-            pathRecalcTimer = 0f;
-            pathIndex = 0;
-
-            List<BoundingBox> obstacles = collectZombieObstacles(parent);
-            boolean[][] grid = Pathfinding.buildGridWithObstacles(walkableGrid, obstacles, cellSize);
-            int gridW = grid.length;
-            int gridH = grid[0].length;
-
-            int startGX = clamp(pixelToTileX(parent.getGameObject_XPos()), 0, gridW-1);
-            int startGY = clamp(pixelToTileY(parent.getGameObject_YPos()), 0, gridH-1);
-            int endGX   = clamp(pGX, 0, gridW-1);
-            int endGY   = clamp(pGY, 0, gridH-1);
-
-            List<Pathfinding.Point> tilePath = Pathfinding.findPath(startGX, startGY, endGX, endGY, grid);
-            if (tilePath != null && !tilePath.isEmpty()) {
-                currentPath = new ArrayList<>(tilePath.size());
-                for (Pathfinding.Point p : tilePath) {
-                    currentPath.add(new Pathfinding.Point(tileToPixelCenterX(p.x), tileToPixelCenterY(p.y)));
-                }
-            } else {
-                currentPath = null;
+        // Use the shared flow field to find the downhill direction
+        if (chaseField != null && chaseField.isValid() && walkableGrid != null) {
+            int gx = pixelToTileX(parent.getGameObject_XPos());
+            int gy = pixelToTileY(parent.getGameObject_YPos());
+            Dir dir = chaseField.getDirection(gx, gy);
+            if (dir != null) {
+                // Move one grid step in the flow field direction
+                int targetX = tileToPixelCenterX(gx + dir.dx);
+                int targetY = tileToPixelCenterY(gy + dir.dy);
+                moveToward(parent, targetX, targetY, chaseSpeed);
+                return;
             }
         }
 
-        if (currentPath != null && pathIndex < currentPath.size()) {
-            Pathfinding.Point wp = currentPath.get(pathIndex);
-            moveToward(parent, wp.x, wp.y, chaseSpeed);
-            if (MathUtils.distance(parent.getGameObject_XPos(), parent.getGameObject_YPos(), wp.x, wp.y) <= 2f) {
-                pathIndex++;
-            }
-        } else {
-            if (isLineOfSightClear(parent.getGameObject_XPos(), parent.getGameObject_YPos(),
-                                   player.getGameObject_XPos(), player.getGameObject_YPos())) {
-                moveToward(parent, player.getGameObject_XPos(), player.getGameObject_YPos(), chaseSpeed);
-            }
-        }
+        // Fallback: direct movement toward player whenever flow field is stale
+        // or the enemy is already at a source cell
+        moveToward(parent, player.getGameObject_XPos(), player.getGameObject_YPos(), chaseSpeed);
     }
 
     // ==========================================
-    // RETURN TO SPAWN
+    // RETURN TO SPAWN (direct movement — collision system handles walls)
     // ==========================================
     private void returnToSpawn(GameObject parent) {
-        if (walkableGrid == null) {
-            moveToward(parent, spawnX, spawnY, returnSpeed);
-            return;
-        }
-
-        if (returnPath == null || returnPathIndex >= returnPath.size()) {
-            List<BoundingBox> obstacles = collectZombieObstacles(parent);
-            boolean[][] grid = Pathfinding.buildGridWithObstacles(walkableGrid, obstacles, cellSize);
-            int gridW = grid.length;
-            int gridH = grid[0].length;
-
-            int startGX = clamp(pixelToTileX(parent.getGameObject_XPos()), 0, gridW-1);
-            int startGY = clamp(pixelToTileY(parent.getGameObject_YPos()), 0, gridH-1);
-            int endGX   = clamp(pixelToTileX(spawnX), 0, gridW-1);
-            int endGY   = clamp(pixelToTileY(spawnY), 0, gridH-1);
-
-            List<Pathfinding.Point> tilePath = Pathfinding.findPath(startGX, startGY, endGX, endGY, grid);
-            if (tilePath != null && !tilePath.isEmpty()) {
-                returnPath = new ArrayList<>(tilePath.size());
-                for (Pathfinding.Point p : tilePath) {
-                    returnPath.add(new Pathfinding.Point(tileToPixelCenterX(p.x), tileToPixelCenterY(p.y)));
-                }
-                returnPathIndex = 0;
-            } else {
-                returnPath = null;
-            }
-        }
-
-        if (returnPath != null && returnPathIndex < returnPath.size()) {
-            Pathfinding.Point wp = returnPath.get(returnPathIndex);
-            moveToward(parent, wp.x, wp.y, returnSpeed);
-            if (MathUtils.distance(parent.getGameObject_XPos(), parent.getGameObject_YPos(), wp.x, wp.y) <= 2f) {
-                returnPathIndex++;
-            }
-        } else {
-            if (isLineOfSightClear(parent.getGameObject_XPos(), parent.getGameObject_YPos(), spawnX, spawnY)) {
-                moveToward(parent, spawnX, spawnY, returnSpeed);
-            }
-        }
+        moveToward(parent, spawnX, spawnY, returnSpeed);
     }
 
     // ==========================================
@@ -477,7 +444,6 @@ public class EnemyAI implements ScriptObject {
             parent.setGameObject_XPos(Math.round(parent.getGameObject_XPos() + sepX));
             parent.setGameObject_YPos(Math.round(parent.getGameObject_YPos() + sepY));
 
-            // Sync collider position after direct position change
             engine.CollisionSystem cs = EngineContext.getCollisionSystem();
             if (cs != null) cs.syncColliderPosition(parent);
         }
@@ -499,7 +465,6 @@ public class EnemyAI implements ScriptObject {
         if (cs != null) {
             cs.moveAndCollide(parent, moveX, moveY);
         } else {
-            // Fallback if no collision system: move directly
             parent.setGameObject_XPos(parent.getGameObject_XPos() + moveX);
             parent.setGameObject_YPos(parent.getGameObject_YPos() + moveY);
         }
@@ -507,49 +472,22 @@ public class EnemyAI implements ScriptObject {
 
     /**
      * Returns a diagnostic status string for this enemy's current state.
-     * Useful for export validation and debugging.
      */
     public String getDiagnosticSummary() {
         return String.format(
-            "EnemyAI[state=%s, pos=(%d,%d), spawn=(%d,%d), tilemapReady=%s, hasCollision=%s, pathPoints=%d]",
+            "EnemyAI[state=%s, pos=(%d,%d), spawn=(%d,%d), tilemapReady=%s, hasCollision=%s]",
             state,
             gameObject != null ? gameObject.getGameObject_XPos() : -1,
             gameObject != null ? gameObject.getGameObject_YPos() : -1,
             spawnX, spawnY,
             tilemapReady,
-            EngineContext.getCollisionSystem() != null,
-            currentPath != null ? currentPath.size() : 0
+            EngineContext.getCollisionSystem() != null
         );
-    }
-
-    private void moveAlongReturnPath(GameObject parent) {
-        if (returnPath != null && returnPathIndex < returnPath.size()) {
-            moveToward(parent, returnPath.get(returnPathIndex).x, returnPath.get(returnPathIndex).y, returnSpeed);
-        }
     }
 
     // ==========================================
     // HELPERS
     // ==========================================
-    private boolean isLineOfSightClear(float x0, float y0, float x1, float y1) {
-        if (walkableGrid == null) return true;
-        int gx0 = pixelToTileX(x0), gy0 = pixelToTileY(y0);
-        int gx1 = pixelToTileX(x1), gy1 = pixelToTileY(y1);
-        int dx = Math.abs(gx1 - gx0), dy = -Math.abs(gy1 - gy0);
-        int sx = gx0 < gx1 ? 1 : -1, sy = gy0 < gy1 ? 1 : -1;
-        int err = dx + dy;
-        int maxSteps = 200; // safety limit to prevent infinite loop
-        while (maxSteps-- > 0) {
-            if (gx0 < 0 || gy0 < 0) return false; // off-grid → blocked
-            if (!isWalkableTile(gx0, gy0)) return false;
-            if (gx0 == gx1 && gy0 == gy1) break;
-            int e2 = 2 * err;
-            if (e2 >= dy) { err += dy; gx0 += sx; }
-            if (e2 <= dx) { err += dx; gy0 += sy; }
-        }
-        return true;
-    }
-
     private boolean isWalkableTile(int gx, int gy) {
         if (walkableGrid == null) return true;
         if (gx < 0 || gx >= walkableGrid.length || gy < 0 || gy >= walkableGrid[0].length) return false;
@@ -560,7 +498,10 @@ public class EnemyAI implements ScriptObject {
     private int pixelToTileY(float pixelY) { return (int)Math.floor(pixelY / cellSize); }
     private int tileToPixelCenterX(int tileX) { return tileX * cellSize + cellSize / 2; }
     private int tileToPixelCenterY(int tileY) { return tileY * cellSize + cellSize / 2; }
-    private int clamp(int val, int min, int max) { return Math.max(min, Math.min(max, val)); }
+
+    private static int pixelToTileXStatic(float pixelX, int cs) { return (int)Math.floor(pixelX / cs); }
+    private static int pixelToTileYStatic(float pixelY, int cs) { return (int)Math.floor(pixelY / cs); }
+    private static int clampStatic(int val, int min, int max) { return Math.max(min, Math.min(max, val)); }
 
     private boolean[][] invertCollisionGrid(boolean[][] collision) {
         if (collision == null) return null;
@@ -579,18 +520,6 @@ public class EnemyAI implements ScriptObject {
             if (tm != null) return tm;
         }
         return null;
-    }
-
-    private List<BoundingBox> collectZombieObstacles(GameObject self) {
-        if (EngineContext.getActiveScene() == null) return new ArrayList<>();
-        List<BoundingBox> boxes = new ArrayList<>();
-        for (EnemyAI z : allZombies) {
-            if (z == this || z.gameObject == null) continue;
-            GameObject go = z.gameObject;
-            boxes.add(new BoundingBox(
-                go.getGameObject_XPos() - 16, go.getGameObject_YPos() - 16, 32, 32));
-        }
-        return boxes;
     }
 
     @Override public int getExecutionOrder() { return 0; }
