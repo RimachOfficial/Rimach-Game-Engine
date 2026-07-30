@@ -83,3 +83,6 @@ dist/
 # junk
 # =========================================
 REFACTORING_AUDIT_REPORT.md
+# codebase-memory auto-reindex logs
+.codebase-memory/reindex.log
+.codebase-memory/reindex.lock
