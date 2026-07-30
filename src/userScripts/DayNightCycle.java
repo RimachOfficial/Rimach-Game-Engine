@@ -1,4 +1,4 @@
-package components;
+package userScripts;
 
 import engine.GameObject;
 import engine.ScriptObject;
@@ -6,7 +6,7 @@ import engine.EngineContext;
 import engine.LightSystem;
 
 /**
- * Native component that creates a smooth day/night cycle by oscillating
+ * User script that creates a smooth day/night cycle by oscillating
  * {@link LightSystem#setAmbientLevel(float)} between 0.0 (pitch black)
  * and 1.0 (full daylight) using a sine wave.
  * <p>
@@ -19,7 +19,7 @@ import engine.LightSystem;
  *   <li>{@code speed} — how fast the cycle progresses (higher = faster day/night)</li>
  * </ul>
  */
-public class DayNightCycle implements ScriptObject {
+public class DayNightCycle implements ScriptObject, engine.ITimeProvider {
 
     /** Speed of the day/night cycle. Higher values cycle faster. */
     public float speed = 0.05f;

@@ -201,24 +201,26 @@ public class ServerNetworkManager {
             identity.isLocalPlayer = false;
             playerObj.Add_Script(identity);
 
-            // Add a HealthSystem so server-side EnemyAI contact damage works
-            userScripts.HealthSystem health = new userScripts.HealthSystem();
-            health.maxHealth = 100;
-            health.invincibilityDuration = 0.5f;
-            health.uiOffsetX = -30;
-            health.uiOffsetY = -50;
-            playerObj.Add_Script(health);
-
-            // Add a collider so server-side EnemyAI can detect/block the player
-            components.UIColliderComponent collider = new components.UIColliderComponent();
-            collider.width = 50;
-            collider.height = 50;
-            collider.offsetX = -25;
-            collider.offsetY = -25;
-            collider.showDebug = false;
-            collider.isTrigger = false;
-            collider.shouldApplyForShadows = false;
-            playerObj.Add_Script(collider);
+            // Apply the server-side component factory (registered by the
+            // launcher) to add HealthSystem, collider, and other needed
+            // components without hardcoding user script class references.
+            java.util.function.Consumer<GameObject> factory =
+                engine.EngineContext.getServerSideComponentFactory();
+            if (factory != null) {
+                factory.accept(playerObj);
+            } else {
+                // Fallback: add a minimal collider so EnemyAI can detect/block
+                // the player even without a component factory.
+                components.UIColliderComponent collider = new components.UIColliderComponent();
+                collider.width = 50;
+                collider.height = 50;
+                collider.offsetX = -25;
+                collider.offsetY = -25;
+                collider.showDebug = false;
+                collider.isTrigger = false;
+                collider.shouldApplyForShadows = false;
+                playerObj.Add_Script(collider);
+            }
 
             // Strip any client-local components that may have been added by
             // the scene template on this new player object. This ensures the
@@ -279,6 +281,22 @@ public class ServerNetworkManager {
         for (GameObject go : toRemove) {
             System.out.println("[Server] Removing client template: " + go.Get_GameObjectName());
             scene.remove_GameObject(go);
+        }
+
+        // Validate no duplicate netIds remain in the scene after stripping.
+        // Duplicate netIds cause silent corruption in snapshot broadcasts
+        // where one entity's position overwrites another's.
+        java.util.HashSet<Integer> seenIds = new java.util.HashSet<>();
+        for (GameObject go : scene.getAllGameObjectsFlat()) {
+            NetworkIdentity id = go.GetComponent(NetworkIdentity.class);
+            if (id != null && id.netId != 0) {
+                if (!seenIds.add(id.netId)) {
+                    System.err.println("[Server] ⚠ DUPLICATE netId=" + id.netId
+                        + " on GameObject \"" + go.Get_GameObjectName()
+                        + "\" — this will cause teleportation bugs! "
+                        + "Assign a unique netId in the scene JSON.");
+                }
+            }
         }
     }
 
@@ -381,9 +399,18 @@ public class ServerNetworkManager {
      */
     public List<GameObject> gatherNetworkedObjects(Scene scene) {
         List<GameObject> networked = new ArrayList<>();
+        java.util.HashMap<Integer, String> seenIds = new java.util.HashMap<>();
         for (GameObject go : scene.getAllGameObjectsFlat()) {
             NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
             if (identity != null && identity.netId != 0) {
+                String existing = seenIds.get(identity.netId);
+                if (existing != null) {
+                    System.err.println("[Server] ⚠ Skipping duplicate netId=" + identity.netId
+                        + " on \"" + go.Get_GameObjectName()
+                        + "\" in snapshot broadcast — already claimed by \"" + existing + "\".");
+                    continue;
+                }
+                seenIds.put(identity.netId, go.Get_GameObjectName());
                 networked.add(go);
             }
         }
@@ -479,6 +506,7 @@ public class ServerNetworkManager {
         }
 
         // 8. Debug: log per-entity state for objects with showDebug=true
+        //    Uses reflection to avoid hardcoded references to user script classes.
         for (GameObject go : networkedObjects) {
             NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
             if (identity == null || !identity.showDebug) continue;
@@ -488,13 +516,28 @@ public class ServerNetworkManager {
               .append(" name=\"").append(go.Get_GameObjectName()).append("\"")
               .append(" pos=(").append(go.getGameObject_XPos()).append(",").append(go.getGameObject_YPos()).append(")");
             for (ScriptObject s : go.getGameObjectScripts()) {
-                if (s instanceof userScripts.EnemyAI) {
-                    userScripts.EnemyAI ai = (userScripts.EnemyAI) s;
-                    sb.append(" EnemyAI[aiState=").append(ai.aiState).append("]");
+                String clsName = s.getClass().getSimpleName();
+                if ("EnemyAI".equals(clsName)) {
+                    // Use reflection to read aiState without coupling to userScripts.EnemyAI
+                    try {
+                        java.lang.reflect.Field stateField = s.getClass().getField("aiState");
+                        Object state = stateField.get(s);
+                        sb.append(" EnemyAI[aiState=").append(state).append("]");
+                    } catch (Exception ignored) {
+                        sb.append(" EnemyAI[?]");
+                    }
                 }
-                if (s instanceof userScripts.HealthSystem) {
-                    userScripts.HealthSystem hs = (userScripts.HealthSystem) s;
-                    sb.append(" Health[current=").append(hs.currentHealth).append("/").append(hs.maxHealth).append("]");
+                if ("HealthSystem".equals(clsName)) {
+                    // Use reflection to read currentHealth/maxHealth without coupling
+                    try {
+                        java.lang.reflect.Field curHpField = s.getClass().getField("currentHealth");
+                        java.lang.reflect.Field maxHpField = s.getClass().getField("maxHealth");
+                        int cur = curHpField.getInt(s);
+                        int max = maxHpField.getInt(s);
+                        sb.append(" Health[current=").append(cur).append("/").append(max).append("]");
+                    } catch (Exception ignored) {
+                        sb.append(" Health[?]");
+                    }
                 }
             }
             System.out.println(sb.toString());

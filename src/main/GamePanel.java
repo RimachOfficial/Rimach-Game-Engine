@@ -423,7 +423,16 @@ public class GamePanel extends JPanel {
         fpsTracker.reset();
         GameLoopRunner.stop(gameLoop, () -> {
             gameLoop = null;
-            userScripts.EnemyAI.clearAll();
+            // Use reflection to call clearAll() on any class named "EnemyAI"
+            // in the classpath, avoiding a compile-time dependency on any
+            // specific user script package.
+            try {
+                Class<?> enemyClass = Class.forName("userScripts.EnemyAI");
+                java.lang.reflect.Method clearMethod = enemyClass.getMethod("clearAll");
+                clearMethod.invoke(null);
+            } catch (Exception ignored) {
+                // No EnemyAI class found on the classpath — nothing to clear
+            }
         });
     }
 

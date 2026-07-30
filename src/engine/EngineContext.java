@@ -1,5 +1,6 @@
 package engine;
 
+import java.util.function.Consumer;
 import engine.net.ClientNetworkManager;
 import engine.net.ServerNetworkManager;
 
@@ -30,6 +31,18 @@ public final class EngineContext {
 
     /** Frame delta time in seconds, set each tick by the game loop. */
     private static float deltaSec = 1f / 60f;
+
+    /**
+     * Factory for creating server-side placeholder components on newly
+     * spawned player GameObjects. Set by the launcher (StandalonePlayer
+     * or GamePanel) so that {@link ServerNetworkManager} never needs to
+     * hardcode references to user script classes.
+     * <p>
+     * The consumer receives the newly created GameObject and must add
+     * all required server-side components (e.g. HealthSystem, collider).
+     * </p>
+     */
+    private static Consumer<GameObject> serverSideComponentFactory;
 
     private EngineContext() {}
 
@@ -96,6 +109,31 @@ public final class EngineContext {
      */
     public static void setDeltaSec(float dt) {
         deltaSec = dt;
+    }
+
+    // ==========================================
+    // SERVER-SIDE COMPONENT FACTORY
+    // ==========================================
+
+    /**
+     * Sets a factory that adds server-side placeholder components to newly
+     * spawned player {@link GameObject}s. The launcher (StandalonePlayer or
+     * GamePanel) registers a callback that creates the required components
+     * so that {@link ServerNetworkManager} never needs to hardcode
+     * references to user script classes.
+     *
+     * @param factory a consumer that receives a {@link GameObject} and adds
+     *                all required server-side components (HealthSystem, collider, etc.)
+     */
+    public static void setServerSideComponentFactory(Consumer<GameObject> factory) {
+        serverSideComponentFactory = factory;
+    }
+
+    /**
+     * Returns the server-side component factory, or null if none has been set.
+     */
+    public static Consumer<GameObject> getServerSideComponentFactory() {
+        return serverSideComponentFactory;
     }
 
 }

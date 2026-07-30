@@ -233,6 +233,30 @@ public class StandalonePlayer {
         engine.CollisionSystem serverCollision = new CollisionSystem();
         EngineContext.initialize(serverCollision, scene);
 
+        // Register the server-side component factory so that the server can
+        // create HealthSystem, collider, and other placeholder components
+        // on new player GameObjects without hardcoding user script class names.
+        EngineContext.setServerSideComponentFactory(playerObj -> {
+            // Add a HealthSystem so server-side EnemyAI contact damage works
+            userScripts.HealthSystem health = new userScripts.HealthSystem();
+            health.maxHealth = 100;
+            health.invincibilityDuration = 0.5f;
+            health.uiOffsetX = -30;
+            health.uiOffsetY = -50;
+            playerObj.Add_Script(health);
+
+            // Add a collider so server-side EnemyAI can detect/block the player
+            components.UIColliderComponent collider = new components.UIColliderComponent();
+            collider.width = 50;
+            collider.height = 50;
+            collider.offsetX = -25;
+            collider.offsetY = -25;
+            collider.showDebug = false;
+            collider.isTrigger = false;
+            collider.shouldApplyForShadows = false;
+            playerObj.Add_Script(collider);
+        });
+
         // Strip all client-local (unsynced) components from the scene
         // (Tilemap registration happens automatically each tick via SceneUpdater.updateFrame)
         // so the headless server only runs server-authoritative scripts
@@ -292,25 +316,26 @@ public class StandalonePlayer {
 
     /**
      * Executes one server tick: delegates to {@link ServerNetworkManager#serverTick}.
-     * The global time provider (DayNightCycle time) is resolved from the scene
-     * by component lookup and passed to the server as a {@link java.util.function.Supplier}.
+     * The global time provider is resolved from the scene by scanning for any
+     * component that implements {@link engine.ITimeProvider}, so the engine has
+     * no compile-time dependency on any user script.
      */
     private static void serverTick(ServerNetworkManager server, Scene scene, CollisionSystem collSys) {
         // Set delta time so scripts like EnemyAI can use EngineContext.getDeltaSec()
         // to advance timers. The server ticks at 20 Hz, so delta = 1/20 = 0.05s.
         EngineContext.setDeltaSec(1.0f / GameConfig.DEFAULT_TICK_RATE);
 
-        // Provide the global time (day-night) via a callback that finds
-        // the component each tick. The server has no direct dependency on DayNightCycle.
-        // Also inject a scene-update callback to decouple the server from SceneUpdater.
+        // Provide the global time via a callback that finds any ITimeProvider
+        // component each tick. The engine has no direct dependency on DayNightCycle.
         server.serverTick(scene, () -> {
             for (GameObject go : scene.GetGameObjects()) {
-                components.DayNightCycle dnc = go.GetComponent(components.DayNightCycle.class);
-                if (dnc != null) {
-                    return dnc.getTime();
+                for (engine.ScriptObject script : go.getGameObjectScripts()) {
+                    if (script instanceof engine.ITimeProvider) {
+                        return ((engine.ITimeProvider) script).getTime();
+                    }
                 }
             }
-            return null; // no DayNightCycle in scene
+            return null; // no ITimeProvider in scene
         }, () -> {
             if (collSys != null) {
                 SceneUpdater.updateFrame(collSys, scene);

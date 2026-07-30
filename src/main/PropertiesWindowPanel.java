@@ -485,7 +485,6 @@ public class PropertiesWindowPanel extends JPanel {
             "SFXPlayerComponent",
             "MusicPlayerComponent",
             "LightComponent",
-            "DayNightCycle",
             "NetworkIdentity",
             "NetworkTransform"
         };

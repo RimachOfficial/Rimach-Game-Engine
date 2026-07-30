@@ -178,16 +178,18 @@ public class RemotePlayerFactory {
                     }
                 }
 
-                // Fix HealthSystem initial health for remote players: the clone copies currentHealth
-                // from the local template (scene JSON may set it to 0). Ensure it starts at maxHealth.
-                if (className.equals("userScripts.HealthSystem")) {
-                    try {
-                        Field maxHpField = cloned.getClass().getField("maxHealth");
-                        Field curHpField = cloned.getClass().getField("currentHealth");
-                        curHpField.set(cloned, maxHpField.getInt(cloned));
-                    } catch (Exception ignored) {
-                        // fields not present — silently skip
+                // Ensure that components with maxHealth/currentHealth fields start
+                // at maxHealth after cloning. The local template (scene JSON) may
+                // set currentHealth to 0, so the remote clone should reset it.
+                // Uses reflection on field names to avoid hardcoding class names.
+                try {
+                    Field maxHpField = cloned.getClass().getField("maxHealth");
+                    Field curHpField = cloned.getClass().getField("currentHealth");
+                    if (maxHpField.getType() == int.class && curHpField.getType() == int.class) {
+                        curHpField.setInt(cloned, maxHpField.getInt(cloned));
                     }
+                } catch (NoSuchFieldException | IllegalAccessException ignored) {
+                    // fields not present on this component — silently skip
                 }
 
                 remotePlayer.Add_Script(cloned);
