@@ -79,28 +79,28 @@ public class ObjectPanel extends JPanel {
     private void setupContextMenu() {
         rightClickMenu = new JPopupMenu();
         
-        newObjectMenuItem = new JMenuItem("➕ Create New GameObject");
+        newObjectMenuItem = new JMenuItem("Create New GameObject");
         newObjectMenuItem.addActionListener(e -> CreateNewObject());
         
-        deleteObjectMenuItem = new JMenuItem("🗑️ Delete Selected Object");
+        deleteObjectMenuItem = new JMenuItem("Delete Selected Object");
         deleteObjectMenuItem.addActionListener(e -> DeleteSelectedObject());
         
-        duplicateObjectMenuItem = new JMenuItem("🔄 Duplicate");
+        duplicateObjectMenuItem = new JMenuItem("Duplicate");
         duplicateObjectMenuItem.addActionListener(e -> Main.duplicateSelectedObject());
         
-        JMenuItem copyMenuItem = new JMenuItem("📋 Copy");
+        JMenuItem copyMenuItem = new JMenuItem("Copy");
         copyMenuItem.addActionListener(e -> Main.copySelectedObject());
         
-        JMenuItem cutMenuItem = new JMenuItem("✂️ Cut");
+        JMenuItem cutMenuItem = new JMenuItem("Cut");
         cutMenuItem.addActionListener(e -> Main.cutSelectedObject());
         
-        JMenuItem pasteChildMenuItem = new JMenuItem("📄 Paste as Child");
+        JMenuItem pasteChildMenuItem = new JMenuItem("Paste as Child");
         pasteChildMenuItem.addActionListener(e -> Main.pasteAsChild());
         
-        JMenuItem pasteSiblingMenuItem = new JMenuItem("📄 Paste as Sibling");
+        JMenuItem pasteSiblingMenuItem = new JMenuItem("Paste as Sibling");
         pasteSiblingMenuItem.addActionListener(e -> Main.pasteAsSibling());
         
-        clearSelectionMenuItem = new JMenuItem("↩️ Clear Selection");
+        clearSelectionMenuItem = new JMenuItem("Clear Selection");
         clearSelectionMenuItem.addActionListener(e -> clearSelectionAction());
         
         rightClickMenu.add(newObjectMenuItem);
@@ -210,7 +210,7 @@ public class ObjectPanel extends JPanel {
 
     public void RefreshList() {
         if (Main.activeScene != null) {
-            rootNode.setUserObject("📂 " + Main.activeScene.getName());
+            rootNode.setUserObject(Main.activeScene.getName());
             rootNode.removeAllChildren();
             
             if (Main.activeScene.GetGameObjects() != null) {

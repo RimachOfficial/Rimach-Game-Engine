@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🎮 Rimach Game Engine
+# Rimach Game Engine
 
 **A lightweight, modular 2D game engine framework written in Java — with a visual editor, hot-reloadable scripts, built-in networking, and a complete runtime loop.**
 
@@ -12,27 +12,27 @@
 
 ---
 
-## ✨ What is Rimach Engine?
+## What is Rimach Engine?
 
 Rimach Engine is a **custom-built 2D game engine** written entirely in Java. It combines a visual editor interface with a runtime game loop, enabling rapid prototyping and iteration all the way to released games.
 
 **Key differentiators:**
-- **🖥️ Visual Editor** — Scene hierarchy, drag-and-drop positioning, zoom/pan camera, gizmo controls
-- **⚡ Hot-Reload Scripts** — Edit code in your IDE, press Play, and see changes instantly — no restart needed
-- **🔍 Reflection-Driven Inspector** — Public fields in your scripts automatically become editable properties in the UI
-- **🧩 Component-Based Architecture** — Attach behaviors (scripts), sprites, shapes, labels, buttons, colliders, particles, lights, audio to any GameObject
-- **🌐 Client-Server Networking** — Authoritative UDP server with client-side interpolation, field-level state sync, and remote proxies
-- **📜 Full Scene Serialization** — Save/load entire scenes (including hierarchy and script state) as readable JSON
-- **🎨 Layered 2D Rendering** — Sprite batching, parallax/camera transforms, tilemaps, particles, lighting, and Z-index layers
+ - Visual Editor — Scene hierarchy, drag-and-drop positioning, zoom/pan camera, gizmo controls
+ - Hot-Reload Scripts — Edit code in your IDE, press Play, and see changes instantly — no restart needed
+ - Reflection-Driven Inspector — Public fields in your scripts automatically become editable properties in the UI
+ - Component-Based Architecture — Attach behaviors (scripts), sprites, shapes, labels, buttons, colliders, particles, lights, audio to any GameObject
+ - Client-Server Networking — Authoritative UDP server with client-side interpolation, field-level state sync, and remote proxies
+ - Full Scene Serialization — Save/load entire scenes (including hierarchy and script state) as readable JSON
+ - Layered 2D Rendering — Sprite batching, parallax/camera transforms, tilemaps, particles, lighting, and Z-index layers
 
 ---
 
-## 🚀 Getting Started
+## Getting Started
 
 ### Prerequisites
 
-- **JDK 17+** (the engine needs `javax.tools.JavaCompiler` for runtime script compilation)
-- **Google Gson** library (included at `lib/gson-2.14.0.jar`)
+ - JDK 17+ (the engine needs `javax.tools.JavaCompiler` for runtime script compilation)
+ - Google Gson library (included at `lib/gson-2.14.0.jar`)
 
 ### Build & Run
 
@@ -57,7 +57,7 @@ cd Rimach-Game-Engine
 
 ---
 
-## 🏗️ Architecture Overview
+## Architecture Overview
 
 ```
 src/
@@ -124,7 +124,7 @@ src/
 
 ---
 
-## 🎯 Core Concepts
+## Core Concepts
 
 ### GameObject & ScriptObject
 
@@ -171,18 +171,18 @@ UILabelComponent label = GameObject.FindComponent("Score Display", UILabelCompon
 
 ---
 
-## 🌐 Networking
+## Networking
 
 The engine ships with a **client-server networking layer** over raw UDP with a fixed 20 Hz tick:
 
-- **Authoritative server** — `ServerNetworkManager` runs physics/AI/scripts, collects networked entities, and broadcasts world snapshots
-- **Trusted-client movement** — clients send `CLIENT_INPUT` packets (position + input state) that the server applies directly
-- **Field-level state sync** — `SyncSerializer` auto-syncs public non-transient fields of primitive/String/Color types
-- **Custom sync overrides** — scripts override `writeSyncData()` / `readSyncData()` for complex fields
-- **Remote proxies** — server-authoritative components are kept on clients (skipped for logic) so visuals still work
-- **Snapshot interpolation** — `NetworkTransform` lerps between buffered snapshots for smooth remote rendering
-- **Batched component states** — component state packets are batched into a single datagram per tick (O(N) → O(1))
-- **Out-of-order rejection** — snapshot tick sequences prevent stale overwrites over UDP
+ - Authoritative server — `ServerNetworkManager` runs physics/AI/scripts, collects networked entities, and broadcasts world snapshots
+ - Trusted-client movement — clients send `CLIENT_INPUT` packets (position + input state) that the server applies directly
+ - Field-level state sync — `SyncSerializer` auto-syncs public non-transient fields of primitive/String/Color types
+ - Custom sync overrides — scripts override `writeSyncData()` / `readSyncData()` for complex fields
+ - Remote proxies — server-authoritative components are kept on clients (skipped for logic) so visuals still work
+ - Snapshot interpolation — `NetworkTransform` lerps between buffered snapshots for smooth remote rendering
+ - Batched component states — component state packets are batched into a single datagram per tick (O(N) → O(1))
+ - Out-of-order rejection — snapshot tick sequences prevent stale overwrites over UDP
 
 **Attach a networked script:**
 ```java
@@ -201,7 +201,7 @@ The engine ships with a **client-server networking layer** over raw UDP with a f
 
 ---
 
-## 🧩 Built-In Engine Systems
+## Built-In Engine Systems
 
 | System | Description |
 |---|---|
@@ -222,25 +222,25 @@ The engine ships with a **client-server networking layer** over raw UDP with a f
 
 ---
 
-## 📚 Full Documentation
+## Full Documentation
 
 See the **[Engine Guide](docs/ENGINE_GUIDE.md)** for comprehensive documentation covering:
 
-- ✅ GameObject & ScriptObject system
-- ✅ Editor workflow (hierarchy, inspector, scene editor)
-- ✅ All native components with field references
-- ✅ Writing & attaching custom scripts (with `CoinCollector` walkthrough)
-- ✅ Scene management & JSON serialization
-- ✅ Networking guide (identity, sync overrides, custom serialization)
-- ✅ Play mode workflow & hot-reloading
-- ✅ Best practices & common pitfalls
-- ✅ Built-in utilities (easing, screen shake, timers, object pooling, pathfinding, particles, lighting)
+- GameObject & ScriptObject system
+- Editor workflow (hierarchy, inspector, scene editor)
+- All native components with field references
+- Writing & attaching custom scripts (with CoinCollector walkthrough)
+- Scene management & JSON serialization
+- Networking guide (identity, sync overrides, custom serialization)
+- Play mode workflow & hot-reloading
+- Best practices & common pitfalls
+- Built-in utilities (easing, screen shake, timers, object pooling, pathfinding, particles, lighting)
 
 Also see the **[Development Log](docs/Rimach%20Engine%20Development.md)** for the full technical history, and **[FIXES.md](FIXES.md)** / **[Network Analysis Report](NETWORK_ANALYSIS_REPORT.md)** for networking audit details.
 
 ---
 
-## 🛠️ Contributing
+## Contributing
 
 Contributions are welcome! Before contributing, please read:
 - [Contributing Guidelines](CONTRIBUTING.md)
@@ -256,12 +256,12 @@ Engine changes require test coverage in `src/testScripts/`; engine performance c
 
 ---
 
-## 📄 License
+## License
 
 This project is **proprietary software** — all rights reserved. See the [LICENSE](LICENSE) file for details.
 
 ---
 
 <div align="center">
-  <sub>Built with ❤️ using Java & Swing</sub>
+ <sub>Built with using Java & Swing</sub>
 </div>

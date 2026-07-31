@@ -1,9 +1,9 @@
 # Rimach Engine: Development Log
 
-## 🚀 Project Overview
+## Project Overview
 **Rimach Engine** is a custom-built game engine written in Java. The primary design philosophy is a **modular editor shell** that strictly separates the engine's core mathematical and logical systems from the visual user interface.
 
-## 🏗️ Core Architecture 
+## Core Architecture
 The engine utilizes a **Component-Based Architecture** driven by a master game loop.
 
 *   **The Interface (`ScriptObject`):** Defines a "contract" for all custom behaviors. Any class implementing `ScriptObject` must contain an `Update()` method, standardizing all behaviors.
@@ -12,7 +12,7 @@ The engine utilizes a **Component-Based Architecture** driven by a master game l
 
 ---
 
-## 🛠️ Technical Milestones & Fixes
+## Technical Milestones & Fixes
 
 ### 1. JSON Serialization & Scene Graph Reconstruction
 *   **The Problem:** Saving parent-child objects to JSON caused infinite recursion (StackOverflow) because the parent references the child, and the child references the parent.
@@ -37,7 +37,7 @@ The engine utilizes a **Component-Based Architecture** driven by a master game l
 
 ### 5. Engine Console & Compilation Error Visibility
 *   **The Problem:** Compilation errors from `compileAllScripts()` were silently written to `System.err`, invisible to users working inside the graphical editor.
-*   **The Fix:** Created `ConsolePanel.java` — a singleton panel with a monospaced, scrollable text area that captures compiler output and displays it in a dedicated "📟 Console" tab within the viewport.
+* **The Fix:** Created `ConsolePanel.java` — a singleton panel with a monospaced, scrollable text area that captures compiler output and displays it in a dedicated " Console" tab within the viewport.
 *   **Clear on Play:** The console automatically clears each time the Play button is pressed, ensuring fresh output per run.
 *   **Separation of Concerns:** The console is an independent component with a static API (`writeLine`, `write`, `clear`), reusable for any future logging or debug output.
 
@@ -244,7 +244,7 @@ The engine utilizes a **Component-Based Architecture** driven by a master game l
 
 ---
 
-## ✅ Resolved Limitations
+## Resolved Limitations
 
 The following items from the original backlog have been addressed:
 

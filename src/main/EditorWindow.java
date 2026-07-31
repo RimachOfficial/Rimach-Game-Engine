@@ -87,9 +87,9 @@ public final class EditorWindow {
             }
         });
 
-        viewportTabs.addTab("🎨 Scene Editor", editorPanel);
-        viewportTabs.addTab("🎮 Game Preview", gp);
-        viewportTabs.addTab("📟 Console", ConsolePanel.getInstance());
+        viewportTabs.addTab("Scene Editor", editorPanel);
+        viewportTabs.addTab("Game Preview", gp);
+        viewportTabs.addTab("Console", ConsolePanel.getInstance());
 
         viewportTabs.addChangeListener(e -> {
             if (viewportTabs.getSelectedComponent() == editorPanel) {

@@ -233,7 +233,7 @@ public class ${SCRIPT_NAME} implements ScriptObject {
 JAVAEOF
 
 echo ""
-echo -e "${COLOR_GREEN}  ✓ Script created: $FILE_PATH${COLOR_RESET}"
+echo -e "${COLOR_GREEN}[OK] Script created: $FILE_PATH${COLOR_RESET}"
 echo ""
 echo "Next steps:"
 echo "  1. Open the script in your editor"

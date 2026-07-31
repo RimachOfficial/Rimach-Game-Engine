@@ -42,17 +42,17 @@ PASS=0
 FAIL=0
 
 step_done() {
-    echo -e "${COLOR_GREEN}  ✓ $1${COLOR_RESET}"
+    echo -e "${COLOR_GREEN}[OK] $1${COLOR_RESET}"
     PASS=$((PASS + 1))
 }
 
 step_fail() {
-    echo -e "${COLOR_RED}  ✗ $1${COLOR_RESET}"
+    echo -e "${COLOR_RED}[FAILED] $1${COLOR_RESET}"
     FAIL=$((FAIL + 1))
 }
 
 step_info() {
-    echo -e "${COLOR_CYAN}  → $1${COLOR_RESET}"
+    echo -e "${COLOR_CYAN}[INFO] $1${COLOR_RESET}"
 }
 
 # =============================================

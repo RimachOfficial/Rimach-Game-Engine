@@ -95,28 +95,28 @@ echo ""
 echo -e "${COLOR_YELLOW}[1/6] Validating prerequisites...${COLOR_RESET}"
 
 if ! command -v javac &>/dev/null; then
-    echo -e "${COLOR_RED}  ✗ javac not found — install JDK $JRE_MIN_VERSION+${COLOR_RESET}"
+    echo -e "${COLOR_RED}[FAILED] javac not found — install JDK $JRE_MIN_VERSION+${COLOR_RESET}"
     exit 1
 fi
 
 # Check javac version (must be 17+)
 JAVAC_VER=$(javac -version 2>&1 | grep -oP '\d+' | head -1)
 if [[ "$JAVAC_VER" -lt "$JRE_MIN_VERSION" ]]; then
-    echo -e "${COLOR_RED}  ✗ javac version $JAVAC_VER — need $JRE_MIN_VERSION+${COLOR_RESET}"
+    echo -e "${COLOR_RED}[FAILED] javac version $JAVAC_VER — need $JRE_MIN_VERSION+${COLOR_RESET}"
     exit 1
 fi
 
 if ! command -v jpackage &>/dev/null; then
-    echo -e "${COLOR_RED}  ✗ jpackage not found — is JDK $JRE_MIN_VERSION+ fully installed?${COLOR_RESET}"
+    echo -e "${COLOR_RED}[FAILED] jpackage not found — is JDK $JRE_MIN_VERSION+ fully installed?${COLOR_RESET}"
     exit 1
 fi
 
 if [ ! -f "$SCENE_FILE" ]; then
-    echo -e "${COLOR_RED}  ✗ Scene file not found: $SCENE_FILE${COLOR_RESET}"
+    echo -e "${COLOR_RED}[FAILED] Scene file not found: $SCENE_FILE${COLOR_RESET}"
     exit 1
 fi
 
-echo -e "${COLOR_GREEN}  ✓ Prerequisites satisfied${COLOR_RESET}"
+echo -e "${COLOR_GREEN}[OK] Prerequisites satisfied${COLOR_RESET}"
 
 # =============================================
 # PRE-EXPORT VALIDATION
@@ -129,9 +129,9 @@ VALIDATOR_CLASS="testScripts.ExportValidator"
 # For now just do a lightweight check that the scene file is valid JSON.
 if command -v python3 &>/dev/null; then
     if python3 -c "import json; json.load(open('$SCENE_FILE'))" 2>/dev/null; then
-        echo -e "${COLOR_GREEN}  ✓ Scene JSON is valid${COLOR_RESET}"
+        echo -e "${COLOR_GREEN}[OK] Scene JSON is valid${COLOR_RESET}"
     else
-        echo -e "${COLOR_RED}  ✗ Scene file is not valid JSON: $SCENE_FILE${COLOR_RESET}"
+        echo -e "${COLOR_RED}[FAILED] Scene file is not valid JSON: $SCENE_FILE${COLOR_RESET}"
         exit 1
     fi
 fi
@@ -150,7 +150,7 @@ mkdir -p "$BUILD_DIR/assets/tilemap_configs"
 mkdir -p "$BUILD_DIR/assets/slicing_configs"
 mkdir -p "$BUILD_DIR/assets/audio"
 mkdir -p "$BUILD_DIR/scenes"
-echo -e "${COLOR_GREEN}  ✓ Build directories created${COLOR_RESET}"
+echo -e "${COLOR_GREEN}[OK] Build directories created${COLOR_RESET}"
 
 # =============================================
 # COMPILE JAVA SOURCES
@@ -160,15 +160,15 @@ echo -e "${COLOR_YELLOW}[3/6] Compiling Java sources...${COLOR_RESET}"
 JAVA_FILES=$(find "${SRC_DIRS[@]}" -name "*.java" 2>/dev/null | sort || true)
 
 if [ -z "$JAVA_FILES" ]; then
-    echo -e "${COLOR_RED}  ✗ No Java source files found${COLOR_RESET}"
+    echo -e "${COLOR_RED}[FAILED] No Java source files found${COLOR_RESET}"
     exit 1
 fi
 
 javac -d "$CLASSES_DIR" -cp "$CLASSPATH" -sourcepath src $JAVA_FILES 2>&1 || {
-    echo -e "${COLOR_RED}  ✗ Compilation failed${COLOR_RESET}"
+    echo -e "${COLOR_RED}[FAILED] Compilation failed${COLOR_RESET}"
     exit 1
 }
-echo -e "${COLOR_GREEN}  ✓ Compilation succeeded ($(echo "$JAVA_FILES" | wc -l) files)${COLOR_RESET}"
+echo -e "${COLOR_GREEN}[OK] Compilation succeeded ($(echo "$JAVA_FILES" | wc -l) files)${COLOR_RESET}"
 
 # =============================================
 # COPY ASSETS & SCENES
@@ -212,7 +212,7 @@ if [ -f "settings.properties" ]; then
     cp "settings.properties" "$BUILD_DIR/"
 fi
 
-echo -e "${COLOR_GREEN}  ✓ Assets and scene files copied${COLOR_RESET}"
+echo -e "${COLOR_GREEN}[OK] Assets and scene files copied${COLOR_RESET}"
 
 # =============================================
 # BUILD FAT JAR
@@ -239,7 +239,7 @@ MANIFEST
 cd "$CLASSES_DIR"
 jar cfm "$SCRIPT_DIR/$JAR_FILE" "$SCRIPT_DIR/$BUILD_DIR/META-INF/MANIFEST.MF" .
 cd "$SCRIPT_DIR"
-echo -e "${COLOR_GREEN}  ✓ Fat JAR created: $JAR_FILE${COLOR_RESET}"
+echo -e "${COLOR_GREEN}[OK] Fat JAR created: $JAR_FILE${COLOR_RESET}"
 
 # =============================================
 # PACKAGE FOR TARGET PLATFORM
@@ -275,7 +275,7 @@ case "$PLATFORM" in
         JPACKAGE_OPTS+=(--verbose)
 
         jpackage "${JPACKAGE_OPTS[@]}" 2>&1 || {
-            echo -e "${COLOR_RED}  ✗ jpackage failed${COLOR_RESET}"
+            echo -e "${COLOR_RED}[FAILED] jpackage failed${COLOR_RESET}"
             exit 1
         }
 
@@ -398,7 +398,7 @@ README
         ;;
 
     *)
-        echo -e "${COLOR_RED}  ✗ Unknown platform: $PLATFORM (use linux or windows)${COLOR_RESET}"
+        echo -e "${COLOR_RED}[FAILED] Unknown platform: $PLATFORM (use linux or windows)${COLOR_RESET}"
         exit 1
         ;;
 esac

@@ -34,7 +34,7 @@ import main.SettingsManager;
  *   <li>Selecting an item immediately writes the relative path into the field.</li>
  *   <li>A "Manage…" button opens the {@link AssetManagerDialog}; afterwards the
  *       combo is rebuilt from the refreshed database.</li>
- *   <li>A "↺" refresh button rescans the folders without opening the dialog.</li>
+ *   <li>A refresh button (labeled "R") rescans the folders without opening the dialog.</li>
  * </ul>
  */
 public final class AssetFieldPanel {
@@ -89,7 +89,7 @@ public final class AssetFieldPanel {
         manageBtn.setFont(manageBtn.getFont().deriveFont((float) SettingsManager.getScaledSize(10)));
         manageBtn.setToolTipText("Open Asset Manager to import/remove " + cat.getDisplayName().toLowerCase());
 
-        JButton refreshBtn = new JButton("↺");
+        JButton refreshBtn = new JButton("R");
         refreshBtn.setFont(refreshBtn.getFont().deriveFont((float) SettingsManager.getScaledSize(10)));
         refreshBtn.setToolTipText("Rescan asset folders");
         refreshBtn.setPreferredSize(new Dimension(SettingsManager.getScaledSize(28), 24));

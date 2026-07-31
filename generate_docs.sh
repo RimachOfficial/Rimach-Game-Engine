@@ -54,12 +54,12 @@ javadoc \
 if [ $? -eq 0 ]; then
     echo ""
     echo "============================================"
-    echo "  ✓ Documentation generated in $DOCS_DIR/"
+    echo "[OK] Documentation generated in $DOCS_DIR/"
     echo "  Open docs/api/index.html in your browser."
     echo "============================================"
 else
     echo ""
-    echo "  ⚠ Javadoc generation had warnings."
+    echo "[WARN] Javadoc generation had warnings."
     echo "  Output is still available in $DOCS_DIR/"
     echo "============================================"
 fi

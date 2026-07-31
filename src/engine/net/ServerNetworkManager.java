@@ -291,7 +291,7 @@ public class ServerNetworkManager {
             NetworkIdentity id = go.GetComponent(NetworkIdentity.class);
             if (id != null && id.netId != 0) {
                 if (!seenIds.add(id.netId)) {
-                    System.err.println("[Server] ⚠ DUPLICATE netId=" + id.netId
+                    System.err.println("[Server] DUPLICATE netId=" + id.netId
                         + " on GameObject \"" + go.Get_GameObjectName()
                         + "\" — this will cause teleportation bugs! "
                         + "Assign a unique netId in the scene JSON.");
@@ -405,7 +405,7 @@ public class ServerNetworkManager {
             if (identity != null && identity.netId != 0) {
                 String existing = seenIds.get(identity.netId);
                 if (existing != null) {
-                    System.err.println("[Server] ⚠ Skipping duplicate netId=" + identity.netId
+                    System.err.println("[Server] Skipping duplicate netId=" + identity.netId
                         + " on \"" + go.Get_GameObjectName()
                         + "\" in snapshot broadcast — already claimed by \"" + existing + "\".");
                     continue;

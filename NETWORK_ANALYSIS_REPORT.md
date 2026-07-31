@@ -5,7 +5,7 @@
 **Protocol:** UDP, fixed-rate 20 Hz tick  
 **Index:** 3,904 nodes, 15,675 edges in codebase-memory graph
 
-> **📌 STATUS UPDATE — Phase 1 Fixes Applied**
+> **STATUS UPDATE — Phase 1 Fixes Applied**
 >
 > The Phase 1 fixes from [FIXES.md](FIXES.md) have been **applied and verified**:
 > - **BUG #1 (CRITICAL)** — Resolved: `SyncSerializer.skipValue()` int/float fallthrough fixed.
@@ -15,7 +15,7 @@
 >
 > **Still open (tracked in §5 roadmap):** BUG #4 (client component-state O(N) scan), BUG #5 (int position truncation), BUG #7 (stale `segmentDurationNs`), BUG #8 (`CopyOnWriteArrayList` lookup) — plus P2/P3 security & reliability items.
 >
-> Verification: compilation of 137 files ✓, scene JSON validation ✓, **1075 unit tests pass** ✓. Wire format remains backward-compatible. This report is retained for historical/archival reference.
+> Verification: compilation of 137 files , scene JSON validation , **1075 unit tests pass**. Wire format remains backward-compatible. This report is retained for historical/archival reference.
 >
 > See also the **[Rimach Engine Development Log](docs/Rimach%20Engine%20Development.md)** → Milestone 21 for the full bug-fix phase narrative.
 
@@ -447,10 +447,10 @@ Per-frame cost is minimal (O(1)). The correctness issue (BUG #7) is more signifi
 ## 6. Summary
 
 The networking layer has a solid architectural foundation:
-- ✅ Background listener + `ConcurrentLinkedQueue` drain pattern (thread-safe by design)
-- ✅ Remote proxy pattern (elegant solution for skipping server components on client)
-- ✅ `netIdMap` HashMap for O(1) entity lookups (in client, but **used incorrectly in server**)
-- ✅ `PacketBuffer` static encode/decode methods (DRY protocol definition)
+- Background listener + `ConcurrentLinkedQueue` drain pattern (thread-safe by design)
+- Remote proxy pattern (elegant solution for skipping server components on client)
+- `netIdMap` HashMap for O(1) entity lookups (in client, but **used incorrectly in server**)
+- `PacketBuffer` static encode/decode methods (DRY protocol definition)
 
 However, there are **8 concrete bugs** that would manifest in real multiplayer sessions, the most critical being `SyncSerializer.skipValue()` (BUG #1) which corrupts every deserialization of missing int/float fields, and the server's use of `GetGameObjects()` (BUG #2) which makes the hierarchy invisible to networking.
 

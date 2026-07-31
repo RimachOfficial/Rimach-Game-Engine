@@ -91,10 +91,10 @@ case TYPE_FLOAT:
 
 | Check | Result |
 |-------|--------|
-| Compilation (137 files) | ✅ Success |
-| Scene JSON validation (4 scenes) | ✅ Valid |
-| Unit tests (1075 tests) | ✅ 1075 passed, 0 failed |
-| Memory graph re-indexed | ✅ Key findings stored |
+| Compilation (137 files) | Success |
+| Scene JSON validation (4 scenes) | Valid |
+| Unit tests (1075 tests) | 1075 passed, 0 failed |
+| Memory graph re-indexed | Key findings stored |
 
 ## Files Modified
 

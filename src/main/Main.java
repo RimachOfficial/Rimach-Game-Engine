@@ -207,9 +207,9 @@ public class Main {
         });
         
         setViewportTabs(new JTabbedPane());
-        getViewportTabs().addTab("🎨 Scene Editor", editorPanel);
-        getViewportTabs().addTab("🎮 Game Preview", gp);
-        getViewportTabs().addTab("📟 Console", ConsolePanel.getInstance());
+        getViewportTabs().addTab("Scene Editor", editorPanel);
+        getViewportTabs().addTab("Game Preview", gp);
+        getViewportTabs().addTab("Console", ConsolePanel.getInstance());
         
         getViewportTabs().addChangeListener(e -> {
             if (getViewportTabs().getSelectedComponent() == editorPanel) {

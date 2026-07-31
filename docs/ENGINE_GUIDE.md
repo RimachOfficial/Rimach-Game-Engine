@@ -134,10 +134,10 @@ public static void main(String[] args) {
 ```
 
 It loads persisted settings, then builds the editor window with four main panels arranged around a central tabbed viewport:
-- **Left** — `ObjectPanel` (hierarchy tree)
-- **Center** — Tabbed viewport (`EditorPanel`, `GamePanel`, `ConsolePanel`)
-- **Right** — `PropertiesWindowPanel` (inspector)
-- **Bottom** — `FileSystemPanel` (file browser)
+ - Left — `ObjectPanel` (hierarchy tree)
+ - Center — Tabbed viewport (`EditorPanel`, `GamePanel`, `ConsolePanel`)
+ - Right — `PropertiesWindowPanel` (inspector)
+ - Bottom — `FileSystemPanel` (file browser)
 
 ### Static Access Points
 
@@ -160,11 +160,11 @@ Key static references are available for quick access from any script:
 
 A `GameObject` is the fundamental entity in the engine. It represents a single object in the scene with:
 
-- **Position** — integer X/Y coordinates (world space)
-- **Name** — unique identifier (duplicate names are automatically indexed)
-- **Render Layer** — Z-index for draw order
-- **Parent-Child Hierarchy** — tree structure with parent pointer and children list
-- **Scripts** — list of attached `ScriptObject` behaviors
+ - Position — integer X/Y coordinates (world space)
+ - Name — unique identifier (duplicate names are automatically indexed)
+ - Render Layer — Z-index for draw order
+ - Parent-Child Hierarchy — tree structure with parent pointer and children list
+ - Scripts — list of attached `ScriptObject` behaviors
 
 ```java
 // Creating a GameObject
@@ -306,24 +306,24 @@ User scripts (`userScripts.*`) can be attached multiple times to the same object
 
 The central area has three tabs:
 
-1. **🎨 Scene Editor** — `EditorPanel` with camera, grid, and gizmo controls
-2. **🎮 Game Preview** — `GamePanel` with the runtime game loop
-3. **📟 Console** — `ConsolePanel` with compiler output and debug logs
+1. **Scene Editor** — `EditorPanel` with camera, grid, and gizmo controls
+2. **Game Preview** — `GamePanel` with the runtime game loop
+3. **Console** — `ConsolePanel` with compiler output and debug logs
 
 ### ObjectPanel (Left Panel)
 
 The hierarchy tree displays all GameObjects in a parent-child tree structure.
 
 **Actions:**
-- **Left-click** — select an object (shows in inspector)
-- **Right-click** — context menu with:
+ - Left-click — select an object (shows in inspector)
+ - Right-click — context menu with:
   - Create New GameObject (prompts for name)
   - Duplicate (Ctrl+D)
   - Copy (Ctrl+C) / Cut (Ctrl+X)
   - Paste as Child (Ctrl+V) / Paste as Sibling (Ctrl+Shift+V)
   - Delete Selected Object (Delete key or right-click)
   - Clear Selection
-- **Double-click scene file** in the bottom FileSystemPanel loads it
+ - Double-click scene file in the bottom FileSystemPanel loads it
 
 ### PropertiesWindowPanel (Right Panel — Inspector)
 
@@ -340,9 +340,9 @@ The reflection-driven inspector shows:
 - Double-click a script name in the list to open it in your system's default IDE
 
 **Adding Components:**
-- **Add Component** — attach native engine components (UIShape, UILabel, UIButton, UIChatBox, UICollider, Sprite, Animation, Tilemap, Light, ParticleEffect, CameraFollow, MusicPlayer, SFXPlayer, FollowParentTransform)
-- **Add User Script** — create a new script from template or pick an existing `.java` file
-- **Remove** — detach the selected script
+ - Add Component — attach native engine components (UIShape, UILabel, UIButton, UIChatBox, UICollider, Sprite, Animation, Tilemap, Light, ParticleEffect, CameraFollow, MusicPlayer, SFXPlayer, FollowParentTransform)
+ - Add User Script — create a new script from template or pick an existing `.java` file
+ - Remove — detach the selected script
 
 > **Network Sync:** For any script on a GameObject with a `NetworkIdentity`, the inspector shows checkboxes to enable/disable `syncOverrides` — i.e., whether that script's public fields are serialized and broadcast by the server (`server-authoritative`) or only exist locally (`client-local`).
 
@@ -350,11 +350,11 @@ The reflection-driven inspector shows:
 
 The visual workspace with:
 
-- **Infinite Background Grid** — 40px spacing for alignment
-- **Camera Controls**:
+ - Infinite Background Grid — 40px spacing for alignment
+ - Camera Controls:
   - Middle-mouse drag to pan
   - Scroll wheel to zoom (0.2×–5.0× range)
-- **Selection Gizmos** (when an object is selected):
+ - Selection Gizmos (when an object is selected):
   - **Green arrow** — drag Y axis (vertical movement)
   - **Red arrow** — drag X axis (horizontal movement)
   - **White box** — free 2D movement
@@ -844,8 +844,8 @@ During each tick, the engine:
 
 ### Pausing & Stopping
 
-- **⏸ Pause** — stops the game loop thread (scripts no longer update, but the scene remains loaded)
-- **⏹ Stop** — stops the game loop and **reloads the original scene** from disk, discarding any runtime changes
+ - ⏸ Pause — stops the game loop thread (scripts no longer update, but the scene remains loaded)
+ - ⏹ Stop — stops the game loop and **reloads the original scene** from disk, discarding any runtime changes
 
 ### Hot-Reloading
 
@@ -860,7 +860,7 @@ The `ScriptObjectAdapter.ScriptClassLoader` forces the JVM to read `.class` file
 
 ### Compilation Output
 
-All compiler messages appear in the **📟 Console** tab:
+All compiler messages appear in the **Console** tab:
 
 ```
 Compiling all scripts...
@@ -938,10 +938,10 @@ for (GameObject other : Main.activeScene.GetGameObjects()) {
 
 ### Naming Conventions
 
-- **GameObjects** — use descriptive names like `Player`, `Coin 1`, `Score Display`
-- **Script files** — PascalCase, matching the class name (`CoinCollector.java`)
-- **Component fields** — camelCase (`hexColor`, `fontSize`, `isOval`)
-- **Scene files** — must end with `_scene.json` to be recognized by the file browser
+ - GameObjects — use descriptive names like `Player`, `Coin 1`, `Score Display`
+ - Script files — PascalCase, matching the class name (`CoinCollector.java`)
+ - Component fields — camelCase (`hexColor`, `fontSize`, `isOval`)
+ - Scene files — must end with `_scene.json` to be recognized by the file browser
 
 ### Performance Tips
 
