@@ -5,6 +5,20 @@
 **Protocol:** UDP, fixed-rate 20 Hz tick  
 **Index:** 3,904 nodes, 15,675 edges in codebase-memory graph
 
+> **📌 STATUS UPDATE — Phase 1 Fixes Applied**
+>
+> The Phase 1 fixes from [FIXES.md](FIXES.md) have been **applied and verified**:
+> - **BUG #1 (CRITICAL)** — Resolved: `SyncSerializer.skipValue()` int/float fallthrough fixed.
+> - **BUG #2 (HIGH)** — Resolved: `GetGameObjects()` → `getAllGameObjectsFlat()` in all 4 server locations.
+> - **BUG #3 (HIGH)** — Resolved: component states now batched into a single `COMPONENT_STATE_BATCH` datagram per tick.
+> - **BUG #6 (MEDIUM)** — Resolved: snapshot tick sequence added; clients reject out-of-order packets (FIXES.md Fix #4).
+>
+> **Still open (tracked in §5 roadmap):** BUG #4 (client component-state O(N) scan), BUG #5 (int position truncation), BUG #7 (stale `segmentDurationNs`), BUG #8 (`CopyOnWriteArrayList` lookup) — plus P2/P3 security & reliability items.
+>
+> Verification: compilation of 137 files ✓, scene JSON validation ✓, **1075 unit tests pass** ✓. Wire format remains backward-compatible. This report is retained for historical/archival reference.
+>
+> See also the **[Rimach Engine Development Log](docs/Rimach%20Engine%20Development.md)** → Milestone 21 for the full bug-fix phase narrative.
+
 ---
 
 ## 1. Architecture Overview

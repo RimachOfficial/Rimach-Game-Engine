@@ -2,7 +2,7 @@
 
 # 🎮 Rimach Game Engine
 
-**A lightweight, modular 2D game engine framework written in Java — with a visual editor, hot-reloadable scripts, and a complete runtime loop.**
+**A lightweight, modular 2D game engine framework written in Java — with a visual editor, hot-reloadable scripts, built-in networking, and a complete runtime loop.**
 
 [![Java Version](https://img.shields.io/badge/Java-17%2B-blue?logo=java)](https://openjdk.org/projects/jdk/17/)
 [![License](https://img.shields.io/badge/License-Proprietary-red.svg)](LICENSE)
@@ -14,36 +14,16 @@
 
 ## ✨ What is Rimach Engine?
 
-Rimach Engine is a **custom-built 2D game engine** written entirely in Java. It combines a visual editor interface with a runtime game loop, enabling rapid prototyping and iteration.
+Rimach Engine is a **custom-built 2D game engine** written entirely in Java. It combines a visual editor interface with a runtime game loop, enabling rapid prototyping and iteration all the way to released games.
 
 **Key differentiators:**
 - **🖥️ Visual Editor** — Scene hierarchy, drag-and-drop positioning, zoom/pan camera, gizmo controls
 - **⚡ Hot-Reload Scripts** — Edit code in your IDE, press Play, and see changes instantly — no restart needed
 - **🔍 Reflection-Driven Inspector** — Public fields in your scripts automatically become editable properties in the UI
-- **🧩 Component-Based Architecture** — Attach behaviors (scripts), shapes, labels, buttons, colliders to any GameObject
+- **🧩 Component-Based Architecture** — Attach behaviors (scripts), sprites, shapes, labels, buttons, colliders, particles, lights, audio to any GameObject
+- **🌐 Client-Server Networking** — Authoritative UDP server with client-side interpolation, field-level state sync, and remote proxies
 - **📜 Full Scene Serialization** — Save/load entire scenes (including hierarchy and script state) as readable JSON
-
----
-
-## 🖼️ Quick Preview
-
-```
-┌─────────────────────────────────────────────────────────┐
-│  File  Edit                                             │
-├──────────┬──────────────────────────────┬───────────────┤
-|          |     [Scene│Game│Console]     |               |
-│  Object  │  ┌───┐                       │  Inspector    │
-│  Panel   │  │   │  ██  (grid/canvas)    │  ┌──────┐     │
-│  ─────   │  └───┘                       │  │Name  │     │
-│  Scene   │                              │  │X: 100│     │
-│  ├Player │  (EditorPanel with           │  │Y: 200│     │
-│  ├Coin 1 │   camera, zoom, gizmos)      │  └──────┘     │
-│  └Coin 2 │                              │               │
-├──────────┴──────────────────────────────┴───────────────┤
-│  [Up]  [New File]   /home/user/project/scenes/          │
-└─────────────────────────────────────────────────────────┘
-```
-*The editor is organized into four panels: Hierarchy Tree (left), Viewport (center), Inspector (right), and File Browser (bottom).*
+- **🎨 Layered 2D Rendering** — Sprite batching, parallax/camera transforms, tilemaps, particles, lighting, and Z-index layers
 
 ---
 
@@ -60,15 +40,20 @@ Rimach Engine is a **custom-built 2D game engine** written entirely in Java. It 
 # Clone the repository
 git clone https://github.com/RimachOfficial/Rimach-Game-Engine.git
 cd Rimach-Game-Engine
-
-# Compile
-javac -cp "lib/gson-2.14.0.jar:src" -d bin src/main/Main.java
-
-# Run
-java -cp "lib/gson-2.14.0.jar:bin" main.Main
 ```
 
-> **Windows users:** Replace `:` with `;` in classpath separators.
+| Task | Command |
+|---|---|
+| **Build** (no tests) | `./build.sh` |
+| **Build + run tests** | `./build.sh --run-tests` (or `./test.sh`) |
+| **Test only** | `./test.sh --test-only` |
+| **Validate scene JSON** | `./build.sh --validate` |
+| **Clean build** | `./build.sh --clean --run-tests` |
+| **Run the editor** | `java -cp "build/classes:lib/gson-2.14.0.jar" main.Main` |
+| **Run a dedicated server** | `./run_server.sh scenes/your_scene.json` |
+| **Run a networked client** | `./run_client.sh scenes/your_scene.json [server_address]` |
+
+> **Windows users:** Use `;` instead of `:` in classpath separators.
 
 ---
 
@@ -76,43 +61,66 @@ java -cp "lib/gson-2.14.0.jar:bin" main.Main
 
 ```
 src/
-├── engine/              # Core logic — no GUI dependencies
-│   ├── GameObject.java      # Entity with position, hierarchy, scripts
-│   ├── Scene.java           # Scene graph + JSON serialization
-│   ├── ScriptObject.java    # Interface for all behaviors
+├── engine/               # Core logic — no GUI dependencies
+│   ├── GameObject.java       # Entity with position, hierarchy, scripts
+│   ├── Scene.java            # Scene graph + JSON serialization
+│   ├── ScriptObject.java     # Interface for all behaviors
 │   ├── ScriptObjectAdapter.java  # Custom classloader for hot-reloads
-│   ├── InputManager.java    # Keyboard/mouse polling
-│   ├── MathUtils.java       # Lerp, clamp, distance, random
-│   ├── BoundingBox.java     # AABB collision geometry
-│   ├── EasingFunctions.java # 25 easing curves
-│   ├── ScreenShake.java     # Camera shake effect
-│   ├── TimerManager.java    # Timer / coroutine system
-│   ├── ObjectPool.java      # Generic object pooling
-│   ├── Pathfinding.java     # Grid-based A* pathfinding
-│   └── commands/            # Undo/redo command pattern (9 commands)
-├── components/          # Native built-in components
-│   ├── UIShapeComponent.java     # Rectangle/oval rendering
-│   ├── UILabelComponent.java     # Text with typewriter effect
-│   ├── UIButtonComponent.java    # Interactive button
-│   ├── UIChatBoxComponent.java   # Scrollable chat box
-│   └── UIColliderComponent.java  # AABB collider with debug viz
-├── main/                # Editor UI (Swing)
-│   ├── Main.java               # Entry point
+│   ├── EngineContext.java    # Static service locator (collision, scene, network)
+│   ├── GameLoop.java         # Reusable fixed 60 Hz timestep loop + profiling
+│   ├── InputManager.java     # Keyboard/mouse polling
+│   ├── CollisionSystem.java  # AABB collision + spatial partitioning
+│   ├── LightSystem.java      # 2D lighting and shadows
+│   ├── AudioManager.java     # Music/SFX playback + volume controls
+│   ├── Camera.java           # View transform, zoom, follow
+│   ├── ParticleEmitter.java  # High-performance particle bursts
+│   ├── Pathfinding.java      # Grid-based A* pathfinding
+│   ├── SpriteBatcher.java    # Texture batching for draw calls
+│   ├── TextureManager.java   # Texture loading/caching
+│   ├── SceneRenderer.java    # Layered render pipeline
+│   ├── SceneUpdater.java     # Ordered update pipeline
+│   ├── ParallelDispatcher.java / ParallelRenderer.java  # Multi-threaded execution
+│   ├── math/                 # BoundingBox, ColorUtils, GeometryUtils
+│   ├── collision/            # SpatialGrid, MovementResolver, TilemapCollider
+│   ├── pathfinding/          # AStarSolver, FlowField
+│   ├── particles/            # ParticleSimulator, ParticleRenderer, snapshot system
+│   ├── scene/                # SceneSerializer, CrossReferenceResolver, NameResolver
+│   ├── net/                  # Client/Server managers, PacketBuffer, SyncSerializer
+│   └── commands/             # Undo/redo command pattern (9 commands)
+├── components/           # Native built-in components
+│   ├── SpriteComponent.java       # Textured sprite rendering
+│   ├── AnimationComponent.java    # Frame-based sprite animation
+│   ├── TilemapComponent.java      # Layered tilemap rendering
+│   ├── LightComponent.java        # Point light source
+│   ├── ParticleEffectComponent.java  # Configurable particle effects
+│   ├── CameraFollowComponent.java # Smooth camera tracking
+│   ├── MusicPlayerComponent.java  # Looping background music
+│   ├── SFXPlayerComponent.java    # One-shot sound effects
+│   ├── UIShapeComponent.java      # Rectangle/oval rendering
+│   ├── UILabelComponent.java      # Text with typewriter effect
+│   ├── UIButtonComponent.java     # Interactive button
+│   ├── UIChatBoxComponent.java    # Scrollable chat box
+│   ├── UIColliderComponent.java   # AABB collider with debug viz
+│   └── FollowParentTransform.java # Child transform inheritance
+├── main/                # Editor UI (Swing) + launchers
+│   ├── Main.java               # Editor entry point
+│   ├── StandalonePlayer.java   # Headless/standalone + networked runtime
 │   ├── EditorPanel.java        # Camera, grid, gizmos
 │   ├── GamePanel.java          # Game loop thread
 │   ├── ObjectPanel.java        # Hierarchy tree
 │   ├── PropertiesWindowPanel.java # Reflection inspector
 │   ├── ConsolePanel.java       # In-editor logging
 │   ├── FileSystemPanel.java    # File browser
-│   └── SettingsManager.java    # Persisted settings
-└── userScripts/         # User-authored scripts
-    ├── CoinCollector.java      # Full demo (movement, collision, scoring)
-    └── SampleScript.java       # Boilerplate template
+│   ├── SettingsManager.java    # Persisted settings
+│   ├── TilemapEditorDialog.java / SpriteSheetEditorDialog.java  # Asset tools
+│   └── inspector/              # Dynamic field UI + ScriptCompiler
+├── userScripts/         # User-authored scripts (hot-reloadable)
+└── testScripts/         # Unit tests + performance benchmarks
 ```
 
 ### Design Philosophy
 
-> **Modular editor shell** — The engine's core mathematical and logical systems (`engine/`) are completely decoupled from the visual Swing user interface (`main/`). This means you can use the engine's features (pathfinding, timers, easing, etc.) from scripts without any GUI dependency.
+> **Modular editor shell** — The engine's core mathematical and logical systems (`engine/`) are completely decoupled from the visual Swing user interface (`main/`). This means you can use the engine's features (networking, pathfinding, timers, easing, collisions, particles) from scripts without any GUI dependency. Both the editor (`main.Main`) and the standalone launcher (`main.StandalonePlayer`) resolve runtime singletons through `EngineContext`, so the same scripts run identically in-editor, standalone, or networked.
 
 ---
 
@@ -143,8 +151,10 @@ public class MyScript implements ScriptObject {
 ### Script Lifecycle (executed every frame)
 
 ```
-EarlyUpdate → Update → LateUpdate → FixedUpdate → Render (sorted)
+EarlyUpdate → FixedUpdate → Update → LateUpdate → Render (sorted)
 ```
+
+All collision/physics logic must go in `FixedUpdate`; gameplay reactions belong in `Update`; camera/UI follows in `LateUpdate`. Scripts are stable-sorted by `getExecutionOrder()` / `getRenderOrder()`.
 
 ### Component Lookup
 
@@ -161,30 +171,72 @@ UILabelComponent label = GameObject.FindComponent("Score Display", UILabelCompon
 
 ---
 
+## 🌐 Networking
+
+The engine ships with a **client-server networking layer** over raw UDP with a fixed 20 Hz tick:
+
+- **Authoritative server** — `ServerNetworkManager` runs physics/AI/scripts, collects networked entities, and broadcasts world snapshots
+- **Trusted-client movement** — clients send `CLIENT_INPUT` packets (position + input state) that the server applies directly
+- **Field-level state sync** — `SyncSerializer` auto-syncs public non-transient fields of primitive/String/Color types
+- **Custom sync overrides** — scripts override `writeSyncData()` / `readSyncData()` for complex fields
+- **Remote proxies** — server-authoritative components are kept on clients (skipped for logic) so visuals still work
+- **Snapshot interpolation** — `NetworkTransform` lerps between buffered snapshots for smooth remote rendering
+- **Batched component states** — component state packets are batched into a single datagram per tick (O(N) → O(1))
+- **Out-of-order rejection** — snapshot tick sequences prevent stale overwrites over UDP
+
+**Attach a networked script:**
+```java
+// 1. Add a NetworkIdentity to the GameObject
+// 2. In the scene JSON, list the script for sync:
+//    "syncOverrides": { "userScripts.MyComponent": true }
+// 3. server-authoritative=true → runs on server, stripped on clients
+//    server-authoritative=false → client-local, stripped on server
+```
+
+**Run a networked game:**
+```bash
+./run_server.sh scenes/your_scene.json                     # host at 127.0.0.1:5455
+./run_client.sh scenes/your_scene.json 127.0.0.1:5455      # join as a client
+```
+
+---
+
+## 🧩 Built-In Engine Systems
+
+| System | Description |
+|---|---|
+| **Networking** | UDP client/server, snapshot interpolation, field-level component sync, remote proxies |
+| **CollisionSystem** | AABB collisions with `SpatialGrid` spatial partitioning, `MovementResolver` sliding, `TilemapCollider` |
+| **LightSystem** | 2D lighting with point lights and shadow polygons (`LightComponent`) |
+| **Particles** | CPU-friendly `ParticleEmitter` / `ParticleSimulator` with configurable shapes, colors, and snapshots |
+| **Pathfinding** | Grid-based A* (`Pathfinding`) plus high-performance `AStarSolver` and `FlowField` |
+| **SpriteBatcher** | Texture batch rendering to minimize draw calls; scripts transparently benefit via `ScriptObject.drawQuad` |
+| **TimerManager** | `delay()` and `repeat()` callbacks with cancel support |
+| **ObjectPool** | Generic pool for reusing GameObjects (`request()` / `returnObject()`) |
+| **EasingFunctions** | 25+ easing curves (quad, cubic, bounce, elastic, back, etc.) |
+| **ScreenShake** | Decaying camera shake with `shake(intensity, duration)` |
+| **AudioManager** | Background music + SFX with volume clamping (`MusicPlayerComponent`, `SFXPlayerComponent`) |
+| **ParallelDispatcher / ParallelRenderer** | Multi-threaded update/render workloads with per-phase actions |
+| **GameLoop** | Fixed 60 Hz loop with FPS tracking and rolling tick profiling (min/max/avg, slow-tick warnings) |
+| **DebugOverlay / FpsTracker** | Runtime diagnostics |
+
+---
+
 ## 📚 Full Documentation
 
 See the **[Engine Guide](docs/ENGINE_GUIDE.md)** for comprehensive documentation covering:
 
 - ✅ GameObject & ScriptObject system
 - ✅ Editor workflow (hierarchy, inspector, scene editor)
-- ✅ All 5 native components with field references
+- ✅ All native components with field references
 - ✅ Writing & attaching custom scripts (with `CoinCollector` walkthrough)
 - ✅ Scene management & JSON serialization
+- ✅ Networking guide (identity, sync overrides, custom serialization)
 - ✅ Play mode workflow & hot-reloading
 - ✅ Best practices & common pitfalls
-- ✅ Built-in utilities (easing, screen shake, timers, object pooling, pathfinding)
+- ✅ Built-in utilities (easing, screen shake, timers, object pooling, pathfinding, particles, lighting)
 
----
-
-## 🧩 Built-In Utilities
-
-| System | Description |
-|---|---|
-| **EasingFunctions** | 25 easing curves (quad, cubic, bounce, elastic, back, etc.) |
-| **ScreenShake** | Decaying camera shake with `shake(intensity, duration)` |
-| **TimerManager** | `delay()` and `repeat()` callbacks with cancel support |
-| **ObjectPool** | Generic pool for reusing GameObjects (`request()` / `returnObject()`) |
-| **Pathfinding** | Grid-based A* pathfinding with 4-directional movement |
+Also see the **[Development Log](docs/Rimach%20Engine%20Development.md)** for the full technical history, and **[FIXES.md](FIXES.md)** / **[Network Analysis Report](NETWORK_ANALYSIS_REPORT.md)** for networking audit details.
 
 ---
 
@@ -196,12 +248,11 @@ Contributions are welcome! Before contributing, please read:
 
 **Important:** By submitting a Pull Request, you agree to grant RimachOfficial full copyright ownership of your contributed code, or sign a Contributor License Agreement (CLA). See the [Contributing Guidelines](CONTRIBUTING.md) for details.
 
-**Quick start for contributors:**
+**Testing requirements:**
 ```bash
-git clone https://github.com/RimachOfficial/Rimach-Game-Engine.git
-cd Rimach-Game-Engine
-# Open in your favorite IDE and hack away!
+./test.sh   # Build + run the full test suite (14 test classes)
 ```
+Engine changes require test coverage in `src/testScripts/`; engine performance changes should add benchmarks to `PerformanceBenchmark.java`.
 
 ---
 

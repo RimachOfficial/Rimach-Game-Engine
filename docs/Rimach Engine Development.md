@@ -168,6 +168,80 @@ The engine utilizes a **Component-Based Architecture** driven by a master game l
     *   "Example Scripts Quick Reference" table mapping each script to its patterns.
     *   "Getting Started Flow" — a 5-step recommended learning path.
 
+### 18. Native Components Expansion (Sprites, Animation, Tilemaps, Audio, Particles)
+*   **The Problem:** The component library only covered UI primitives and colliders — there was no way to render textures, animate sprites, play audio, or emit particles without writing custom scripts.
+*   **The Solution:** Added nine new native components:
+    *   **`SpriteComponent`** — Textured sprite rendering routed through `ScriptObject.drawQuad()` so it transparently benefits from the `SpriteBatcher`.
+    *   **`AnimationComponent`** — Frame-based sprite animation from texture strips with named `AnimationClip` definitions, managed via `AnimationComponentInspector`.
+    *   **`TilemapComponent`** — Layered tilemap rendering (`TilemapLayeredData`) created and edited in the new `TilemapEditorDialog`.
+    *   **`LightComponent`** — Point light source consumed by the engine's `LightSystem` with radius, intensity, color, and shadow casting.
+    *   **`ParticleEffectComponent`** — Configurable particle effects driven by `ParticleEmitter`/`ParticleSimulator`.
+    *   **`CameraFollowComponent`** — Smooth camera tracking of a target GameObject.
+    *   **`MusicPlayerComponent`** — Looping background music via `AudioManager`.
+    *   **`SFXPlayerComponent`** — One-shot sound effects via `AudioManager`.
+    *   **`FollowParentTransform`** — Child transform inheritance for rigid visual attachment.
+
+### 19. Central Collision & Physics System
+*   **The Problem:** Collision detection was script-driven (`UIColliderComponent.isOverlapping()` scanning the scene per frame) — O(N²) with no spatial partitioning, no movement resolution, and no tilemap support.
+*   **The Solution:** Built a dedicated `CollisionSystem` plus a `collision/` sub-package:
+    *   **`CollisionSystem`** — Central registry of colliders, overlap queries, and `moveAndCollide()`-style movement with axis-separated resolution.
+    *   **`SpatialGrid`** — Spatial hash partitioning to eliminate O(N²) broad-phase scans.
+    *   **`MovementResolver`** — Sliding collision resolution (X then Y separate passes).
+    *   **`TilemapCollider`** — Collision against tilemap layers.
+*   **Integration:** `EngineContext` exposes the collision system as a static singleton, so engine code, components, and user scripts resolve it without GUI coupling.
+
+### 20. Client-Server Networking (UDP)
+*   **The Problem:** The engine was single-player only — no way to run shared worlds across machines.
+*   **The Solution:** Implemented a full client-server networking layer over raw UDP in `src/engine/net/`:
+    *   **Authoritative server model** — `ServerNetworkManager` runs physics/scripts, collects networked entities, and broadcasts world snapshots at a fixed 20 Hz tick.
+    *   **Trusted-client movement** — clients send `CLIENT_INPUT` packets (position + input state) applied directly on server-side GameObjects.
+    *   **`PacketBuffer`** — Binary protocol with typed reads/writes and packet type constants (`JOIN_REQ`, `JOIN_ACK`, `CLIENT_INPUT`, `WORLD_SNAPSHOT`, `GLOBAL_STATE`, `COMPONENT_STATE`, `COMPONENT_STATE_BATCH`).
+    *   **`SyncSerializer`** — Reflection-based auto-sync of public primitive/String/Color fields, with script-level `writeSyncData()`/`readSyncData()` overrides for complex fields.
+    *   **`NetworkIdentity`** — Attach to a GameObject and list script class names in `syncOverrides` to network their state; `server-authoritative` flag decides server vs client ownership.
+    *   **Remote proxy pattern** — server-authoritative components are kept on clients but skipped for logic (`shouldSkipOnClient()`), so visual components still render.
+    *   **`NetworkTransform`** — Snapshot buffering + lerp interpolation for smooth remote rendering.
+    *   **`EngineContext`** exposes `ClientNetworkManager`/`ServerNetworkManager` and a `serverSideComponentFactory` so the server never hardcodes user-script references.
+*   **Launchers:** `StandalonePlayer` supports `--server` (dedicated headless host) and `--connect addr` (client) modes; `run_server.sh` / `run_client.sh` scripts launch both.
+
+### 21. Networking Audit & Bug-Fix Phase (Phase 1)
+*   **The Problem:** An AI architecture audit (see `NETWORK_ANALYSIS_REPORT.md`) identified 4 critical-to-medium bugs in the networking layer.
+*   **The Fixes (documented in `FIXES.md`):**
+    *   **Fix #1 (CRITICAL)** — `SyncSerializer.skipValue()` int/float fallthrough desynchronized the deserialization stream on missing fields; split into separate case blocks.
+    *   **Fix #2 (HIGH)** — Server used roots-only `GetGameObjects()` in 4 locations, hiding nested entities from broadcasts/cleanup; replaced with `getAllGameObjectsFlat()`.
+    *   **Fix #3 (HIGH)** — Per-component UDP datagrams (O(N×S×C)) replaced with a single `COMPONENT_STATE_BATCH` datagram per tick via `PacketBuffer`.
+    *   **Fix #4 (MEDIUM)** — Missing snapshot sequence numbers allowed stale UDP snapshots to overwrite newer state; clients now reject out-of-order ticks.
+*   **Result:** All 1075 tests pass, wire format remains backward-compatible.
+
+### 22. High-Performance Pathfinding, Particles & Lighting
+*   **The Problem:** `Pathfinding` (A*) and ad-hoc particle code were functional but not suitable for larger scenes; there was no 2D lighting.
+*   **The Solutions:**
+    *   **`AStarSolver`** — high-performance A* implementation separate from the simple `Pathfinding` helper.
+    *   **`FlowField`** — flow-field pathfinding for many-agents scenarios with directional `Dir` enum.
+    *   **`particles/` sub-package** — `ParticleSimulator`, `ParticleRenderer`, `ParticleSnapshot` (for network/interpolation), and `ParticleShape` enum; `ParticleEmitter` provides burst/loop emission APIs.
+    *   **`LightSystem`** — 2D lighting with point lights and shadow polygon construction (`buildShadowPolygons`).
+    *   **`SpriteBatcher`** — texture quad batching to reduce draw calls; `ScriptObject.drawQuad()` routes through the active batcher transparently.
+    *   **`TextureManager`** — texture loading/caching with `TextureEntry.dispose()` lifecycle management.
+
+### 23. Shared Game Loop, Parallel Execution & Editor Asset Tools
+*   **The Problem:** `GamePanel` (editor preview) and `StandalonePlayer` (runtime/network) duplicated game-loop logic; the editor had no tilemap/sprite-sheet authoring tools.
+*   **The Solutions:**
+    *   **`GameLoop`** — reusable fixed 60 Hz loop owning timing, FPS tracking, and a rolling profiling window (min/avg/max tick ms, slow-tick warnings). Used by both `GamePanel` and `StandalonePlayer`.
+    *   **`GameLoopRunner`** — lifecycle wiring around `GameLoop`.
+    *   **`EngineContext`** — static service locator (`initialize()`, `getDeltaSec()`, `getCollisionSystem()`, network accessors, `serverSideComponentFactory`) decoupling scripts from `Main`.
+    *   **`ParallelDispatcher` / `ParallelRenderer`** — multi-threaded update/render workloads with phase-based actions.
+    *   **`TilemapEditorDialog`** — layered tilemap authoring with layer sync and tile-range painting.
+    *   **`SpriteSheetEditorDialog`** — sprite-sheet slicing with named `SlicingConfig`s and `FrameRect` selection.
+    *   **`DebugOverlay` / `FpsTracker`** — runtime diagnostics.
+*   **Simultaneously**, the `ScriptObject` lifecycle was refined to its current form: **EarlyUpdate → FixedUpdate → Update → LateUpdate → Render**, with all collision/physics mandated in `FixedUpdate` for deterministic ordering.
+
+### 24. Scene Serialization Enhancement & More Example Scripts
+*   **Scene utilities** — added `scene/` sub-package: `SceneSerializer`, `CrossReferenceResolver`, `NameResolver`, `HierarchyUtils`, `SceneQuery` to centralize the growing scene logic.
+*   **`DayNightCycle.java`** — network-synced day/night system demonstrating `GLOBAL_STATE` sync across clients.
+*   **`HealthSystem`** — extended with `writeSyncData()`/`readSyncData()` overrides, demonstrating custom network serialization of complex fields.
+*   **`EnemyAI`** — now a full `State` enum (IDLE/PATROL/CHASE/etc.) state machine.
+*   **`ExportDialog` + `ExportValidator`** — game export wizard with validation for shipping builds.
+*   **Test suite growth** — from the original single test class to 14+ test classes (`TestEngine`, `TestCollision`, `TestSerialization`, `TestCommands`, `TestComponents`, `TestLightSystem`, `TestPathfinding`, `TestTimers`, `TestUserScripts`, `TestAudio`, `TestEasing`, `TestSceneUtils`, `TestMain`, `TestRunner`) plus `PerformanceBenchmark`.
+
 ---
 
 ## ✅ Resolved Limitations

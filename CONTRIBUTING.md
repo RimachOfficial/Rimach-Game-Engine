@@ -88,15 +88,36 @@ java -cp "lib/gson-2.14.0.jar:bin" main.Main
 ```
 src/
 ├── engine/       # Core game logic (no Swing dependency)
+│   ├── net/          # Client-server networking (UDP)
+│   ├── collision/    # SpatialGrid, MovementResolver, TilemapCollider
+│   ├── pathfinding/  # AStarSolver, FlowField
+│   ├── particles/    # ParticleSimulator, ParticleRenderer
+│   ├── scene/        # SceneSerializer, CrossReferenceResolver
+│   ├── math/         # BoundingBox, ColorUtils, GeometryUtils
+│   └── commands/     # Undo/redo command pattern
 ├── components/   # Native engine components (ScriptObject implementations)
-├── main/         # Editor UI (Swing panels)
-└── userScripts/  # User-authored runtime scripts
+├── main/         # Editor UI (Swing panels) + StandalonePlayer launcher
+│   └── inspector/     # Dynamic field UI + ScriptCompiler
+├── userScripts/  # User-authored runtime scripts
+└── testScripts/  # Unit tests + performance benchmarks
 ```
 
 When adding new features:
 - **Engine logic** → `src/engine/` (pure Java, no GUI)
 - **Native components** → `src/components/` (ScriptObject implementations)
 - **Editor features** → `src/main/` (Swing panels)
+- **User scripts** → `src/userScripts/` (for runtime behaviors)
+- **Networking state sync** → attach a `NetworkIdentity`, list the script in `syncOverrides` in the scene JSON, and optionally override `writeSyncData()` / `readSyncData()`
+- **Tests** → `src/testScripts/` (every new feature requires test coverage)
+- **Engine performance changes** → add benchmarks to `PerformanceBenchmark.java`
+
+**Build/test workflow:**
+```bash
+./build.sh            # Build only (no tests)
+./test.sh             # Build + run the full test suite
+./build.sh --validate # Validate scene JSON files only
+```
+Default `./build.sh` does **not** run tests — use `./test.sh` or `./build.sh --run-tests`.
 
 ---
 

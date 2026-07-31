@@ -26,20 +26,41 @@ The engine follows a **modular editor shell** philosophy — core mathematical a
 
 ```
 src/
-├── engine/              # Core logic, data, and infrastructure
+├── engine/              # Core logic, data, and infrastructure (no GUI)
 │   ├── GameObject.java      # Entity with hierarchy, position, scripts
 │   ├── Scene.java           # Scene graph management & serialization
 │   ├── ScriptObject.java    # Interface contract for all behaviors
 │   ├── ScriptObjectAdapter.java  # Gson serializer with custom classloader
+│   ├── EngineContext.java   # Static service locator (collision, scene, network, delta time)
+│   ├── GameLoop.java        # Reusable fixed 60 Hz timestep loop + tick profiling
+│   ├── GameLoopRunner.java  # GameLoop lifecycle wiring
 │   ├── InputManager.java    # Keyboard/mouse polling singleton
 │   ├── MathUtils.java       # Lerp, clamp, distance, random utilities
 │   ├── BoundingBox.java     # AABB collision geometry
-│   ├── EasingFunctions.java # 25 easing curves (quad, bounce, elastic, etc.)
+│   ├── EasingFunctions.java # 25+ easing curves (quad, bounce, elastic, etc.)
 │   ├── ScreenShake.java     # Camera shake with decaying offset
 │   ├── TimerManager.java    # Timer/coroutine system (delay, repeat, cancel)
 │   ├── ObjectPool.java      # Generic object pool with pre-allocation
 │   ├── Pathfinding.java     # Grid-based A* pathfinding
+│   ├── FlowField.java       # Flow-field pathfinding (in pathfinding/)
+│   ├── AStarSolver.java     # High-performance A* solver (in pathfinding/)
+│   ├── CollisionSystem.java # Central AABB collision + spatial partitioning
+│   ├── LightSystem.java     # 2D lighting & shadow polygons
+│   ├── AudioManager.java    # Music/SFX playback + volume controls
+│   ├── Camera.java          # View transform, zoom, camera follow
+│   ├── ParticleEmitter.java # High-performance particle bursts
+│   ├── SpriteBatcher.java   # Texture batch rendering (draw-call reduction)
+│   ├── TextureManager.java  # Texture loading/caching
+│   ├── SceneRenderer.java   # Layered render pipeline
+│   ├── SceneUpdater.java    # Ordered update pipeline
 │   ├── SceneListener.java   # Observer interface for hierarchy changes
+│   ├── ParallelDispatcher.java / ParallelRenderer.java  # Multi-threaded execution
+│   ├── math/                # BoundingBox, ColorUtils, GeometryUtils
+│   ├── collision/           # SpatialGrid, MovementResolver, TilemapCollider, ColliderEntry
+│   ├── pathfinding/         # AStarSolver, FlowField, Dir
+│   ├── particles/           # ParticleSimulator, ParticleRenderer, ParticleSnapshot, shapes
+│   ├── scene/               # SceneSerializer, CrossReferenceResolver, NameResolver, HierarchyUtils, SceneQuery
+│   ├── net/                 # Client/Server managers, PacketBuffer, SyncSerializer, NetworkIdentity
 │   └── commands/            # Undo/Redo command pattern (9 commands)
 │       ├── Command.java
 │       ├── CommandManager.java
@@ -52,32 +73,47 @@ src/
 │       ├── ChangePropertyCommand.java
 │       ├── CutCommand.java
 │       └── PasteCommand.java
-├── components/          # Native built-in components
-│   ├── UIShapeComponent.java
-│   ├── UIButtonComponent.java
-│   ├── UIChatBoxComponent.java
-│   ├── UILabelComponent.java
-│   └── UIColliderComponent.java
-├── main/                # Editor panels and Swing UI
-│   ├── Main.java
-│   ├── GamePanel.java
-│   ├── EditorPanel.java
-│   ├── ObjectPanel.java
-│   ├── PropertiesWindowPanel.java
-│   ├── ConsolePanel.java
-│   ├── FileSystemPanel.java
-│   ├── SettingsManager.java
+├── components/          # Native built-in components (ScriptObject implementations)
+│   ├── UIShapeComponent.java      # Rectangle/oval rendering
+│   ├── UIButtonComponent.java     # Interactive button with hover/press states
+│   ├── UIChatBoxComponent.java    # Scrollable chat box with typewriter
+│   ├── UILabelComponent.java      # Text with typewriter effect
+│   ├── UIColliderComponent.java   # AABB collider with debug viz
+│   ├── SpriteComponent.java       # Textured sprite rendering
+│   ├── AnimationComponent.java    # Frame-based sprite animation
+│   ├── TilemapComponent.java      # Layered tilemap rendering
+│   ├── LightComponent.java        # Point light source
+│   ├── ParticleEffectComponent.java  # Configurable particle effects
+│   ├── CameraFollowComponent.java # Smooth camera tracking
+│   ├── MusicPlayerComponent.java  # Looping background music
+│   ├── SFXPlayerComponent.java    # One-shot sound effects
+│   └── FollowParentTransform.java # Child transform inheritance
+├── main/                # Editor panels, Swing UI & launchers
+│   ├── Main.java               # Editor entry point
+│   ├── StandalonePlayer.java   # Headless/standalone + networked runtime
+│   ├── GamePanel.java          # In-editor game loop
+│   ├── EditorPanel.java        # Camera, grid, gizmos
+│   ├── ObjectPanel.java        # Hierarchy tree
+│   ├── PropertiesWindowPanel.java  # Reflection inspector (incl. network sync UI)
+│   ├── ConsolePanel.java       # In-editor logging
+│   ├── FileSystemPanel.java    # File browser
+│   ├── SettingsManager.java    # Persisted settings
+│   ├── TilemapEditorDialog.java    # Tilemap editing tool
+│   ├── SpriteSheetEditorDialog.java # Sprite-sheet slicing tool
+│   ├── ExportDialog.java       # Game export wizard
 │   ├── TextDisplay.java
-│   └── SimpleActionListener.java
+│   ├── SimpleActionListener.java
+│   └── inspector/              # DynamicFieldPanel, ScriptCompiler, ColorInspectorUI
 └── userScripts/         # User-authored runtime scripts
     ├── SampleScript.java         // Basic template & collision-aware movement
     ├── CoinCollector.java        // Coin collection demo (movement, collision, score)
     ├── PlayerController.java     // Full player controller (sprint, health integration)
     ├── EnemyAI.java              // Patrol + chase AI with A* pathfinding
-    ├── HealthSystem.java         // Reusable health & damage via SendMessage
+    ├── HealthSystem.java         // Reusable health & damage via SendMessage (networked)
     ├── BulletController.java     // ObjectPool projectile with lifetime + collision
     ├── MenuController.java       // Pause/main menu with UIButtonComponent
-    └── SceneSwitcher.java        // Level transitions (collision-triggered scene loading)
+    ├── SceneSwitcher.java        // Level transitions (collision-triggered scene loading)
+    └── DayNightCycle.java        // Networked day/night cycle (GLOBAL_STATE sync)
 ```
 
 ### Entry Point
@@ -147,15 +183,15 @@ Main.activeScene.Add_GameObjects(player, parent);
 `ScriptObject` is the interface all behaviors must implement. It defines five execution phases that run in a fixed order each frame:
 
 ```
-EarlyUpdate → Update → LateUpdate → FixedUpdate → Render (sorted)
+EarlyUpdate → FixedUpdate → Update → LateUpdate → Render (sorted)
 ```
 
 | Phase | Default Priority | Purpose |
 |---|---|---|
-| `EarlyUpdate` | 0 | Input polling, camera setup, state resets |
-| `Update` | 0 | Main gameplay logic (movement, collision, AI) |
+| `EarlyUpdate` | 0 | Input polling, camera setup, register colliders |
+| `FixedUpdate` | 0 | Physics & collision (movement via `moveAndCollide()`, overlap queries) |
+| `Update` | 0 | Main gameplay logic (reactions to physics state) |
 | `LateUpdate` | 0 | Camera follow, UI updates, post-movement logic |
-| `FixedUpdate` | 0 | Physics (currently runs once per frame) |
 | `Render` | 0 | Custom drawing via `Graphics2D` |
 
 ```java
@@ -304,9 +340,11 @@ The reflection-driven inspector shows:
 - Double-click a script name in the list to open it in your system's default IDE
 
 **Adding Components:**
-- **Add Component** — attach native engine components (UIShape, UILabel, UIButton, UIChatBox, UICollider)
+- **Add Component** — attach native engine components (UIShape, UILabel, UIButton, UIChatBox, UICollider, Sprite, Animation, Tilemap, Light, ParticleEffect, CameraFollow, MusicPlayer, SFXPlayer, FollowParentTransform)
 - **Add User Script** — create a new script from template or pick an existing `.java` file
 - **Remove** — detach the selected script
+
+> **Network Sync:** For any script on a GameObject with a `NetworkIdentity`, the inspector shows checkboxes to enable/disable `syncOverrides` — i.e., whether that script's public fields are serialized and broadcast by the server (`server-authoritative`) or only exist locally (`client-local`).
 
 ### EditorPanel (Center — Scene Editor)
 
@@ -428,6 +466,92 @@ boolean hit = collider.isOverlapping(parent, otherObject);
 // Check if a point is inside the collider
 boolean inside = collider.containsPoint(parent, mouseX, mouseY);
 ```
+
+### SpriteComponent
+
+Renders a textured sprite at the GameObject's position.
+
+| Public Field | Type | Default | Description |
+|---|---|---|---|
+| `texturePath` | `String` | `""` | Path to the texture file (relative to `assets/textures/`) |
+| `width` | `int` | 50 | Render width |
+| `height` | `int` | 50 | Render height |
+| `offsetX` | `int` | 0 | Horizontal offset |
+| `offsetY` | `int` | 0 | Vertical offset |
+| `opacity` | `float` | 1.0 | Alpha (0.0–1.0) |
+
+Rendering routes through `ScriptObject.drawQuad(...)`, so sprites automatically benefit from the `SpriteBatcher` when it is active.
+
+### AnimationComponent
+
+Frame-based sprite animation from a texture atlas / sprite sheet.
+
+| Public Field | Type | Default | Description |
+|---|---|---|---|
+| `texturePath` | `String` | `""` | Sprite sheet texture path |
+| `frameWidth` / `frameHeight` | `int` | 32 | Single frame size in pixels |
+| `frameCount` | `int` | 1 | Number of frames in the strip |
+| `fps` | `float` | 10 | Playback speed |
+| `loop` | `boolean` | true | Loop the animation |
+
+Supports named `AnimationClip` definitions and inspector-driven clip management via `AnimationComponentInspector`.
+
+### TilemapComponent
+
+Renders a layered tilemap (`TilemapLayeredData`) at the GameObject's position.
+
+| Public Field | Type | Default | Description |
+|---|---|---|---|
+| `tilemapData` | `TilemapLayeredData` | — | The layered tilemap to render |
+| `tileSize` | `int` | 32 | Pixel size of a single tile |
+| `opacity` | `float` | 1.0 | Alpha (0.0–1.0) |
+
+Tilemaps are created and edited in the `TilemapEditorDialog` and saved as `_scene.json`-referenced tilemap data.
+
+### LightComponent
+
+A point light source consumed by the engine's `LightSystem`.
+
+| Public Field | Type | Default | Description |
+|---|---|---|---|
+| `radius` | `float` | 100 | Light radius in world units |
+| `intensity` | `float` | 1.0 | Brightness multiplier |
+| `colorHex` | `String` | `#FFFFFF` | Light color (hex) |
+| `shadowCasting` | `boolean` | true | Casts shadows onto geometry |
+
+### ParticleEffectComponent
+
+Configurable particle effects driven by `ParticleEmitter` / `ParticleSimulator`.
+
+| Public Field | Type | Default | Description |
+|---|---|---|---|
+| `config` | `ParticleConfig` | — | Shape, color, size, velocity, lifetime, emission rate |
+| `playing` | `boolean` | true | Auto-start on scene load |
+| `loop` | `boolean` | true | Loop emission |
+| `maxParticles` | `int` | 200 | Particle cap |
+
+### CameraFollowComponent
+
+Smoothly tracks a target GameObject for the active camera.
+
+| Public Field | Type | Default | Description |
+|---|---|---|---|
+| `target` | `GameObject` | — | The object to follow |
+| `smoothness` | `float` | 5.0 | Lerp smoothing factor |
+| `offsetX` / `offsetY` | `float` | 0 | Camera offset relative to target |
+
+### MusicPlayerComponent / SFXPlayerComponent
+
+Audio components wrapping the engine's `AudioManager`.
+
+| Component | Purpose | Key Fields |
+|---|---|---|
+| `MusicPlayerComponent` | Looping background music | `audioPath`, `volume`, `fadeInSeconds` |
+| `SFXPlayerComponent` | One-shot sound effects | `audioPath`, `volume`, `spatial` |
+
+### FollowParentTransform
+
+Forces a child GameObject to inherit its parent's position/transform each frame (used for rigid attachment of visual children).
 
 ### BoundingBox (Geometry Class)
 
@@ -705,7 +829,7 @@ The game loop runs on a separate thread (not the EDT) using `System.nanoTime()` 
 while (isRunning) {
     delta += (now - lastTime) / ns;      // Accumulate time
     while (delta >= 1) {
-        updateEachObject();              // Run all EarlyUpdate → FixedUpdate
+        updateEachObject();              // Run all lifecycle phases
         delta--;
     }
     SwingUtilities.invokeLater(repaint); // Schedule render on EDT
@@ -715,7 +839,7 @@ while (isRunning) {
 
 During each tick, the engine:
 1. Recursively traverses the entire hierarchy (root objects → children → grandchildren)
-2. For each object, runs all scripts in order: EarlyUpdate → Update → LateUpdate → FixedUpdate
+2. For each object, runs all scripts in order: EarlyUpdate → FixedUpdate → Update → LateUpdate
 3. During `Repaint`, scripts are sorted by render layer (Z-index) then by `getRenderOrder()`, and `Render()` is called on each
 
 ### Pausing & Stopping
@@ -840,10 +964,11 @@ src/userScripts/
 ├── CoinCollector.java         // Coin collection demo (movement, collision, score)
 ├── PlayerController.java      // Full player controller (sprint, health, enemies)
 ├── EnemyAI.java               // Patrol + chase AI with A* pathfinding
-├── HealthSystem.java          // Reusable health & damage via SendMessage
+├── HealthSystem.java          // Reusable health & damage via SendMessage (networked)
 ├── BulletController.java      // ObjectPool projectile with lifetime + collision
 ├── MenuController.java        // Pause/main menu with UIButtonComponent
-└── SceneSwitcher.java         // Level transitions (collision-triggered scene loading)
+├── SceneSwitcher.java         // Level transitions (collision-triggered scene loading)
+└── DayNightCycle.java         // Network-synced day/night cycle (GLOBAL_STATE)
 ```
 
 ### Common Gotchas
@@ -876,6 +1001,7 @@ Each script in `src/userScripts/` demonstrates specific game patterns. Here is w
 | `BulletController.java` | Projectile movement, `ObjectPool` workflow, lifetime-based auto-return, collision damage to tagged targets, out-of-bounds cleanup |
 | `MenuController.java` | `UIButtonComponent` click callbacks, `UILabelComponent` animation, pause state management, Escape key toggle, overlay rendering |
 | `SceneSwitcher.java` | `Scene.loadScene()` / `saveScene()`, collision-triggered level transitions, auto-save before switching, portal visual effect |
+| `DayNightCycle.java` | Networked global state (`GLOBAL_STATE` broadcast), server-authoritative time sync, `writeSyncData()`/`readSyncData()` override pattern |
 
 **Getting Started Flow:**
 
@@ -889,7 +1015,7 @@ Each script in `src/userScripts/` demonstrates specific game patterns. Here is w
 
 ## 9. Built-in Engine Utilities
 
-The engine ships with five ready-to-use utility systems in the `engine` package that can be called from any script without boilerplate.
+The engine ships with ready-to-use utility systems in the `engine` package that can be called from any script without boilerplate.
 
 ### 9.1 EasingFunctions — 25 Interpolation Curves
 
