@@ -1,9 +1,14 @@
 package main;
 
+import com.google.gson.Gson;
 import engine.AudioManager;
+import engine.TextureManager;
+import engine.TilemapData;
+import engine.TilemapLayeredData;
 import engine.assets.AssetDatabase;
 import engine.assets.AssetDatabase.AssetEntry;
 import engine.assets.AssetDatabase.Category;
+import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -15,10 +20,16 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.GridLayout;
 import java.awt.RenderingHints;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.event.MouseMotionAdapter;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.io.FileReader;
 import java.io.IOException;
 import java.nio.file.Files;
+import java.util.ArrayList;
+import java.util.List;
 import javax.imageio.ImageIO;
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListModel;
@@ -49,10 +60,17 @@ import javax.swing.filechooser.FileNameExtensionFilter;
  *
  * <p>Includes a live preview pane:
  * <ul>
- *   <li><b>Textures / Tilemaps</b> — scaled image thumbnail.</li>
+ *   <li><b>Textures / Tilemaps</b> — pixel-art (nearest-neighbor) image preview
+ *       with zoom and pan.</li>
  *   <li><b>SFX / Music</b> — Play / Stop buttons (uses the engine AudioManager).</li>
- *   <li><b>Tilemap Configs / Slicing Configs</b> — JSON content readout.</li>
+ *   <li><b>Tilemap Configs</b> — visual tile grid render (single-layer and
+ *       layered formats), tileset-aware with fallback colors when the tileset
+ *       texture cannot be resolved.</li>
+ *   <li><b>Slicing Configs</b> — visual spritesheet render with the sliced
+ *       frame rectangles overlaid, like the Sprite Sheet Editor.</li>
  * </ul>
+ * All visual previews support mouse-wheel zoom and middle-button drag pan;
+ * double-click resets the view.
  * </p>
  *
  * <p>Paths are auto-filled — the inspector uses the AssetDatabase dropdowns
@@ -128,7 +146,7 @@ public class AssetManagerDialog extends JDialog {
         // Preview pane (bottom)
         JPanel previewContainer = new JPanel(new BorderLayout());
         previewContainer.setOpaque(false);
-        previewContainer.setPreferredSize(new Dimension(0, SettingsManager.getScaledSize(190)));
+        previewContainer.setPreferredSize(new Dimension(0, SettingsManager.getScaledSize(260)));
         JPanel hintPanel = new JPanel(new BorderLayout());
         hintPanel.setOpaque(false);
         JLabel hintLabel = new JLabel("  Select an asset to preview", JLabel.CENTER);
@@ -208,7 +226,7 @@ public class AssetManagerDialog extends JDialog {
         } else if (cat == Category.SFX || cat == Category.MUSIC) {
             container.add(buildAudioPreview(entry), BorderLayout.CENTER);
         } else if (cat == Category.TILEMAP_CONFIGS || cat == Category.SLICING_CONFIGS) {
-            container.add(buildTextPreview(entry), BorderLayout.CENTER);
+            container.add(buildConfigPreview(entry), BorderLayout.CENTER);
         } else {
             JLabel hint = new JLabel("  " + entry.relativePath, JLabel.CENTER);
             hint.setForeground(Color.WHITE);
@@ -219,7 +237,10 @@ public class AssetManagerDialog extends JDialog {
         container.repaint();
     }
 
-    /** Scaled image thumbnail with the file name overlaid. */
+    /**
+     * Pixel-art image preview with 1:1 default zoom, nearest-neighbor scaling,
+     * mouse-wheel zoom and middle-button drag pan. Double-click resets the view.
+     */
     private JComponent buildImagePreview(AssetEntry entry) {
         final BufferedImage img = readImage(entry);
         if (img == null) {
@@ -228,46 +249,34 @@ public class AssetManagerDialog extends JDialog {
             return err;
         }
 
-        // Preview panel with scaled image drawn centered
-        return new JPanel() {
-            {
-                setOpaque(true);
-                setBackground(new Color(40, 40, 44));
-                setBorder(BorderFactory.createLineBorder(Color.GRAY));
-            }
+        return new ZoomPanPanel((g2, p) -> {
+            int w = p.getWidth();
+            int h = p.getHeight();
+            drawCheckerboard(g2, w, h);
 
-            @Override
-            protected void paintComponent(Graphics g) {
-                super.paintComponent(g);
-                Graphics2D g2 = (Graphics2D) g.create();
-                g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-                    RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+            double zoom = p.zoom;
+            int imgW = img.getWidth();
+            int imgH = img.getHeight();
+            int drawW = (int) (imgW * zoom);
+            int drawH = (int) (imgH * zoom);
+            if (drawW <= 0 || drawH <= 0) return;
 
-                int w = getWidth();
-                int h = getHeight();
+            // Uniform aspect ratio, centered, offset by pan
+            int drawX = (w - drawW) / 2 + p.panX;
+            int drawY = (h - drawH) / 2 + p.panY;
 
-                int imgW = img.getWidth();
-                int imgH = img.getHeight();
-                float scale = Math.min((float) (w - 8) / imgW, (float) (h - 26) / imgH);
-                if (scale > 1f) scale = 1f;
+            g2.drawImage(img, drawX, drawY, drawW, drawH, null);
 
-                int drawW = Math.max(1, (int) (imgW * scale));
-                int drawH = Math.max(1, (int) (imgH * scale));
-                int drawX = (w - drawW) / 2;
-                int drawY = Math.max(4, (h - 26 - drawH) / 2 + 8);
+            g2.setColor(Color.GRAY);
+            g2.drawRect(drawX - 1, drawY - 1, drawW + 2, drawH + 2);
 
-                g2.drawImage(img, drawX, drawY, drawX + drawW, drawY + drawH, null);
-
-                // File info line
-                g2.setColor(Color.WHITE);
-                g2.setFont(g2.getFont().deriveFont(Font.BOLD, 11));
-                String info = entry.name + "  (" + imgW + "×" + imgH + ")";
-                int textW = g2.getFontMetrics().stringWidth(info);
-                g2.drawString(info, Math.max(4, (w - textW) / 2), h - 6);
-
-                g2.dispose();
-            }
-        };
+            // File info line
+            g2.setColor(Color.WHITE);
+            g2.setFont(g2.getFont().deriveFont(Font.BOLD, 11));
+            String info = String.format("%s  (%dx%d)  Zoom: %.0f%%", entry.name, imgW, imgH, zoom * 100);
+            int textW = g2.getFontMetrics().stringWidth(info);
+            g2.drawString(info, Math.max(4, (w - textW) / 2), h - 6);
+        });
     }
 
     /** Reads an image file, returning null if it cannot be decoded. */
@@ -332,8 +341,54 @@ public class AssetManagerDialog extends JDialog {
         return panel;
     }
 
-    /** JSON config text readout. */
-    private JComponent buildTextPreview(AssetEntry entry) {
+    /**
+     * Visual config preview: tilemap configs render as a tile grid (layered or
+     * single-layer), slicing configs render as a spritesheet with frame overlays.
+     * Falls back to a raw JSON readout when the JSON cannot be parsed visually.
+     */
+    private JComponent buildConfigPreview(AssetEntry entry) {
+        if (entry.category == Category.TILEMAP_CONFIGS) {
+            // Try layered format first, then single-layer.
+            try (FileReader reader = new FileReader(entry.file)) {
+                TilemapLayeredData layered = new Gson().fromJson(reader, TilemapLayeredData.class);
+                if (layered != null && layered.isValid()) {
+                    return buildTilemapLayeredPreview(entry, layered);
+                }
+            } catch (Exception ex) {
+                // fall through to single-layer parse
+            }
+            try (FileReader reader = new FileReader(entry.file)) {
+                TilemapData single = new Gson().fromJson(reader, TilemapData.class);
+                // Lenient check: collision is optional in old configs (unlike TilemapData.isValid)
+                if (single != null && single.tileWidth > 0 && single.tileHeight > 0
+                    && single.mapWidth > 0 && single.mapHeight > 0
+                    && single.tiles != null && single.tiles.length >= single.mapWidth) {
+                    return buildTilemapSinglePreview(entry, single);
+                }
+            } catch (Exception ex) {
+                // fall through to raw text
+            }
+            return buildJsonPreview(entry);
+        }
+
+        if (entry.category == Category.SLICING_CONFIGS) {
+            try (FileReader reader = new FileReader(entry.file)) {
+                SpriteSheetEditorDialog.SlicingConfig cfg =
+                    new Gson().fromJson(reader, SpriteSheetEditorDialog.SlicingConfig.class);
+                if (cfg != null && cfg.texturePath != null && !cfg.texturePath.isEmpty()) {
+                    return buildSlicingPreview(entry, cfg);
+                }
+            } catch (Exception ex) {
+                // fall through to raw text
+            }
+            return buildJsonPreview(entry);
+        }
+
+        return buildJsonPreview(entry);
+    }
+
+    /** Raw JSON readout, used when a config cannot be rendered visually. */
+    private JComponent buildJsonPreview(AssetEntry entry) {
         StringBuilder sb = new StringBuilder();
         try {
             byte[] bytes = Files.readAllBytes(entry.file.toPath());
@@ -358,6 +413,530 @@ public class AssetManagerDialog extends JDialog {
         scroll.setBorder(BorderFactory.createLineBorder(Color.GRAY));
         scroll.setPreferredSize(new Dimension(0, 0));
         return scroll;
+    }
+
+    // ==========================================
+    // ZOOM / PAN PREVIEW CANVAS
+    // ==========================================
+
+    private interface PreviewPainter {
+        void paint(Graphics2D g2, ZoomPanPanel panel);
+    }
+
+    /**
+     * Preview canvas with mouse-wheel zoom (snapped to crisp integer zoom for
+     * pixel art), middle-button drag pan, and double-click to reset the view.
+     */
+    private final class ZoomPanPanel extends JPanel {
+        private static final long serialVersionUID = 1L;
+
+        double zoom = 1.0;
+        int panX = 0;
+        int panY = 0;
+        private boolean isPanning = false;
+        private int lastPanMX;
+        private int lastPanMY;
+        private final PreviewPainter painter;
+
+        ZoomPanPanel(PreviewPainter painter) {
+            this.painter = painter;
+            setOpaque(true);
+            setBackground(new Color(40, 40, 44));
+            setBorder(BorderFactory.createLineBorder(Color.GRAY));
+
+            addMouseListener(new MouseAdapter() {
+                @Override
+                public void mousePressed(MouseEvent e) {
+                    if (e.getButton() == MouseEvent.BUTTON2) {
+                        isPanning = true;
+                        lastPanMX = e.getX();
+                        lastPanMY = e.getY();
+                    }
+                }
+
+                @Override
+                public void mouseReleased(MouseEvent e) {
+                    if (e.getButton() == MouseEvent.BUTTON2) {
+                        isPanning = false;
+                    }
+                }
+
+                @Override
+                public void mouseClicked(MouseEvent e) {
+                    if (e.getClickCount() == 2 && e.getButton() == MouseEvent.BUTTON1) {
+                        zoom = 1.0;
+                        panX = 0;
+                        panY = 0;
+                        repaint();
+                    }
+                }
+            });
+
+            addMouseMotionListener(new MouseMotionAdapter() {
+                @Override
+                public void mouseDragged(MouseEvent e) {
+                    if (isPanning) {
+                        panX += e.getX() - lastPanMX;
+                        panY += e.getY() - lastPanMY;
+                        lastPanMX = e.getX();
+                        lastPanMY = e.getY();
+                        repaint();
+                    }
+                }
+            });
+
+            addMouseWheelListener(e -> {
+                double factor = e.getWheelRotation() < 0 ? 1.2 : 1.0 / 1.2;
+                double next = zoom * factor;
+                // Snap to integer zoom when close — keeps pixel art crisp
+                int nearest = (int) Math.round(next);
+                if (nearest >= 1 && Math.abs(next - nearest) < 0.12) {
+                    next = nearest;
+                }
+                zoom = Math.max(0.25, Math.min(8.0, next));
+                repaint();
+            });
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            Graphics2D g2 = (Graphics2D) g.create();
+            // Nearest-neighbor for pixel art (no blurry bilinear interpolation)
+            g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
+                RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+            painter.paint(g2, this);
+            g2.dispose();
+        }
+    }
+
+    /** Dark checkerboard backdrop, useful for showing sprite transparency. */
+    private static void drawCheckerboard(Graphics2D g2, int w, int h) {
+        int s = 8;
+        for (int y = 0; y < h; y += s) {
+            for (int x = 0; x < w; x += s) {
+                boolean light = ((x / s) + (y / s)) % 2 == 0;
+                g2.setColor(light ? new Color(52, 52, 58) : new Color(40, 40, 44));
+                g2.fillRect(x, y, s, s);
+            }
+        }
+    }
+
+    // ==========================================
+    // TILEMAP CONFIG PREVIEWS
+    // ==========================================
+
+    /** One renderable layer: tile grid + optional tileset image + collision. */
+    private static final class TileLayerView {
+        final String name;
+        final int[][] tiles;
+        final BufferedImage tileSetImage;
+        final int tileSetColumns;
+        final boolean[][] collision; // may be null
+        final boolean hasCollision;  // layer-wide fallback when collision is null
+
+        TileLayerView(String name, int[][] tiles, BufferedImage tileSetImage, int tileSetColumns,
+                boolean[][] collision, boolean hasCollision) {
+            this.name = name;
+            this.tiles = tiles;
+            this.tileSetImage = tileSetImage;
+            this.tileSetColumns = tileSetColumns;
+            this.collision = collision;
+            this.hasCollision = hasCollision;
+        }
+    }
+
+    private JComponent buildTilemapSinglePreview(AssetEntry entry, TilemapData data) {
+        BufferedImage tileset = loadImage(data.tileSetTexturePath);
+        String layerName = (data.tileSetTexturePath != null && !data.tileSetTexturePath.isEmpty())
+            ? data.tileSetTexturePath : "tiles";
+        List<TileLayerView> layers = new ArrayList<>();
+        layers.add(new TileLayerView(layerName, data.tiles, tileset,
+            Math.max(1, data.tileSetColumns), data.collision, false));
+        return new ZoomPanPanel((g2, p) -> drawTilemapPreview(g2, p, entry,
+            data.tileWidth, data.tileHeight, data.mapWidth, data.mapHeight, layers));
+    }
+
+    private JComponent buildTilemapLayeredPreview(AssetEntry entry, TilemapLayeredData data) {
+        List<TileLayerView> layers = new ArrayList<>();
+        for (TilemapLayeredData.Layer srcLayer : data.layers) {
+            String name = (srcLayer.name != null && !srcLayer.name.isEmpty())
+                ? srcLayer.name : "layer";
+            layers.add(new TileLayerView(name, srcLayer.tiles,
+                loadImage(srcLayer.tileSetTexturePath),
+                Math.max(1, srcLayer.tileSetColumns),
+                srcLayer.collision, srcLayer.hasCollision));
+        }
+        return new ZoomPanPanel((g2, p) -> drawTilemapPreview(g2, p, entry,
+            data.tileWidth, data.tileHeight, data.mapWidth, data.mapHeight, layers));
+    }
+
+    /**
+     * Renders a tile grid like the Tilemap Editor canvas: tiles from each
+     * layer's tileset (or placeholder colors when the tileset is missing),
+     * grid lines, collision overlay, and an info readout.
+     */
+    private void drawTilemapPreview(Graphics2D g2, ZoomPanPanel panel, AssetEntry entry,
+            int tileW, int tileH, int mapW, int mapH, List<TileLayerView> layers) {
+        int w = panel.getWidth();
+        int h = panel.getHeight();
+
+        g2.setColor(new Color(26, 26, 30));
+        g2.fillRect(0, 0, w, h);
+
+        if (layers.isEmpty()) {
+            g2.setColor(Color.GRAY);
+            g2.drawString("No layers in config", 10, 20);
+            return;
+        }
+
+        boolean anyMissingTileset = false;
+        for (TileLayerView layer : layers) {
+            if (layer.tileSetImage == null) {
+                anyMissingTileset = true;
+                break;
+            }
+        }
+
+        double zoom = panel.zoom;
+        int totalW = (int) (mapW * tileW * zoom);
+        int totalH = (int) (mapH * tileH * zoom);
+        if (totalW <= 0 || totalH <= 0) return;
+        int originX = (w - totalW) / 2 + panel.panX;
+        int originY = (h - totalH) / 2 + panel.panY;
+        int tw = (int) (tileW * zoom);
+        int th = (int) (tileH * zoom);
+
+        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+        // Draw layer cells bottom-to-top (empty cells fall through to lower layers)
+        for (TileLayerView layer : layers) {
+            boolean useTileset = layer.tileSetImage != null;
+            boolean showTileIds = zoom >= 3 && !useTileset;
+            for (int col = 0; col < mapW; col++) {
+                if (col >= layer.tiles.length) break;
+                int[] column = layer.tiles[col];
+                if (column == null) continue;
+                for (int row = 0; row < mapH; row++) {
+                    if (row >= column.length) break;
+                    int tileId = column[row];
+                    if (tileId < 0) continue;
+                    int dx = originX + col * tw;
+                    int dy = originY + row * th;
+                    if (dx + tw < 0 || dx > w || dy + th < 0 || dy > h) continue;
+
+                    if (useTileset) {
+                        int srcX = (tileId % layer.tileSetColumns) * tileW;
+                        int srcY = (tileId / layer.tileSetColumns) * tileH;
+                        g2.drawImage(layer.tileSetImage, dx, dy, dx + tw, dy + th,
+                            srcX, srcY, srcX + tileW, srcY + tileH, null);
+                    } else {
+                        // Stable placeholder color derived from the tile id
+                        float hue = ((tileId * 47) & 0xFF) / 255f;
+                        g2.setColor(Color.getHSBColor(hue, 0.5f, 0.6f));
+                        g2.fillRect(dx, dy, tw, th);
+                        if (showTileIds) {
+                            g2.setColor(new Color(255, 255, 255, 160));
+                            g2.drawString(String.valueOf(tileId), dx + 2, dy + 12);
+                        }
+                    }
+                }
+            }
+        }
+
+        // Grid lines
+        g2.setStroke(new BasicStroke(0.5f));
+        g2.setColor(new Color(120, 120, 130, 150));
+        for (int col = 0; col <= mapW; col++) {
+            int x = originX + col * tw;
+            g2.drawLine(x, originY, x, originY + totalH);
+        }
+        for (int row = 0; row <= mapH; row++) {
+            int y = originY + row * th;
+            g2.drawLine(originX, y, originX + totalW, y);
+        }
+
+        // Map border
+        g2.setColor(Color.WHITE);
+        g2.setStroke(new BasicStroke(1.5f));
+        g2.drawRect(originX - 1, originY - 1, totalW + 2, totalH + 2);
+
+        // Collision overlay: red over any cell blocked by any layer
+        boolean[][] mask = computeCollisionMask(layers, mapW, mapH);
+        if (mask != null) {
+            g2.setColor(new Color(255, 0, 0, 80));
+            for (int col = 0; col < mapW; col++) {
+                for (int row = 0; row < mapH; row++) {
+                    if (mask[col][row]) {
+                        g2.fillRect(originX + col * tw, originY + row * th, tw, th);
+                    }
+                }
+            }
+        }
+
+        // Info overlays
+        g2.setFont(g2.getFont().deriveFont(Font.BOLD, 11));
+        g2.setColor(Color.CYAN);
+        String info = String.format("%dx%d tiles | %dx%d px | Zoom: %.0f%%",
+            mapW, mapH, tileW, tileH, zoom * 100);
+        g2.drawString(info, 6, 14);
+
+        StringBuilder layerNames = new StringBuilder();
+        for (int i = 0; i < layers.size(); i++) {
+            if (i > 0) layerNames.append(", ");
+            layerNames.append(layers.get(i).name);
+        }
+        g2.setColor(new Color(200, 200, 210));
+        g2.setFont(g2.getFont().deriveFont(Font.PLAIN, 11));
+        g2.drawString("Layers: " + layerNames, 6, 28);
+
+        if (anyMissingTileset) {
+            g2.setColor(new Color(255, 180, 80));
+            g2.drawString("Some tileset textures were not found — showing placeholder colors", 6, 42);
+        }
+
+        // Entry name at the bottom
+        g2.setColor(Color.WHITE);
+        g2.setFont(g2.getFont().deriveFont(Font.PLAIN, 11));
+        String name = entry.name;
+        int nw = g2.getFontMetrics().stringWidth(name);
+        g2.drawString(name, Math.max(4, (w - nw) / 2), h - 6);
+    }
+
+    /**
+     * Builds the combined blocked-cell mask across all layers. Returns null when
+     * no cell is blocked (avoids tinting the whole map with nothing painted).
+     */
+    private static boolean[][] computeCollisionMask(List<TileLayerView> layers, int mapW, int mapH) {
+        boolean[][] mask = new boolean[mapW][mapH];
+        boolean any = false;
+        for (TileLayerView layer : layers) {
+            for (int c = 0; c < mapW; c++) {
+                if (c >= layer.tiles.length) continue;
+                int[] column = layer.tiles[c];
+                if (column == null) continue;
+                for (int r = 0; r < mapH; r++) {
+                    if (r >= column.length) continue;
+                    int id = column[r];
+                    if (id < 0) continue;
+                    boolean blocked;
+                    if (layer.collision != null) {
+                        blocked = c < layer.collision.length && layer.collision[c] != null
+                            && r < layer.collision[c].length && layer.collision[c][r];
+                    } else {
+                        blocked = layer.hasCollision;
+                    }
+                    if (blocked && !mask[c][r]) {
+                        mask[c][r] = true;
+                        any = true;
+                    }
+                }
+            }
+        }
+        return any ? mask : null;
+    }
+
+    // ==========================================
+    // SLICING CONFIG PREVIEW
+    // ==========================================
+
+    /**
+     * Visual spritesheet preview like in the Sprite Sheet Editor: the texture
+     * with the sliced frame rectangles overlaid (first frame highlighted red,
+     * the rest yellow) plus cyan frame-number labels.
+     */
+    private JComponent buildSlicingPreview(AssetEntry entry, SpriteSheetEditorDialog.SlicingConfig cfg) {
+        BufferedImage tex = loadTextureImage(cfg.texturePath);
+        if (tex == null) {
+            JLabel err = new JLabel("  Texture not found: " + cfg.texturePath, JLabel.CENTER);
+            err.setForeground(new Color(255, 140, 80));
+            return err;
+        }
+
+        List<SpriteSheetEditorDialog.FrameRect> frames = resolveSlicingFrames(cfg);
+
+        return new ZoomPanPanel((g2, p) -> {
+            int w = p.getWidth();
+            int h = p.getHeight();
+            drawCheckerboard(g2, w, h);
+
+            double zoom = p.zoom;
+            int imgW = tex.getWidth();
+            int imgH = tex.getHeight();
+            int cw = (int) (imgW * zoom);
+            int ch = (int) (imgH * zoom);
+            if (cw <= 0 || ch <= 0) return;
+            int ox = (w - cw) / 2 + p.panX;
+            int oy = (h - ch) / 2 + p.panY;
+
+            g2.drawImage(tex, ox, oy, cw, ch, null);
+
+            g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+            // Frame rectangles
+            for (int i = 0; i < frames.size(); i++) {
+                SpriteSheetEditorDialog.FrameRect fr = frames.get(i);
+                int fx = ox + (int) (fr.x * zoom);
+                int fy = oy + (int) (fr.y * zoom);
+                int fw = Math.max(1, (int) (fr.width * zoom));
+                int fh = Math.max(1, (int) (fr.height * zoom));
+                if (i == 0) {
+                    g2.setColor(new Color(255, 0, 0, 90));
+                    g2.fillRect(fx, fy, fw, fh);
+                    g2.setColor(Color.RED);
+                    g2.setStroke(new BasicStroke(2f));
+                    g2.drawRect(fx, fy, fw, fh);
+                    g2.setStroke(new BasicStroke(1f));
+                } else {
+                    g2.setColor(new Color(255, 255, 0, 170));
+                    g2.drawRect(fx, fy, fw, fh);
+                }
+            }
+
+            // Frame number labels
+            g2.setFont(g2.getFont().deriveFont(Font.BOLD, 10));
+            g2.setColor(Color.CYAN);
+            for (int i = 0; i < frames.size(); i++) {
+                SpriteSheetEditorDialog.FrameRect fr = frames.get(i);
+                int fx = ox + (int) (fr.x * zoom);
+                int fy = oy + (int) (fr.y * zoom);
+                g2.drawString(String.valueOf(i), fx + 2, fy + 12);
+            }
+
+            // Texture border
+            g2.setColor(Color.WHITE);
+            g2.setStroke(new BasicStroke(1f));
+            g2.drawRect(ox - 1, oy - 1, cw + 2, ch + 2);
+
+            // Info overlay
+            g2.setFont(g2.getFont().deriveFont(Font.BOLD, 11));
+            g2.setColor(Color.CYAN);
+            String info = String.format("%dx%d px | %d frames | Grid %dx%d | Zoom: %.0f%%",
+                imgW, imgH, frames.size(), cfg.columns, cfg.rows, zoom * 100);
+            g2.drawString(info, 6, 14);
+
+            g2.setColor(Color.WHITE);
+            g2.setFont(g2.getFont().deriveFont(Font.PLAIN, 11));
+            String name = entry.name + "  (" + cfg.texturePath + ")";
+            int nw = g2.getFontMetrics().stringWidth(name);
+            g2.drawString(name, Math.max(4, (w - nw) / 2), h - 6);
+        });
+    }
+
+    /**
+     * Returns the frame list from the config, or recomputes it from the grid
+     * settings when the config has no explicit {@code frames} array.
+     */
+    private static List<SpriteSheetEditorDialog.FrameRect> resolveSlicingFrames(
+            SpriteSheetEditorDialog.SlicingConfig cfg) {
+        if (cfg.frames != null && !cfg.frames.isEmpty()) {
+            return cfg.frames;
+        }
+        List<SpriteSheetEditorDialog.FrameRect> frames = new ArrayList<>();
+        int cols = Math.max(1, cfg.columns);
+        int rows = Math.max(1, cfg.rows);
+        int fw = Math.max(1, cfg.frameWidth);
+        int fh = Math.max(1, cfg.frameHeight);
+        for (int row = 0; row < rows; row++) {
+            for (int col = 0; col < cols; col++) {
+                frames.add(new SpriteSheetEditorDialog.FrameRect(
+                    cfg.offsetX + col * (fw + cfg.spacingX),
+                    cfg.offsetY + row * (fh + cfg.spacingY),
+                    fw, fh));
+            }
+        }
+        return frames;
+    }
+
+    // ==========================================
+    // IMAGE LOADING HELPERS
+    // ==========================================
+
+    /**
+     * Loads a spritesheet by its relative texture path (the format used by
+     * slicing configs): tries TextureManager, then the textures dir, then the
+     * asset database, then an absolute path.
+     */
+    private static BufferedImage loadTextureImage(String path) {
+        if (path == null || path.isEmpty()) return null;
+
+        if (path.startsWith("/") || path.startsWith("\\")) {
+            File file = new File(path);
+            if (file.exists()) {
+                try {
+                    return ImageIO.read(file);
+                } catch (IOException e) {
+                    // fall through
+                }
+            }
+            return null;
+        }
+
+        BufferedImage img = TextureManager.getOrLoadTexture(path);
+        if (img != null) return img;
+
+        File texturesFile = new File(SettingsManager.texturesDir + path);
+        if (texturesFile.exists()) {
+            try {
+                return ImageIO.read(texturesFile);
+            } catch (IOException e) {
+                // fall through
+            }
+        }
+
+        File viaDb = AssetDatabase.resolveFile(Category.TEXTURES, path);
+        if (viaDb != null && viaDb.exists()) {
+            try {
+                return ImageIO.read(viaDb);
+            } catch (IOException e) {
+                // fall through
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Loads a tileset image (tries TextureManager, textures dir, tilemaps dir,
+     * and absolute paths) — mirrors TilemapEditorDialog's resolution order.
+     */
+    private static BufferedImage loadImage(String path) {
+        if (path == null || path.isEmpty()) return null;
+
+        if (path.startsWith("/") || path.startsWith("\\")) {
+            File file = new File(path);
+            if (file.exists()) {
+                try {
+                    return ImageIO.read(file);
+                } catch (IOException e) {
+                    // fall through
+                }
+            }
+            return null;
+        }
+
+        BufferedImage img = TextureManager.getOrLoadTexture(path);
+        if (img != null) return img;
+
+        File texturesFile = new File(SettingsManager.texturesDir + path);
+        if (texturesFile.exists()) {
+            try {
+                return ImageIO.read(texturesFile);
+            } catch (IOException e) {
+                // fall through
+            }
+        }
+
+        File tilemapsFile = new File(SettingsManager.tilemapsDir + path);
+        if (tilemapsFile.exists()) {
+            try {
+                return ImageIO.read(tilemapsFile);
+            } catch (IOException e) {
+                // fall through
+            }
+        }
+
+        return null;
     }
 
     // ==========================================
