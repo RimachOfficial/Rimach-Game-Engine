@@ -212,6 +212,16 @@ if ! $TEST_ONLY && ! $VALIDATE_ONLY; then
         step_info "No tilemap configs to copy"
     fi
 
+    mkdir -p "$ASSETS_DIR/audio"
+
+    if [ -d "assets/audio" ] && [ "$(ls -A assets/audio 2>/dev/null)" ]; then
+        # Copy root-level WAVs (SFX) and any subfolders (music/ etc.)
+        cp -r assets/audio/* "$ASSETS_DIR/audio/" 2>/dev/null || true
+        step_info "Audio copied"
+    else
+        step_info "No audio to copy"
+    fi
+
     step_done "Assets copied"
 
     # --- Copy scenes ---

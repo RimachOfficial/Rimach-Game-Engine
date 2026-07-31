@@ -145,6 +145,13 @@ public class TestRunner {
             totalFailed++;
         }
 
+        try {
+            runTest("TestAssetDatabase", TestAssetDatabase.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestAssetDatabase failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
         // Print all collected results
         for (String line : allResults) {
             System.out.println(line);

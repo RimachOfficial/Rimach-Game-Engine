@@ -31,6 +31,14 @@ public class Main {
     private static JPanel parentPanel;
     public static EditorPanel editorPanel;
     private static JTabbedPane viewportTabs;
+
+    /**
+     * Returns the editor's main window frame.
+     * Used by editor dialogs (e.g. Asset Manager) that need an owner frame.
+     */
+    public static JFrame getEditorFrame() {
+        return window;
+    }
     
     /** Engine-wide collision system with spatial grid partitioning. */
     private static final engine.CollisionSystem collisionSystem = new engine.CollisionSystem();
@@ -121,6 +129,8 @@ public class Main {
 
         // Normal GUI mode
         SettingsManager.loadSettings();
+        engine.assets.AssetDatabase.ensureDirectories();
+        engine.assets.AssetDatabase.forceRefresh();
         SettingsManager.applySettings(
             SettingsManager.windowWidth, 
             SettingsManager.windowHeight, 
@@ -309,6 +319,14 @@ public class Main {
         tilemapEditorItem.addActionListener(e -> TilemapEditorDialog.open(window));
         
         toolsMenu.add(tilemapEditorItem);
+        
+        JMenuItem assetManagerItem = new JMenuItem("Asset Manager...");
+        assetManagerItem.setAccelerator(javax.swing.KeyStroke.getKeyStroke(
+            java.awt.event.KeyEvent.VK_A, java.awt.event.InputEvent.CTRL_DOWN_MASK | java.awt.event.InputEvent.SHIFT_DOWN_MASK | java.awt.event.InputEvent.ALT_DOWN_MASK));
+        assetManagerItem.addActionListener(e -> AssetManagerDialog.open(window));
+        
+        toolsMenu.addSeparator();
+        toolsMenu.add(assetManagerItem);
         
         menuBar.add(toolsMenu);
         

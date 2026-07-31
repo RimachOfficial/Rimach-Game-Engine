@@ -4,6 +4,7 @@ import engine.AudioManager;
 import engine.GameObject;
 import engine.ScriptObject;
 import java.awt.Graphics2D;
+import java.io.File;
 import main.SettingsManager;
 
 /**
@@ -81,11 +82,23 @@ public class MusicPlayerComponent implements ScriptObject {
     // ================================
 
     /**
-     * Resolves a possibly-relative audio path against {@link SettingsManager#audioDir}.
+     * Resolves a possibly-relative audio path against the music folder.
+     * <p>
+     * The asset database stores music paths relative to
+     * {@code assets/audio/music/}. Bare names like {@code "battle.wav"} are
+     * first tried against that subfolder; if the file is not there (legacy
+     * scenes referencing root-level WAVs) it falls back to
+     * {@code SettingsManager#audioDir} + path. Paths that already contain a
+     * separator are used as-is.
+     * </p>
      */
     private static String resolveAudioPath(String path) {
         if (path == null || path.isEmpty()) return path;
         if (path.contains("/") || path.contains("\\")) return path;
+        // 1. Music subfolder (new default for imported music)
+        File musicFile = new File(SettingsManager.audioDir + "music/" + path);
+        if (musicFile.exists()) return musicFile.getAbsolutePath();
+        // 2. Legacy: root of the audio folder
         return SettingsManager.audioDir + path;
     }
 

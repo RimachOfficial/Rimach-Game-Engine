@@ -111,6 +111,15 @@ public final class DynamicFieldPanel {
      */
     private static void buildFieldControl(JPanel targetPanel, Field field,
                                            ScriptObject selectedScript, JLabel fieldLabel) {
+        // Asset-typed fields (texturePath, sfxPath, musicPath, tilemapFilePath, *Path)
+        // get an RPG-Maker-style dropdown populated from the AssetDatabase instead
+        // of a manually typed path / browse dialog.
+        if (main.inspector.AssetFieldPanel.assetCategoryForField(field) != null) {
+            main.inspector.AssetFieldPanel.buildFieldControl(
+                targetPanel, field, selectedScript, fieldLabel, () -> {});
+            return;
+        }
+
         // Special case: texturePath fields get a file-picker button to the textures dir
         if (field.getName().equals("texturePath") && field.getType() == String.class) {
             JTextField fieldInput = new JTextField();
