@@ -2,6 +2,7 @@ package main.inspector;
 
 import components.ParticleEffectComponent;
 import engine.GameObject;
+import engine.LightSystem;
 import engine.ScriptObject;
 import engine.commands.ChangePropertyCommand;
 import engine.commands.CommandManager;
@@ -17,6 +18,7 @@ import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
+import javax.swing.JSlider;
 import javax.swing.JTextField;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import main.Main;
@@ -102,6 +104,37 @@ public final class DynamicFieldPanel {
             } else {
                 buildFieldControl(targetPanel, field, selectedScript, fieldLabel);
             }
+        }
+
+        // Special case: DayNightCycle exposes its time via getTime()/setTime()
+        // (engine.ITimeProvider) rather than a public field, so it is skipped by
+        // the generic scan above. Provide a slider to scrub the day/night phase
+        // interactively for testing, with live ambient-light feedback.
+        // NOTE: use ITimeProvider (an engine interface) rather than a direct
+        // instanceof on userScripts.DayNightCycle, because user scripts are
+        // loaded by ScriptCompiler's URLClassLoader at runtime; the instanceof
+        // against the app-class-loaded class would be false. ITimeProvider
+        // resolves to the same Class in both loaders (parent-first delegation).
+        if (selectedScript instanceof engine.ITimeProvider timeProvider) {
+            final float TWO_PI = (float) (Math.PI * 2);
+            float phase = timeProvider.getTime() % TWO_PI;
+            if (phase < 0) phase += TWO_PI;
+            int initial = (int) (phase * 1000f);
+
+            JLabel timeLabel = new JLabel(" time:", JLabel.LEFT);
+            timeLabel.setForeground(Color.WHITE);
+
+            JSlider timeSlider = new JSlider(0, 6283, initial);
+            timeSlider.setToolTipText("Day/night phase (0-6283 = one full cycle). Drag to scrub time for testing.");
+            timeSlider.addChangeListener(e -> {
+                float t = timeSlider.getValue() / 1000f;
+                timeProvider.setTime(t);
+                LightSystem.setAmbientLevel((float) (Math.sin(t) * 0.5 + 0.5));
+                if (Main.activeScene != null) Main.activeScene.markDirty();
+            });
+
+            targetPanel.add(timeLabel);
+            targetPanel.add(timeSlider);
         }
     }
 
