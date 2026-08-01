@@ -51,6 +51,10 @@ public final class PacketBuffer {
      * Format: header(1) + count(4) + [netId(4) + classNameLen(2) + className(N) + fieldDataLen(4) + fieldData(N)]×N
      */
     public static final byte COMPONENT_STATE_BATCH = 0x07;
+    /** Client sends a ping request with a client timestamp; server echoes it back. */
+    public static final byte PING                   = 0x08;
+    /** Server replies to a ping, echoing the client's original timestamp for RTT measurement. */
+    public static final byte PING_ACK               = 0x09;
 
     // ==========================================
     // PACKET SIZE CONSTANTS (bytes)
@@ -64,6 +68,9 @@ public final class PacketBuffer {
 
     /** Size of a GLOBAL_STATE packet: header(1) + time(4). */
     public static final int GLOBAL_STATE_SIZE = 5;
+
+    /** Size of a PING / PING_ACK packet: header(1) + sentTime(8). */
+    public static final int PING_SIZE = 9;
 
     /** Per-entity size in a WORLD_SNAPSHOT: netId(4) + x(4) + y(4). */
     public static final int SNAPSHOT_ENTRY_SIZE = 12;
@@ -350,6 +357,30 @@ public final class PacketBuffer {
         return buf;
     }
 
+    // ----- PING / PING_ACK -----
+
+    /**
+     * Encodes a PING request carrying the client's send timestamp (ms).
+     * The server echoes the same timestamp back in a PING_ACK so the
+     * client can compute round-trip time.
+     */
+    public static PacketBuffer encodePing(long sentTimeMs) {
+        PacketBuffer buf = new PacketBuffer(PING_SIZE);
+        buf.writeByte(PING);
+        buf.writeLong(sentTimeMs);
+        return buf;
+    }
+
+    /**
+     * Encodes a PING_ACK response echoing the client's original timestamp (ms).
+     */
+    public static PacketBuffer encodePingAck(long sentTimeMs) {
+        PacketBuffer buf = new PacketBuffer(PING_SIZE);
+        buf.writeByte(PING_ACK);
+        buf.writeLong(sentTimeMs);
+        return buf;
+    }
+
     // ==========================================
     // FIELDS
     // ==========================================
@@ -406,9 +437,20 @@ public final class PacketBuffer {
         return buf.getFloat();
     }
 
+    /** Reads an 8-byte big-endian long. */
+    public long readLong() {
+        return buf.getLong();
+    }
+
     /** Reads an 8-byte big-endian double. */
     public double readDouble() {
         return buf.getDouble();
+    }
+
+    /** Writes an 8-byte big-endian long. */
+    public PacketBuffer writeLong(long v) {
+        buf.putLong(v);
+        return this;
     }
 
     /** Writes an 8-byte big-endian double. */

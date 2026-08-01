@@ -512,7 +512,19 @@ public class StandalonePlayer {
     private GameLoop startClientLoop(Runnable renderRequest) {
         engine.ParticleEmitter.startBackgroundThread();
 
+        // Track last ping time for the periodic ping sender
+        final long[] lastPingTimeMs = { 0L };
+        final long PING_INTERVAL_MS = 500L;
+
         GameLoop loop = new GameLoop(dt -> {
+            // Send a periodic ping every PING_INTERVAL_MS to measure RTT
+            long nowMs = System.currentTimeMillis();
+            if (clientManager != null && clientManager.isConnected()
+                    && nowMs - lastPingTimeMs[0] >= PING_INTERVAL_MS) {
+                lastPingTimeMs[0] = nowMs;
+                clientManager.sendPing();
+            }
+
             // Standard tick
             GameLoopRunner.tick(dt, camera, collisionSystem, activeScene, inputManager);
 

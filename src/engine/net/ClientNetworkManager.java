@@ -20,6 +20,13 @@ import engine.Scene;
  * main game thread via {@link #pollReceivedSnapshots()}.
  * </p>
  *
+ * <h3>Ping / RTT measurement</h3>
+ * The client periodically sends {@link PacketBuffer#PING} packets carrying a
+ * client-side timestamp (ms). The server echoes the same timestamp back in a
+ * {@link PacketBuffer#PING_ACK} so the client can compute round-trip time.
+ * Call {@link #sendPing()} from the main thread at a fixed interval;
+ * {@link #getLastPingMs()} returns the most recent measured RTT.
+ *
  * <h3>Usage</h3>
  * <ol>
  *   <li>Call {@link #connect(String, int)} with the server address.</li>
@@ -60,6 +67,28 @@ public class ClientNetworkManager {
 
     /** Factory for spawning remote player representations. */
     private RemotePlayerFactory remotePlayerFactory = new RemotePlayerFactory();
+
+    // ==========================================
+    // PING / RTT STATE
+    // ==========================================
+
+    /** Timestamp (ms) of the last PING sent and not yet acknowledged. */
+    private volatile long lastPingSentMs = 0L;
+    /** Whether a PING is currently in flight. */
+    private volatile boolean pingPending = false;
+    /** Most recent round-trip time in milliseconds, or -1 if never measured. */
+    private volatile float lastPingMs = -1f;
+    /** Timestamp (ms) of the last successful PING_ACK. */
+    private volatile long lastPingAckMs = 0L;
+
+    // ==========================================
+    // PACKET COUNTERS (for debug overlay)
+    // ==========================================
+
+    private final java.util.concurrent.atomic.AtomicLong packetsSent = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong packetsReceived = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong pingsSent = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong pingsReceived = new java.util.concurrent.atomic.AtomicLong();
 
     // ==========================================
     // LIFE CYCLE
@@ -142,6 +171,8 @@ public class ClientNetworkManager {
         // Clear state AFTER thread has stopped to avoid race conditions
         assignedNetId = 0;
         receivedSnapshots.clear();
+        lastPingMs = -1f;
+        pingPending = false;
         System.out.println("[Client] Disconnected.");
     }
 
@@ -165,6 +196,70 @@ public class ClientNetworkManager {
         if (factory != null) {
             this.remotePlayerFactory = factory;
         }
+    }
+
+    // ==========================================
+    // PING / STATS (thread-safe getters)
+    // ==========================================
+
+    /**
+     * Sends a PING request to the server carrying the current timestamp.
+     * The server echoes the timestamp back in a PING_ACK which the listener
+     * thread uses to compute round-trip time. If a ping is already in flight,
+     * this call is a no-op.
+     * <p>
+     * Call this from the main thread at a fixed interval (e.g. every 0.5 s).
+     * </p>
+     */
+    public void sendPing() {
+        if (!running.get() || serverAddress == null) return;
+        if (pingPending) return; // don't stack unacknowledged pings
+
+        long sentMs = System.currentTimeMillis();
+        pingPending = true;
+        lastPingSentMs = sentMs;
+        pingsSent.incrementAndGet();
+        sendUnsafe(PacketBuffer.encodePing(sentMs));
+    }
+
+    /** Returns the most recent round-trip time in ms, or -1 if never measured. */
+    public float getLastPingMs() {
+        return lastPingMs;
+    }
+
+    /** Returns true if a ping is currently in flight (sent but not yet acked). */
+    public boolean isPingPending() {
+        return pingPending;
+    }
+
+    /** Returns true if at least one ping RTT has been measured. */
+    public boolean hasPing() {
+        return lastPingMs >= 0f;
+    }
+
+    /** Returns the timestamp (ms) of the last successful PING_ACK, or 0 if none. */
+    public long getLastPingAckMs() {
+        return lastPingAckMs;
+    }
+
+    /** Returns the total number of packets sent (including pings). */
+    public long getPacketsSent() {
+        return packetsSent.get();
+    }
+
+    /** Returns the total number of packets received (including ping acks). */
+    public long getPacketsReceived() {
+        return packetsReceived.get();
+    }
+
+    /** Returns the total number of pings sent. */
+    public long getPingsSent() {
+        return pingsSent.get();
+    }
+
+    /** Returns the total number of ping acks received. */
+    public long getPingsReceived() {
+        return pingsReceived.get();
     }
 
     // ==========================================
@@ -456,6 +551,7 @@ public class ClientNetworkManager {
                 byte[] data = new byte[packet.getLength()];
                 System.arraycopy(packet.getData(), 0, data, 0, packet.getLength());
 
+                packetsReceived.incrementAndGet();
                 handlePacket(data);
             } catch (SocketException e) {
                 if (!running.get()) break;
@@ -494,6 +590,10 @@ public class ClientNetworkManager {
 
             case PacketBuffer.COMPONENT_STATE_BATCH:
                 handleComponentStateBatch(buf);
+                break;
+
+            case PacketBuffer.PING_ACK:
+                handlePingAck(buf);
                 break;
 
             default:
@@ -564,6 +664,23 @@ public class ClientNetworkManager {
         this.hasServerDayNightTime = true;
     }
 
+    /**
+     * Handles a PING_ACK from the server. The echoed timestamp is the one
+     * originally sent by {@link #sendPing()}; subtracting it from the current
+     * time yields the round-trip time.
+     */
+    private void handlePingAck(PacketBuffer buf) {
+        buf.readByte(); // skip header
+        long echoedSentMs = buf.readLong();
+        if (echoedSentMs == lastPingSentMs && pingPending) {
+            long nowMs = System.currentTimeMillis();
+            lastPingMs = Math.max(0f, (float) (nowMs - echoedSentMs));
+            lastPingAckMs = nowMs;
+            pingPending = false;
+            pingsReceived.incrementAndGet();
+        }
+    }
+
     // ---------------------------------------------------------------
     // HELPERS
     // ---------------------------------------------------------------
@@ -572,6 +689,7 @@ public class ClientNetworkManager {
         byte[] payload = buf.toByteArray();
         try {
             socket.send(new DatagramPacket(payload, payload.length, serverAddress));
+            packetsSent.incrementAndGet();
         } catch (IOException e) {
             System.err.println("[Client] Send error: " + e.getMessage());
         }

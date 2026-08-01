@@ -269,7 +269,7 @@ public class GamePanel extends JPanel {
                 String absScene = sceneFile.getCanonicalPath();
                 String cp = "build/classes:lib/gson-2.14.0.jar";
                 String serverAddr = "127.0.0.1:5455";
-                String cmd = "java -cp \"" + cp + "\" main.StandalonePlayer --connect \"" + serverAddr + "\" --scene \"" + absScene + "\"; echo; echo '=== Client closed. Press Enter to exit ==='; read";
+                String cmd = "java -cp \"" + cp + "\" main.StandalonePlayer --debug --connect \"" + serverAddr + "\" --scene \"" + absScene + "\"; echo; echo '=== Client closed. Press Enter to exit ==='; read";
                 Process proc = launchTerminal("Rimach Client [" + serverAddr + "]", cmd);
                 if (proc != null) {
                     launchedProcesses.add(proc);

@@ -626,6 +626,10 @@ public class ServerNetworkManager {
                 handleClientInput(buf, sender);
                 break;
 
+            case PacketBuffer.PING:
+                handlePing(buf, sender);
+                break;
+
             default:
                 System.err.println("[Server] Unknown packet type: 0x" + Integer.toHexString(type & 0xFF));
         }
@@ -673,6 +677,24 @@ public class ServerNetworkManager {
         }
         // Use the single DRY decode path from PacketBuffer
         receivedInputs.add(PacketBuffer.decodeClientInput(buf));
+    }
+
+    /**
+     * Handles a PING request by echoing the client's timestamp back in a
+     * PING_ACK so the client can measure round-trip time. Also refreshes
+     * the sender's timeout timestamp (any packet proves liveness).
+     */
+    private void handlePing(PacketBuffer buf, InetSocketAddress sender) {
+        // Update packet timestamp for the client that sent this
+        for (ClientEntry c : clients) {
+            if (c.address.equals(sender)) {
+                c.lastPacketTimeMs = System.currentTimeMillis();
+                break;
+            }
+        }
+        buf.readByte(); // skip header
+        long sentTimeMs = buf.readLong();
+        sendUnsafe(PacketBuffer.encodePingAck(sentTimeMs).toByteArray(), sender);
     }
 
     // ---------------------------------------------------------------
