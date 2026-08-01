@@ -63,6 +63,9 @@ public class GamePanel extends JPanel {
     private String prePlayScenePath = null;
     private final String BACKUP_FILE = "play_backup_scene.json";
 
+    /** True when stopGame() should reload the scene from prePlayScenePath (network sessions). */
+    private boolean restoreSceneOnStop = false;
+
     /** The game camera for smooth follow, coordinate conversion, and view culling. */
     private final transient Camera camera = new Camera(screenWidth, screenHeight);
 
@@ -76,6 +79,9 @@ public class GamePanel extends JPanel {
 
     /** Processes launched via the Start Server / Open Client buttons. */
     private final List<Process> launchedProcesses = new ArrayList<>();
+
+    /** In-editor networked client (non-null only while connected to a server). */
+    private transient engine.net.ClientNetworkManager clientManager;
 
     // ==========================================
     // FIXED-RESOLUTION BUFFER
@@ -190,10 +196,16 @@ public class GamePanel extends JPanel {
         });
 
         pauseBtn.addActionListener(e -> {
+            boolean wasNetworkSession = restoreSceneOnStop;
             stopGame();
             playBtn.setEnabled(true);
             pauseBtn.setEnabled(false);
+            stopBtn.setEnabled(false);
             editorToolbar.setBackground(new Color(100, 100, 40));
+            // Network sessions were restored to the on-disk scene — return to the editor tab.
+            if (wasNetworkSession && Main.getViewportTabs() != null) {
+                Main.getViewportTabs().setSelectedIndex(0);
+            }
         });
 
         stopBtn.addActionListener(e -> {
@@ -314,6 +326,43 @@ public class GamePanel extends JPanel {
             System.out.println("[Launcher] Terminated " + count + " process(es)");
         });
 
+        javax.swing.JButton editorClientBtn = new javax.swing.JButton("\uD83C\uDF10 Net Client");
+        editorClientBtn.setToolTipText("Connect the editor's game view to the running server (127.0.0.1:5455) as a live networked debug view");
+        editorClientBtn.addActionListener(e -> {
+            String scenePath = main.Main.activeScene != null ? main.Main.activeScene.getFilePath() : null;
+            if (scenePath == null) {
+                JOptionPane.showMessageDialog(this,
+                    "Save the scene first before connecting as a networked client.",
+                    "No Scene Path",
+                    JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            if (gameLoop != null && gameLoop.isRunning()) {
+                stopGame();
+            }
+            compileAllScripts();
+            boolean ok = startNetworkClient("127.0.0.1", engine.GameConfig.DEFAULT_PORT);
+            if (ok) {
+                // Network session is now live — route Play/Pause/Stop through it.
+                playBtn.setEnabled(false);
+                pauseBtn.setEnabled(true);
+                stopBtn.setEnabled(true);
+                editorToolbar.setBackground(new Color(20, 70, 120));
+                if (Main.getViewportTabs() != null) {
+                    Main.getViewportTabs().setSelectedIndex(1);
+                }
+                this.requestFocusInWindow();
+            } else {
+                JOptionPane.showMessageDialog(this,
+                    "Could not connect to the server at 127.0.0.1:" + engine.GameConfig.DEFAULT_PORT
+                    + ".\nStart a server first using the 'Start Server' button.",
+                    "Connection Failed",
+                    JOptionPane.ERROR_MESSAGE);
+            }
+        });
+
+        editorToolbar.add(editorClientBtn);
+        editorToolbar.add(javax.swing.Box.createHorizontalStrut(10));
         editorToolbar.add(startServerBtn);
         editorToolbar.add(openClientBtn);
         editorToolbar.add(terminateAllBtn);
@@ -419,10 +468,145 @@ public class GamePanel extends JPanel {
         );
     }
 
+    /**
+     * Connects this editor's GamePanel to a running server and plays the scene
+     * as a networked client — mirroring {@code StandalonePlayer.startWithClient()},
+     * but keeping the editor panels (hierarchy, inspector, gizmos) live and driven
+     * by the same {@code Main.activeScene}.
+     *
+     * @param host server hostname/IP
+     * @param port server UDP port
+     * @return true if connected and the networked game loop was started
+     */
+    public boolean startNetworkClient(String host, int port) {
+        if (gameLoop != null && gameLoop.isRunning()) {
+            System.out.println("[EditorNetwork] A game is already running. Stop it first.");
+            return false;
+        }
+        if (clientManager != null && clientManager.isConnected()) {
+            System.out.println("[EditorNetwork] Already connected.");
+            return true;
+        }
+        engine.Scene scene = main.Main.activeScene;
+        if (scene == null) {
+            System.err.println("[EditorNetwork] No active scene.");
+            return false;
+        }
+
+        clientManager = new engine.net.ClientNetworkManager();
+        boolean connected = clientManager.connect(host, port);
+        if (!connected) {
+            clientManager = null;
+            return false;
+        }
+
+        engine.EngineContext.setClientNetwork(clientManager);
+
+        // Remember the on-disk scene so we can restore it after the session.
+        prePlayScenePath = scene.getFilePath();
+        restoreSceneOnStop = true;
+
+        // 1. Strip remote PLAYER objects (mirrors StandalonePlayer.startWithClient)
+        engine.net.ClientNetworkManager.stripRemotePlayerObjects(scene);
+
+        // 2. Mark server-authoritative (synced) components as remote proxies on
+        //    pre-assigned entities so server-driven AI does not run locally.
+        engine.net.ClientNetworkManager.markPreAssignedSyncedComponents(scene);
+
+        // 3. Assign the server-assigned netId to the local player.
+        for (engine.GameObject go : scene.GetGameObjects()) {
+            engine.net.NetworkIdentity ni = go.GetComponent(engine.net.NetworkIdentity.class);
+            if (ni != null && ni.isLocalPlayer) {
+                ni.netId = clientManager.getAssignedNetId();
+                System.out.println("[EditorNetwork] Local player '" + go.Get_GameObjectName()
+                    + "' assigned netId " + ni.netId);
+                break;
+            }
+        }
+
+        engine.EngineContext.initialize(main.Main.getCollisionSystem(), scene);
+
+        fpsTracker.reset();
+        gameLoop = startNetworkClientLoop(this::repaint);
+        return true;
+    }
+
+    /** Starts the game loop as a networked client, draining snapshots + component states each tick. */
+    private GameLoop startNetworkClientLoop(Runnable renderRequest) {
+        engine.ParticleEmitter.startBackgroundThread();
+
+        final long[] lastPingTimeMs = { 0L };
+        final long PING_INTERVAL_MS = 500L;
+
+        GameLoop loop = new GameLoop(dt -> {
+            long nowMs = System.currentTimeMillis();
+            engine.net.ClientNetworkManager cm = clientManager;
+            if (cm != null && cm.isConnected() && nowMs - lastPingTimeMs[0] >= PING_INTERVAL_MS) {
+                lastPingTimeMs[0] = nowMs;
+                cm.sendPing();
+            }
+
+            // Standard tick
+            GameLoopRunner.tick(dt, camera, main.Main.getCollisionSystem(), main.Main.activeScene, inputManager);
+
+            // Auto-send local player input to the server
+            if (cm != null && cm.isConnected() && inputManager != null) {
+                for (engine.GameObject go : main.Main.activeScene.GetGameObjects()) {
+                    engine.net.NetworkIdentity ni = go.GetComponent(engine.net.NetworkIdentity.class);
+                    if (ni != null && ni.isLocalPlayer) {
+                        cm.sendClientInput(
+                            go.getGameObject_XPos(), go.getGameObject_YPos(),
+                            inputManager.getKeyMask(), inputManager.getMouseMask(),
+                            inputManager.getMouseX(), inputManager.getMouseY());
+                        break;
+                    }
+                }
+            }
+
+            // Drain world snapshots and component-state packets
+            if (cm != null && cm.isConnected()) {
+                cm.applySnapshotsToScene(main.Main.activeScene);
+                cm.applyComponentStatesToScene(main.Main.activeScene);
+            }
+        });
+
+        loop.start(() -> {
+            renderRequest.run();
+            if (Main.editorPanel != null) {
+                Main.editorPanel.markDirty();
+            }
+        });
+
+        return loop;
+    }
+
     public void stopGame() {
         fpsTracker.reset();
         GameLoopRunner.stop(gameLoop, () -> {
             gameLoop = null;
+            // Disconnect any in-editor networked client
+            if (clientManager != null) {
+                clientManager.disconnect();
+                clientManager = null;
+            }
+            engine.EngineContext.setClientNetwork(null);
+
+            // Network sessions mutate the shared editor scene (strip remote players,
+            // assign netIds, spawn RemotePlayer_X objects). Restore the on-disk scene
+            // so the editor's working state is left exactly as it was.
+            if (restoreSceneOnStop) {
+                restoreSceneOnStop = false;
+                String scenePath = prePlayScenePath;
+                if (scenePath != null) {
+                    javax.swing.SwingUtilities.invokeLater(() -> {
+                        main.Main.loadSceneFromFile(scenePath);
+                        if (Main.getViewportTabs() != null) {
+                            Main.getViewportTabs().setSelectedIndex(0);
+                        }
+                    });
+                }
+            }
+
             // Use reflection to call clearAll() on any class named "EnemyAI"
             // in the classpath, avoiding a compile-time dependency on any
             // specific user script package.
@@ -622,5 +806,11 @@ public class GamePanel extends JPanel {
         if (oldInterp != null) g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, oldInterp);
 
         fpsTracker.recordFrame();
+
+        // Networked sessions get the same debug HUD the standalone client shows
+        // in --debug mode (FPS, frame time, tick profiling, ping RTT, packet counters).
+        if (clientManager != null && clientManager.isConnected()) {
+            engine.DebugOverlay.render(g2, fpsTracker, gameLoop);
+        }
     }
 }

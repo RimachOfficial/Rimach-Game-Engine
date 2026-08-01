@@ -171,6 +171,7 @@ public class ClientNetworkManager {
         // Clear state AFTER thread has stopped to avoid race conditions
         assignedNetId = 0;
         receivedSnapshots.clear();
+        receivedComponentStates.clear();
         lastPingMs = -1f;
         pingPending = false;
         System.out.println("[Client] Disconnected.");
@@ -484,13 +485,6 @@ public class ClientNetworkManager {
     public void applyComponentStates(Scene scene) {
         PacketBuffer.ComponentStateData cs;
         while ((cs = receivedComponentStates.poll()) != null) {
-            // Do NOT skip the local player's own component state — we need to
-            // receive server-authoritative field updates like HealthSystem.currentHealth
-            // and EnemyAI.aiState. WORLD_SNAPSHOT already has its own guard to skip
-            // the local player's position (see applySnapshotEntries). COMPONENT_STATE
-            // only carries field-level data (health, AI state, etc.) which should come
-            // from the server for all entities including the local player.
-
             // Find the GameObject with matching netId
             for (GameObject go : scene.getAllGameObjectsFlat()) {
                 if (!go.isActive()) continue;
