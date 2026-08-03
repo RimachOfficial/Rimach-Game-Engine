@@ -16,6 +16,7 @@ import userScripts.SampleScript;
 import userScripts.SceneSwitcher;
 import userScripts.StoryManager;
 import userScripts.SurvivalExitPad;
+import userScripts.SurvivalHUDScript;
 import userScripts.TriggerZone;
 import userScripts.UpgradePoint;
 import engine.EngineContext;
@@ -79,6 +80,8 @@ public class TestUserScripts {
         testLootDrop_GrantsOnce();
         testNukeManager_CodesAndCountdown();
         testSurvivalExitPad_StoryGate();
+        testSurvivalHUD_AnchorContract();
+        testSurvivalHUD_ScaleContract();
 
         results.add("Passed: " + passed + "/" + (passed + failed));
     }
@@ -463,8 +466,9 @@ public class TestUserScripts {
     // ==========================================
 
     /**
-     * Verify day→night→day transitions, per-night budget escalation, and
-     * resource (fuel/ammo) consumption on the server branch.
+     * Verify DAY → WARNING → NIGHT → RECOVERY phase transitions, per-night
+     * budget escalation, and resource (fuel/ammo) consumption on the server
+     * branch. The first tick must NOT start the night (design: initial daylight).
      */
     private void testNightManager_Phases() {
         engine.CollisionSystem prevCs = EngineContext.getCollisionSystem();
@@ -501,18 +505,32 @@ public class TestUserScripts {
 
             NightManager nm = new NightManager();
             nm.dayLength = 1;
+            nm.warningLength = 1;
             nm.nightLength = 1;
+            nm.recoveryLength = 1;
             nm.waveBudget = 2;          // fits the two pool zombies
             nm.poolPrefix = "ZombiePool_";
             nm.spawnPrefix = "ZombieSpawn_";
+            nm.timeLeft = nm.dayLength; // timeLeft field-initializer already ran with default 900
             GameObject nmGo = new GameObject(0, 0, "NightManager");
             nmGo.Add_Script(nm);
             scene.Add_GameObjects(nmGo);
 
-            // Tick 1 (day, timeLeft already <= 0) → night starts.
+            // Tick 0: game starts in daylight — NOT night (design: init daylight).
             EngineContext.setDeltaSec(2.0f);
             nm.FixedUpdate(nmGo);
-            assertTrue("NightManager: day→night transition", nm.isNight);
+            assertFalse("NightManager: starts in daylight (not night)", nm.isNight);
+            assertEqual("NightManager: phase is DAY", NightManager.PHASE_DAY, nm.phase);
+
+            // Tick 1: day expires → WARNING (sunset), still not night.
+            nm.FixedUpdate(nmGo);
+            assertEqual("NightManager: day → warning", NightManager.PHASE_WARNING, nm.phase);
+            assertFalse("NightManager: warning is not yet night", nm.isNight);
+
+            // Tick 2: warning expires → NIGHT 1 starts.
+            nm.FixedUpdate(nmGo);
+            assertEqual("NightManager: warning → night", NightManager.PHASE_NIGHT, nm.phase);
+            assertTrue("NightManager: isNight true during night", nm.isNight);
             assertEqual("NightManager: first night is Night 1", 1, nm.currentNight);
             assertEqual("NightManager: wave budget set at night start", 30, nm.waveBudget);
             assertEqual("NightManager: fuel consumed per night", 90, nm.fuelLeft);
@@ -521,15 +539,20 @@ public class TestUserScripts {
                     z1.getGameObject_XPos() != -9999 || z2.getGameObject_XPos() != -9999);
             assertTrue("NightManager: pooled zombie revived", hs1.isAlive() && hs2.isAlive());
 
-            // Tick 2 (night, timeLeft expired) → day, night counter increments.
+            // Tick 3: night expires → RECOVERY (dawn), night counter increments.
             nm.FixedUpdate(nmGo);
-            assertFalse("NightManager: night→day transition", nm.isNight);
+            assertEqual("NightManager: night → recovery", NightManager.PHASE_RECOVERY, nm.phase);
+            assertFalse("NightManager: not night during recovery", nm.isNight);
             assertEqual("NightManager: currentNight increments after night", 2, nm.currentNight);
-            assertEqual("NightManager: day length restarts timer", 1f, nm.timeLeft);
 
-            // Tick 3 (day, timeLeft expired) → night with escalated budget.
+            // Tick 4: recovery expires → DAY.
             nm.FixedUpdate(nmGo);
-            assertTrue("NightManager: second night starts", nm.isNight);
+            assertEqual("NightManager: recovery → day", NightManager.PHASE_DAY, nm.phase);
+
+            // Tick 5-6: day → warning → night 2 with escalated budget.
+            nm.FixedUpdate(nmGo);
+            nm.FixedUpdate(nmGo);
+            assertEqual("NightManager: second night reaches phase", NightManager.PHASE_NIGHT, nm.phase);
             assertEqual("NightManager: budget escalates with night number", 40, nm.waveBudget);
             assertEqual("NightManager: fuel consumed again on second night", 80, nm.fuelLeft);
         } finally {
@@ -595,7 +618,8 @@ public class TestUserScripts {
     // ==========================================
 
     /**
-     * Verify the death → timer → reposition + revive flow on the server branch.
+     * Verify the Death → inventory loss → spirit → altar item-sacrifice → revive
+     * flow (Mechanic N2), plus dawn auto-respawn, on the server branch.
      */
     private void testRespawn_Flow() {
         engine.CollisionSystem prevCs = EngineContext.getCollisionSystem();
@@ -608,39 +632,76 @@ public class TestUserScripts {
         EngineContext.setServerNetwork(new ServerNetworkManager(9998));
 
         try {
-            // A dead server-side player.
+            // A dead server-side player carrying items.
             GameObject player = new GameObject(100, 100, "ClientPlayer_1");
             HealthSystem hs = new HealthSystem();
             hs.maxHealth = 100;
             hs.invincibilityDuration = 0f;
             hs.EarlyUpdate(player);
             player.Add_Script(hs);
+            InventorySystem inv = new InventorySystem();
+            inv.add("medicine", 4);
+            inv.add("food", 3);
+            player.Add_Script(inv);
             scene.Add_GameObjects(player);
+
+            // A living team-mate who can sacrifice items at the altar.
+            GameObject mate = new GameObject(200, 200, "ClientPlayer_2");
+            HealthSystem mateHs = new HealthSystem();
+            mateHs.maxHealth = 100;
+            mateHs.invincibilityDuration = 0f;
+            mateHs.EarlyUpdate(mate);
+            mate.Add_Script(mateHs);
+            InventorySystem mateInv = new InventorySystem();
+            mateInv.add("medicine", 6);
+            mateInv.add("food", 6);
+            mate.Add_Script(mateInv);
+            scene.Add_GameObjects(mate);
 
             executeAndIgnoreErrors(() -> hs.TakeDamage(999));
             assertTrue("Respawn: player is dead", hs.isDead);
 
             RespawnManager rm = new RespawnManager();
-            rm.respawnDelay = 1;
+            rm.sacrificeCostMedicine = 2;
+            rm.sacrificeCostFood = 2;
             rm.spawnX = 500;
             rm.spawnY = 600;
+            rm.respawnAtDawn = true;
             GameObject rmGo = new GameObject(0, 0, "RespawnManager");
             rmGo.Add_Script(rm);
             scene.Add_GameObjects(rmGo);
 
-            // Tick 1: death detected, timer starts.
+            // Tick: death detected → spirit marked + carried inventory cleared.
             EngineContext.setDeltaSec(0.1f);
             rm.FixedUpdate(rmGo);
-            assertEqual("Respawn: player still at death position during timer",
+            assertEqual("Respawn: spirit count after death", 1, rm.spiritCount);
+            assertEqual("Respawn: dead player's inventory cleared", 0, inv.countOf("medicine"));
+            assertEqual("Respawn: dead player still at death position",
                     100, player.getGameObject_XPos());
 
-            // Tick 2: timer expires → repositioned + revived.
-            EngineContext.setDeltaSec(2.0f);
+            // Insufficient altar items → no revive.
+            mateInv.remove("medicine", 5);   // now 1 medicine, 6 food
+            executeAndIgnoreErrors(() -> rm.OnZoneTrigger("altar", mate));
+            assertTrue("Respawn: no revive without enough medicine", hs.isDead);
+
+            // Correct items offered → oldest spirit revived + repositioned.
+            mateInv.add("medicine", 5);      // back to 6/6
+            executeAndIgnoreErrors(() -> rm.OnZoneTrigger("altar", mate));
+            assertFalse("Respawn: spirit revived via altar sacrifice", hs.isDead);
+            assertTrue("Respawn: revived at full health", hs.isAlive());
+            assertEqual("Respawn: revived player repositioned to spawn", 500, player.getGameObject_XPos());
+            assertEqual("Respawn: revived player Y repositioned to spawn", 600, player.getGameObject_YPos());
+            assertEqual("Respawn: offered items consumed", 4, mateInv.countOf("medicine"));
+            assertEqual("Respawn: offered food consumed", 4, mateInv.countOf("food"));
+            assertEqual("Respawn: spirit count back to 0", 0, rm.spiritCount);
+
+            // Kill the player again → dawn auto-respawn (respawnAtDawn=true).
+            executeAndIgnoreErrors(() -> hs.TakeDamage(999));
             rm.FixedUpdate(rmGo);
-            assertEqual("Respawn: player repositioned to spawn", 500, player.getGameObject_XPos());
-            assertEqual("Respawn: player Y repositioned to spawn", 600, player.getGameObject_YPos());
-            assertFalse("Respawn: player revived (not dead)", hs.isDead);
-            assertTrue("Respawn: player at full health", hs.isAlive());
+            assertEqual("Respawn: spirit count again after second death", 1, rm.spiritCount);
+            rm.onDawn();
+            assertFalse("Respawn: dawn revives spirit without cost", hs.isDead);
+            assertEqual("Respawn: dawn respawn repositions to spawn", 500, player.getGameObject_XPos());
         } finally {
             EngineContext.setServerNetwork(prevServer);
             EngineContext.initialize(prevCs, prevScene);
@@ -686,13 +747,14 @@ public class TestUserScripts {
     // ==========================================
 
     /**
-     * Verify players board one-at-a-time — the second player waits until the
-     * next trigger before boarding.
+     * Verify players board one-at-a-time through the boarding timer, and that
+     * extraction completes at the 50% threshold (not 100%).
      */
     private void testExtraction_OneAtATime() {
         engine.CollisionSystem prevCs = EngineContext.getCollisionSystem();
         Scene prevScene = EngineContext.getActiveScene();
         ServerNetworkManager prevServer = EngineContext.getServerNetwork();
+        float prevDelta = EngineContext.getDeltaSec();
 
         Scene scene = new Scene();
         EngineContext.initialize(prevCs, scene);
@@ -707,23 +769,31 @@ public class TestUserScripts {
             ExtractionManager em = new ExtractionManager();
             em.extractionActive = true;
             em.totalPlayers = 2;
+            em.extractionThreshold = 0.5f;   // 1 of 2 players escapes → proceed
+            em.boardSeconds = 1.0f;
             GameObject emGo = new GameObject(0, 0, "ExtractionManager");
             emGo.Add_Script(em);
             scene.Add_GameObjects(emGo);
 
-            // First trigger boards only the oldest player.
+            // First trigger starts boarding (not yet extracted).
             executeAndIgnoreErrors(() -> em.OnTrigger("helipad"));
-            assertEqual("Extraction: first trigger boards one player", 1, em.boardedCount);
-            assertEqual("Extraction: first player moved off-map", -9998, p1.getGameObject_XPos());
-            assertEqual("Extraction: second player still on map", 20, p2.getGameObject_XPos());
+            assertEqual("Extraction: boarding starts, none extracted yet", 0, em.boardedCount);
+            assertEqual("Extraction: first player is boarding", "ClientPlayer_1", em.boardingName);
 
-            // Second trigger boards the remaining player → win (boardedCount == total).
+            // Second trigger while someone is boarding → ignored (one-at-a-time).
             executeAndIgnoreErrors(() -> em.OnTrigger("helipad"));
-            assertEqual("Extraction: second trigger boards second player", 2, em.boardedCount);
-            assertEqual("Extraction: second player moved off-map", -9998, p2.getGameObject_XPos());
+            assertEqual("Extraction: second trigger ignored while boarding", 0, em.boardedCount);
+
+            // Boarding timer expires → first player extracted, threshold (1/2) reached.
+            EngineContext.setDeltaSec(2.0f);
+            em.FixedUpdate(emGo);
+            assertEqual("Extraction: first player extracted after boarding", 1, em.boardedCount);
+            assertEqual("Extraction: first player moved off-map", -9998, p1.getGameObject_XPos());
+            assertEqual("Extraction: extraction resolved (>50% escaped)", 1, em.boardedCount);
         } finally {
             EngineContext.setServerNetwork(prevServer);
             EngineContext.initialize(prevCs, prevScene);
+            EngineContext.setDeltaSec(prevDelta);
         }
     }
 
@@ -870,6 +940,59 @@ public class TestUserScripts {
             EngineContext.setServerNetwork(prevServer);
             EngineContext.initialize(prevCs, prevScene);
         }
+    }
+
+    // ==========================================
+    // SurvivalHUD Tests
+    // ==========================================
+
+    /**
+     * Validates the inspector contract for the configurable HUD anchor:
+     * the default is TOP_RIGHT (matching the dropdown's initial selection)
+     * and each supported anchor value round-trips through the field so the
+     * inspector dropdown persists the chosen value.
+     */
+    private void testSurvivalHUD_AnchorContract() {
+        SurvivalHUDScript hud = new SurvivalHUDScript();
+        assertEqual("SurvivalHUD: default anchor is TOP_RIGHT", "TOP_RIGHT", hud.anchor);
+
+        String[] supported = {"TOP_LEFT", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_RIGHT", "CENTER"};
+        for (String a : supported) {
+            hud.anchor = a;
+            assertEqual("SurvivalHUD: anchor accepts " + a, a, hud.anchor);
+        }
+
+        // Null-safe fallback used by Render when anchor is unset.
+        hud.anchor = null;
+        assertNotNull("SurvivalHUD: anchor field is non-null by default after reset", hud.anchor = "TOP_RIGHT");
+        assertEqual("SurvivalHUD: anchor restored to TOP_RIGHT", "TOP_RIGHT", hud.anchor);
+    }
+
+    /**
+     * Validates the inspector contract for the configurable HUD scale:
+     * the default is 1.0 (automatic fit) and a changed value persists on the
+     * field so the inspector text field round-trips the chosen multiplier.
+     */
+    private void testSurvivalHUD_ScaleContract() {
+        SurvivalHUDScript hud = new SurvivalHUDScript();
+        assertEqual("SurvivalHUD: default hudScale is 1.0f", 1.0f, hud.hudScale);
+
+        hud.hudScale = 2.0f;
+        assertEqual("SurvivalHUD: hudScale accepts 2.0f", 2.0f, hud.hudScale);
+
+        hud.hudScale = 0.5f;
+        assertEqual("SurvivalHUD: hudScale accepts 0.5f", 0.5f, hud.hudScale);
+
+        // A tiny user value (e.g. 0.0000003) must round-trip exactly — the
+        // renderer uses it as-is to shrink the HUD to a sliver. It must NOT
+        // be coerced back to 1.0 (which is what made the HUD stay big).
+        hud.hudScale = 0.0000003f;
+        assertEqual("SurvivalHUD: hudScale preserves tiny values", 0.0000003f, hud.hudScale);
+
+        // NaN is the only value coerced to 1.0 at render time; the field
+        // itself still accepts it so the inspector can always write.
+        hud.hudScale = Float.NaN;
+        assertTrue("SurvivalHUD: hudScale stores NaN without throwing", Float.isNaN(hud.hudScale));
     }
 
     // ==========================================

@@ -117,6 +117,17 @@ public class InventorySystem implements ScriptObject {
         return total;
     }
 
+    /**
+     * Empties the entire inventory. Called by RespawnManager on player death
+     * (design: "They lose carried equipment") and by the extraction manager.
+     */
+    public void clear() {
+        for (int i = 0; i < items.length; i++) {
+            items[i] = "";
+            quantities[i] = 0;
+        }
+    }
+
     // ==========================================
     // SendMessage WRAPPER (TriggerZone integration)
     // ==========================================

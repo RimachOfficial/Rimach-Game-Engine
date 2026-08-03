@@ -11,21 +11,39 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * Server-authoritative respawn / sacrifice manager (Pattern A).
+ * Server-authoritative respawn / "Devil sacrifice" manager (Pattern A).
  * <p>
  * Pre-placed manager GameObject ({@code netId = 1100}, synced). Polls
  * {@code HealthSystem.isDead} on every {@code ClientPlayer_*} each FixedUpdate
  * (works with existing code — {@code HealthSystem.OnDeath()} is private and
- * emits no event). Dead players get a 5-second respawn timer, then are
- * repositioned to the safe spawn point and fully healed.
+ * emits no event).
  * </p>
  *
  * <p>
- * <b>Devil-sacrifice:</b> a TriggerZone at the altar with
- * {@code notifyManagerObject = "RespawnManager"} forwards
- * {@code OnZoneTrigger("altar", player)}. When {@link #sacrificeActive} is true,
- * the sacrificer takes 999 damage (dies) to fully heal and revive all other
- * alive players.
+ * <b>Mechanic N2 — Devil sacrifice (items, not blood):</b> when a player dies
+ * they become a "spirit". Spirits do NOT auto-respawn on a timer. To return,
+ * a living team-mate (or the spirit's body, if reachable) must walk to the
+ * altar TriggerZone and offer items from the shared/sacrificing character's
+ * {@link InventorySystem}. The cost is configured via
+ * {@link #sacrificeCostMedicine} / {@link #sacrificeCostFood} (any item type
+ * works — the altar accepts medicine + food by default, matching the game's
+ * five resource types). If the team has no items, the dead player stays dead
+ * until dawn — {@link #respawnAtDawn} toggles that behaviour.
+ * </p>
+ *
+ * <p>
+ * <b>Death penalty:</b> on death the player's carried inventory is cleared
+ * (design doc: "They lose carried equipment"). Their spirit TimerManager
+ * schedules a {@link #respawnAtDawn} fallback so early-round deaths don't
+ * create permanent spectators before the endgame.
+ * </p>
+ *
+ * <p>
+ * <b>Permanent death:</b> when {@link #permanentDeath} is true (set when
+ * extraction begins and in the military-base scene) no respawn is possible —
+ * the dead player spectates until the match resolves. This is set by
+ * {@link ExtractionManager} when extraction becomes active and by the
+ * military-base scene JSON.
  * </p>
  */
 public class RespawnManager implements ScriptObject {
@@ -34,11 +52,17 @@ public class RespawnManager implements ScriptObject {
     // INSPECTOR VARIABLES (auto-synced)
     // ==========================================
 
-    /** Respawn delay in seconds. */
-    public int respawnDelay = 5;
+    /** Item cost (medicine) to revive one spirit at the altar. */
+    public int sacrificeCostMedicine = 2;
 
-    /** Whether the altar is currently accepting a sacrifice. */
-    public boolean sacrificeActive = false;
+    /** Item cost (food) to revive one spirit at the altar. */
+    public int sacrificeCostFood = 2;
+
+    /** If true, spirits auto-respawn at the next dawn (no item cost). */
+    public boolean respawnAtDawn = true;
+
+    /** If true, no respawns at all (extraction / military-base final stand). */
+    public boolean permanentDeath = false;
 
     /** Safe spawn point coordinates for respawns. */
     public int spawnX = 200;
@@ -47,20 +71,22 @@ public class RespawnManager implements ScriptObject {
     /** Name of the altar zone (matched against forwarded zoneId). */
     public String altarZoneId = "altar";
 
+    /** Number of living players currently dead-as-spirits (synced for HUD). */
+    public int spiritCount = 0;
+
     // ==========================================
     // RUNTIME STATE (transient — not serialized)
     // ==========================================
 
-    private transient Map<String, Float> respawnTimers = new HashMap<>();
     private transient Map<String, Boolean> spiritState = new HashMap<>();
 
     @Override
     public void FixedUpdate(GameObject parent) {
-        boolean server = EngineContext.getServerNetwork() != null;
-        if (!server) return;   // server-authoritative only
+        boolean server = EngineContext.getServerNetwork() != null
+                || EngineContext.getClientNetwork() == null;
+        if (!server) return;   // server-authoritative only (standalone is authority too)
 
         List<GameObject> players = gatherServerPlayers();
-        float delta = EngineContext.getDeltaSec();
 
         // 1) Death detection: poll HealthSystem.isDead on every player.
         for (GameObject p : players) {
@@ -68,36 +94,28 @@ public class RespawnManager implements ScriptObject {
             if (hs == null) continue;
             String key = p.Get_GameObjectName();
             if (hs.isDead && !spiritState.containsKey(key)) {
-                // Mark as spirit + start respawn timer.
+                // Mark as spirit + clear carried inventory (death penalty).
                 spiritState.put(key, Boolean.TRUE);
-                respawnTimers.put(key, (float) respawnDelay);
+                InventorySystem inv = p.GetComponent(InventorySystem.class);
+                if (inv != null) inv.clear();
+                ConsolePanelSafe.log("RespawnManager: " + key + " died — inventory lost, spirit awaiting sacrifice.");
             }
         }
 
-        // 2) Countdown: reposition + heal when the timer expires.
-        List<String> done = new ArrayList<>();
-        for (Map.Entry<String, Float> e : respawnTimers.entrySet()) {
-            float t = e.getValue() - delta;
-            if (t <= 0f) {
-                done.add(e.getKey());
-            } else {
-                respawnTimers.put(e.getKey(), t);
-            }
-        }
-        for (String key : done) {
+        // 2) Prune spirits whose player is no longer dead (revived by altar).
+        List<String> aliveSpirits = new ArrayList<>();
+        for (String key : spiritState.keySet()) {
             GameObject p = findPlayer(players, key);
-            if (p != null) {
-                p.setGameObject_XPos(spawnX);
-                p.setGameObject_YPos(spawnY);
-                HealthSystem hs = p.GetComponent(HealthSystem.class);
-                if (hs != null) hs.Heal(hs.maxHealth);
-                // Note: HealthSystem.Heal does nothing on a dead entity (isAlive false),
-                // so we revive first via Revive() to full health.
-                if (hs != null && hs.isDead) hs.Revive();
+            HealthSystem hs = p != null ? p.GetComponent(HealthSystem.class) : null;
+            if (hs == null || hs.isDead == false) {
+                aliveSpirits.add(key);   // revived → not a spirit anymore
             }
-            spiritState.remove(key);
-            respawnTimers.remove(key);
         }
+        for (String key : aliveSpirits) {
+            spiritState.remove(key);
+        }
+
+        spiritCount = spiritState.size();
     }
 
     // ==========================================
@@ -107,35 +125,113 @@ public class RespawnManager implements ScriptObject {
     /**
      * Called via {@code SendMessage("OnZoneTrigger", zoneId, player)} from a
      * TriggerZone with {@code notifyManagerObject = "RespawnManager"}.
+     * {@code player} is the character standing on the altar (may be the spirit
+     * itself or a living team-mate offering items).
      */
     public void OnZoneTrigger(String zoneId, GameObject player) {
-        if (!sacrificeActive) return;
         if (!altarZoneId.equals(zoneId)) return;
         if (player == null) return;
-        if (EngineContext.getServerNetwork() == null) return;   // server-only
+        boolean server = EngineContext.getServerNetwork() != null
+                || EngineContext.getClientNetwork() == null;
+        if (!server) return;   // server-authoritative only
 
-        HealthSystem sacrificerHs = player.GetComponent(HealthSystem.class);
-        if (sacrificerHs == null || sacrificerHs.isDead) return;
-
-        // Fully heal + revive all OTHER alive players.
-        for (GameObject p : gatherServerPlayers()) {
-            if (p == player) continue;
-            HealthSystem hs = p.GetComponent(HealthSystem.class);
-            if (hs != null) {
-                if (hs.isDead) hs.Revive();
-                else hs.Heal(hs.maxHealth);
-            }
-            // Cancel any pending respawn timer for the healed player.
-            respawnTimers.remove(p.Get_GameObjectName());
-            spiritState.remove(p.Get_GameObjectName());
+        if (spiritState.isEmpty()) return;         // no one to revive
+        if (permanentDeath) {
+            ConsolePanelSafe.log("RespawnManager: altar is silent — sacrifices are no longer accepted.");
+            return;
         }
 
-        // The sacrificer dies (consumed by the altar).
-        main.ConsolePanel.writeLine("RespawnManager: " + player.Get_GameObjectName() + " sacrificed!");
-        sacrificerHs.TakeDamage(999);
-        String key = player.Get_GameObjectName();
-        spiritState.put(key, Boolean.TRUE);
-        respawnTimers.put(key, (float) respawnDelay);
+        InventorySystem inv = player.GetComponent(InventorySystem.class);
+        if (inv == null) return;
+
+        // A living player offering items must have enough to pay the cost.
+        if (inv.countOf("medicine") < sacrificeCostMedicine
+                || inv.countOf("food") < sacrificeCostFood) {
+            ConsolePanelSafe.log("RespawnManager: not enough items at altar to revive (need "
+                    + sacrificeCostMedicine + " medicine + " + sacrificeCostFood + " food).");
+            return;
+        }
+
+        // Consume the cost from the offering character.
+        inv.remove("medicine", sacrificeCostMedicine);
+        inv.remove("food", sacrificeCostFood);
+
+        // Revive the oldest spirit (arrival order preserved by HashMap iteration
+        // order is not guaranteed — sort deterministically instead).
+        GameObject spiritGo = findOldestSpirit();
+        if (spiritGo == null) return;
+
+        HealthSystem hs = spiritGo.GetComponent(HealthSystem.class);
+        if (hs != null && hs.isDead) {
+            hs.Revive();
+            hs.Heal(hs.maxHealth);   // full health
+        }
+        spiritGo.setGameObject_XPos(spawnX);
+        spiritGo.setGameObject_YPos(spawnY);
+
+        spiritState.remove(spiritGo.Get_GameObjectName());
+        spiritCount = spiritState.size();
+
+        ConsolePanelSafe.log("RespawnManager: " + player.Get_GameObjectName()
+                + " offered items — " + spiritGo.Get_GameObjectName() + " revived!");
+    }
+
+    /** Finds the spirit whose player GameObject was added first. */
+    private GameObject findOldestSpirit() {
+        List<GameObject> players = new ArrayList<>();
+        if (EngineContext.getActiveScene() != null) {
+            for (GameObject go : EngineContext.getActiveScene().GetGameObjects()) {
+                if (go.Get_GameObjectName().startsWith("ClientPlayer_")) {
+                    players.add(go);
+                }
+            }
+        }
+        // Scene order is authoritative-enough for "oldest first".
+        for (GameObject p : players) {
+            if (spiritState.containsKey(p.Get_GameObjectName())) {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    /** Called by NightManager at dawn — auto-revive spirits without cost. */
+    public void onDawn() {
+        if (!respawnAtDawn) return;
+        boolean server = EngineContext.getServerNetwork() != null
+                || EngineContext.getClientNetwork() == null;
+        if (!server) return;
+        if (permanentDeath) {
+            spiritState.clear();
+            spiritCount = 0;
+            return;
+        }
+        List<GameObject> players = new ArrayList<>();
+        if (EngineContext.getActiveScene() != null) {
+            for (GameObject go : EngineContext.getActiveScene().GetGameObjects()) {
+                if (go.Get_GameObjectName().startsWith("ClientPlayer_")) {
+                    players.add(go);
+                }
+            }
+        }
+        int revived = 0;
+        for (GameObject p : players) {
+            String key = p.Get_GameObjectName();
+            if (!spiritState.containsKey(key)) continue;
+            HealthSystem hs = p.GetComponent(HealthSystem.class);
+            if (hs != null && hs.isDead) {
+                hs.Revive();
+                hs.Heal(hs.maxHealth);
+            }
+            p.setGameObject_XPos(spawnX);
+            p.setGameObject_YPos(spawnY);
+            spiritState.remove(key);
+            revived++;
+        }
+        spiritCount = spiritState.size();
+        if (revived > 0) {
+            ConsolePanelSafe.log("RespawnManager: dawn — " + revived + " spirit(s) returned.");
+        }
     }
 
     @Override
@@ -145,14 +241,13 @@ public class RespawnManager implements ScriptObject {
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
-        // Debug overlay of spirit count / sacrifice status (reads synced fields).
         int x = parent.getGameObject_XPos();
         int y = parent.getGameObject_YPos();
-        g2.setColor(sacrificeActive ? new Color(255, 80, 80) : new Color(160, 160, 160));
-        g2.drawString(sacrificeActive ? "ALTAR: SACRIFICE READY" : "RespawnManager",
-                x, y);
+        g2.setColor(permanentDeath ? new Color(80, 80, 80) : new Color(255, 80, 80));
+        g2.drawString(permanentDeath ? "NO RESPWANS (final stand)" : "ALTAR: SACRIFICE READY", x, y);
         g2.setColor(Color.WHITE);
-        g2.drawString("spirits: " + spiritState.size(), x, y + 14);
+        g2.drawString("spirits: " + spiritCount
+                + " | cost " + sacrificeCostMedicine + "M/" + sacrificeCostFood + "F", x, y + 14);
     }
 
     // ==========================================
@@ -175,6 +270,17 @@ public class RespawnManager implements ScriptObject {
             if (p.Get_GameObjectName().equals(name)) return p;
         }
         return null;
+    }
+
+    /** Safe console logging that never throws in headless tests. */
+    private static final class ConsolePanelSafe {
+        static void log(String msg) {
+            try {
+                main.ConsolePanel.writeLine(msg);
+            } catch (Exception ignored) {
+                // Headless tests / CLI — no Swing console.
+            }
+        }
     }
 
     @Override

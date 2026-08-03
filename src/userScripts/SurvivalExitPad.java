@@ -61,7 +61,10 @@ public class SurvivalExitPad implements ScriptObject {
     private void tryTransition(String zoneId, GameObject player) {
         if (used) return;
         if (!this.zoneId.equals(zoneId)) return;
-        if (EngineContext.getServerNetwork() == null) return; // server controls scene swap
+        // Server-authoritative (or standalone, where there is no network).
+        boolean server = EngineContext.getServerNetwork() != null
+                || EngineContext.getClientNetwork() == null;
+        if (!server) return;
 
         // Story gate: extraction must be callable first.
         StoryManager story = null;

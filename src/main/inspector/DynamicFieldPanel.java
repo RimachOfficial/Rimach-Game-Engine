@@ -87,6 +87,76 @@ public final class DynamicFieldPanel {
                 continue;
             }
 
+            // Special case: SurvivalHUDScript anchor field -> dropdown.
+            // NOTE: matched by declaring-class simple name rather than
+            // "instanceof SurvivalHUDScript", because user scripts are loaded
+            // by ScriptCompiler's URLClassLoader and instanceof against the
+            // app-class-loaded class would be false.
+            if (field.getName().equals("anchor")
+                    && field.getType() == String.class
+                    && "SurvivalHUDScript".equals(selectedScript.getClass().getSimpleName())) {
+                JComboBox<String> anchorCombo = new JComboBox<>(new String[]{
+                        "TOP_LEFT", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_RIGHT", "CENTER"});
+                try {
+                    String current = (String) field.get(selectedScript);
+                    if (current != null) {
+                        String v = current.trim().toUpperCase();
+                        if (v.equals("TOP_LEFT") || v.equals("TOP_RIGHT")
+                                || v.equals("BOTTOM_LEFT") || v.equals("BOTTOM_RIGHT")
+                                || v.equals("CENTER")) {
+                            anchorCombo.setSelectedItem(v);
+                        }
+                    }
+                } catch (Exception e) {
+                    anchorCombo.setSelectedItem("TOP_RIGHT");
+                }
+                anchorCombo.addActionListener(e -> {
+                    try {
+                        String selected = (String) anchorCombo.getSelectedItem();
+                        field.set(selectedScript, selected != null ? selected : "TOP_RIGHT");
+                        if (Main.activeScene != null) Main.activeScene.markDirty();
+                    } catch (Exception ex) {
+                        ex.printStackTrace();
+                    }
+                });
+                targetPanel.add(fieldLabel);
+                targetPanel.add(anchorCombo);
+                continue;
+            }
+
+            // Special case: SurvivalHUDScript hudScale field -> slider with a
+            // live values label. Matched by simple name + float type + script
+            // simple name (same loader-safe pattern as the anchor dropdown).
+            // Range 0.0–3.0 with 0.01 steps covers tiny-to-large HUDs while
+            // staying cheap to drag; the label shows the exact stored value.
+            if (field.getName().equals("hudScale")
+                    && (field.getType() == float.class || field.getType() == Float.class)
+                    && "SurvivalHUDScript".equals(selectedScript.getClass().getSimpleName())) {
+                JLabel label = new JLabel(" hudScale:", JLabel.LEFT);
+                label.setForeground(Color.WHITE);
+
+                JLabel valueLabel = new JLabel(String.valueOf(hudScaleSliderValue(field, selectedScript)));
+                valueLabel.setForeground(Color.WHITE);
+
+                JSlider scaleSlider = new JSlider(0, 300, clampSliderValue(field, selectedScript));
+                scaleSlider.setToolTipText("HUD size multiplier — drag to resize the HUD live");
+                scaleSlider.addChangeListener(e -> {
+                    try {
+                        float v = scaleSlider.getValue() / 100f;
+                        field.set(selectedScript, v);
+                        valueLabel.setText(String.format("%.2f", v));
+                        if (Main.activeScene != null) Main.activeScene.markDirty();
+                    } catch (Exception ex) {
+                        ex.printStackTrace();
+                    }
+                });
+
+                targetPanel.add(label);
+                targetPanel.add(valueLabel);
+                targetPanel.add(scaleSlider);
+                continue;
+            }
+
             // Handle GameObject-typed fields with a dropdown
             if (field.getType() == GameObject.class) {
                 JComboBox<String> combo = SceneQueryHelper.buildGameObjectDropdown(field, selectedScript);
@@ -357,6 +427,26 @@ public final class DynamicFieldPanel {
             attachSubmitBehavior(fieldInput, field, selectedScript);
             targetPanel.add(fieldLabel);
             targetPanel.add(fieldInput);
+        }
+    }
+
+    /** Reads the current hudScale value from the field, clamped to the slider range. */
+    private static int clampSliderValue(Field field, ScriptObject scriptInstance) {
+        try {
+            float v = ((Number) field.get(scriptInstance)).floatValue();
+            return (int) Math.max(0, Math.min(300, Math.round(v * 100f)));
+        } catch (Exception e) {
+            return 100; // 1.0 default
+        }
+    }
+
+    /** Formats the current hudScale value for the slider's live label. */
+    private static String hudScaleSliderValue(Field field, ScriptObject scriptInstance) {
+        try {
+            float v = ((Number) field.get(scriptInstance)).floatValue();
+            return String.format("%.2f", v);
+        } catch (Exception e) {
+            return "1.00";
         }
     }
 

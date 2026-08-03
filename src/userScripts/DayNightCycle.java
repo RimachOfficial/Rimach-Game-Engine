@@ -6,54 +6,124 @@ import engine.EngineContext;
 import engine.LightSystem;
 
 /**
- * User script that creates a smooth day/night cycle by oscillating
- * {@link LightSystem#setAmbientLevel(float)} between 0.0 (pitch black)
- * and 1.0 (full daylight) using a sine wave.
+ * Client-local visual driver for the day/night light level.
  * <p>
- * Attach this to any GameObject in the scene. The cycle runs automatically
- * when the game is playing.
+ * Unlike the old sine-wave version, this script no longer owns the gameplay
+ * clock. {@link NightManager} is the single authority for the phase machine
+ * (DAY → WARNING → NIGHT → RECOVERY); this script simply maps
+ * {@link NightManager#phase} / {@link NightManager#timeLeft} to
+ * {@link LightSystem#setAmbientLevel(float)} so lighting always matches the
+ * server gameplay state.
  * </p>
  *
- * <h3>Inspector Fields</h3>
  * <ul>
- *   <li>{@code speed} — how fast the cycle progresses (higher = faster day/night)</li>
+ *   <li>DAY — full daylight ({@code ambient = 1.0})</li>
+ *   <li>WARNING — smooth dusk gradient from 1.0 down to night level</li>
+ *   <li>NIGHT — near pitch-black ({@code ambient ≈ 0.08}) so lights matter</li>
+ *   <li>RECOVERY (DAWN) — smooth dawn gradient back toward 1.0</li>
  * </ul>
+ *
+ * <p>
+ * Runs on every machine (server + clients) because it is idempotent — it only
+ * reads the synced NightManager fields and writes the global LightSystem.
+ * </p>
  */
-public class DayNightCycle implements ScriptObject, engine.ITimeProvider {
+public class DayNightCycle implements ScriptObject {
 
-    /** Speed of the day/night cycle. Higher values cycle faster. */
-    public float speed = 0.05f;
+    // ==========================================
+    // INSPECTOR FIELDS
+    // ==========================================
 
-    /** Internal timer, accumulated each frame. */
-    private transient float time = 0f;
+    /** Night ambient level (0.0 = pitch black). */
+    public float nightAmbient = 0.08f;
 
-    /** Returns the current time accumulator (for server broadcast). */
-    public float getTime() {
-        return time;
-    }
+    /** Dusk/dawn interpolation speed (fraction of the dusk/dawn span per second). */
+    public float transitionSpeed = 0.4f;
 
-    /**
-     * Sets the time accumulator directly (called by server when ticking).
-     * This allows the server to drive the day-night cycle.
-     */
-    public void setTime(float t) {
-        this.time = t;
-    }
+    // ==========================================
+    // RUNTIME STATE (transient — not serialized)
+    // ==========================================
+
+    private transient float currentAmbient = 1.0f;
+    private transient float lastPhase = NightManager.PHASE_DAY;
+    private transient float lastTimeLeft = -1f;
 
     @Override
     public void Update(GameObject parent) {
-        // If we're a networked client receiving GLOBAL_STATE from the server,
-        // the server drives the time. Check via EngineContext.
-        // Resolve client network through EngineContext (no direct class reference to ClientNetworkManager)
-        engine.net.ClientNetworkManager client = EngineContext.getClientNetwork();
-        if (client != null && client.isConnected() && client.hasServerDayNightTime()) {
-            time = client.getServerDayNightTime();
-        } else {
-            time += EngineContext.getDeltaSec() * speed;
+        float target;
+        NightManager nm = findNightManager();
+        if (nm == null) {
+            // No NightManager — keep full daylight (safe fallback).
+            target = 1.0f;
+            currentAmbient = 1.0f;
+            LightSystem.setAmbientLevel(currentAmbient);
+            return;
         }
 
-        // Oscillate between 0.0 and 1.0 using sine
-        float level = (float) (Math.sin(time) * 0.5 + 0.5);
-        LightSystem.setAmbientLevel(level);
+        switch (nm.phase) {
+            case NightManager.PHASE_DAY:
+                target = 1.0f;
+                break;
+            case NightManager.PHASE_WARNING:
+                // Dusk: interpolate from the day level down to night level over
+                // the course of the warning phase (clamped to a reasonable span).
+                target = nightAmbient
+                        + (1.0f - nightAmbient) * Math.max(0f, Math.min(1f,
+                            nm.timeLeft / Math.max(1f, nm.warningLength)));
+                break;
+            case NightManager.PHASE_NIGHT:
+                target = nightAmbient;
+                break;
+            case NightManager.PHASE_RECOVERY:
+                // Dawn: interpolate from night level up to day level.
+                target = nightAmbient
+                        + (1.0f - nightAmbient) * (1f - Math.max(0f, Math.min(1f,
+                            nm.timeLeft / Math.max(1f, nm.recoveryLength))));
+                break;
+            default:
+                target = 1.0f;
+                break;
+        }
+
+        // Phase changes snap immediately; continuous phases smooth toward target.
+        if (nm.phase != lastPhase) {
+            lastPhase = nm.phase;
+            currentAmbient = target;
+        } else {
+            // Smooth interpolation so the light level eases into the target.
+            float dt = EngineContext.getDeltaSec();
+            float t = Math.min(1f, dt * transitionSpeed);
+            currentAmbient += (target - currentAmbient) * t;
+        }
+
+        // If the timer is running backwards (server progressed), follow it.
+        if (nm.timeLeft < lastTimeLeft && nm.phase == NightManager.PHASE_WARNING
+                || nm.phase == NightManager.PHASE_RECOVERY) {
+            currentAmbient = target;
+        }
+        lastTimeLeft = nm.timeLeft;
+
+        LightSystem.setAmbientLevel(currentAmbient);
     }
+
+    /** Finds the NightManager anywhere in the scene. */
+    private NightManager findNightManager() {
+        if (EngineContext.getActiveScene() == null) return null;
+        for (GameObject go : EngineContext.getActiveScene().getAllGameObjectsFlat()) {
+            NightManager nm = go.GetComponent(NightManager.class);
+            if (nm != null) return nm;
+        }
+        return null;
+    }
+
+    @Override
+    public void FixedUpdate(GameObject parent) {
+        // No physics — lighting is a visual concern handled in Update.
+    }
+
+    @Override
+    public int getExecutionOrder() { return 100; }   // After NightManager (-10) and other game logic
+
+    @Override
+    public int getRenderOrder() { return 0; }
 }

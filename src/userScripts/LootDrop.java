@@ -63,7 +63,10 @@ public class LootDrop implements ScriptObject {
     private void grant(String zoneId, GameObject player) {
         if (looted) return;
         if (!this.zoneId.equals(zoneId)) return;
-        if (EngineContext.getServerNetwork() == null) return; // server-only validation
+        // Server-authoritative (or standalone, where there is no network).
+        boolean server = EngineContext.getServerNetwork() != null
+                || EngineContext.getClientNetwork() == null;
+        if (!server) return;
 
         GameObject target = player != null ? player : resolveTriggeringPlayer();
         if (target == null) return;

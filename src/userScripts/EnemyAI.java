@@ -102,11 +102,16 @@ public class EnemyAI implements ScriptObject {
     private static List<int[]> cachedPlayerCells = new ArrayList<>();
 
     /**
-     * Clears the global zombie list. Call when the game loop stops
-     * and old instances are no longer valid (e.g. scene reload).
+     * Clears the global zombie list AND the shared flow field. Call when the
+     * game loop stops or a scene reloads (old instances are no longer valid —
+     * without this they leak into separation logic and the chase field becomes
+     * stale for the new scene's tilemap).
      */
     public static void clearAll() {
         allZombies.clear();
+        chaseField = null;
+        cachedPlayerCells.clear();
+        flowFieldTimer = 0f;
     }
 
     /**

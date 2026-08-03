@@ -742,6 +742,15 @@ public class StandalonePlayer {
             if (debugMode) {
                 DebugOverlay.render(g2, fpsTracker, gameLoop);
             }
+
+            // Survival HUD — same post-blit panel-space system as DebugOverlay:
+            // crisp at every window resolution, anchored/clamped inside the
+            // letterboxed camera-view rect. Uses the same view rect (drawX/drawY/
+            // drawW/drawH) the debug overlay's fixed-pixel font renders against.
+            // The scene is passed explicitly (the same one being drawn) so the
+            // HUD instance the inspector edits is exactly the one rendered.
+            userScripts.SurvivalHUDScript.renderScreenSpace(
+                    activeScene, g2, drawX, drawY, drawW, drawH);
         }
     }
 }

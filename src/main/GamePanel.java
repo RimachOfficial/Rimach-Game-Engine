@@ -812,5 +812,14 @@ public class GamePanel extends JPanel {
         if (clientManager != null && clientManager.isConnected()) {
             engine.DebugOverlay.render(g2, fpsTracker, gameLoop);
         }
+
+        // Survival HUD — same post-blit panel-space system as DebugOverlay:
+        // crisp at every window resolution, anchored/clamped inside the
+        // letterboxed camera-view rect. The scene is passed explicitly (the
+        // same one being drawn) so the HUD instance the inspector edits is
+        // exactly the one rendered — a hidden EngineContext lookup can point
+        // at a stale scene instance.
+        userScripts.SurvivalHUDScript.renderScreenSpace(
+                main.Main.activeScene, g2, drawX, drawY, drawW, drawH);
     }
 }
