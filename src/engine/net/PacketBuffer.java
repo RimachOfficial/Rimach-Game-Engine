@@ -271,8 +271,8 @@ public final class PacketBuffer {
         buf.writeInt(netId);
         buf.writeString(className);
         buf.writeInt(fieldData.length);
-        // Write raw bytes using ByteBuffer directly
-        buf.getBuffer().put(fieldData);
+        // Write raw bytes
+        buf.writeBytes(fieldData);
         return buf;
     }
 
@@ -320,7 +320,7 @@ public final class PacketBuffer {
             buf.writeInt(entry.netId);
             buf.writeString(entry.className);
             buf.writeInt(entry.fieldData.length);
-            buf.getBuffer().put(entry.fieldData);
+            buf.writeBytes(entry.fieldData);
         }
         return buf;
     }
@@ -385,7 +385,7 @@ public final class PacketBuffer {
     // FIELDS
     // ==========================================
 
-    private final ByteBuffer buf;
+    private ByteBuffer buf;
 
     // ==========================================
     // CONSTRUCTORS
@@ -405,6 +405,31 @@ public final class PacketBuffer {
     /** Creates a PacketBuffer wrapping the given raw bytes. */
     public static PacketBuffer wrap(byte[] data) {
         return new PacketBuffer(ByteBuffer.wrap(data));
+    }
+
+    /**
+     * Ensures at least {@code additional} bytes can be written from the current
+     * write position, growing the backing buffer (and copying existing data) if
+     * necessary.
+     * <p>
+     * Growth is capped at {@link #MAX_PACKET_SIZE} (max UDP payload). If even the
+     * cap is insufficient, the underlying {@link ByteBuffer} will throw a
+     * {@link java.nio.BufferOverflowException} as a last-resort safety guard.
+     * </p>
+     */
+    private void ensureCapacity(int additional) {
+        if (buf.remaining() >= additional) return;
+        int needed = buf.position() + additional;
+        int newCap = Math.max(buf.capacity() * 2, needed);
+        if (newCap > MAX_PACKET_SIZE) newCap = MAX_PACKET_SIZE;
+        if (buf.remaining() >= additional) return;
+        ByteBuffer grown = ByteBuffer.allocate(newCap).order(ByteOrder.BIG_ENDIAN);
+        ByteBuffer old = buf;
+        old.flip();
+        grown.put(old);
+        int pos = old.limit(); // old position before flip
+        grown.position(pos);
+        buf = grown;
     }
 
     // ==========================================
@@ -449,12 +474,14 @@ public final class PacketBuffer {
 
     /** Writes an 8-byte big-endian long. */
     public PacketBuffer writeLong(long v) {
+        ensureCapacity(8);
         buf.putLong(v);
         return this;
     }
 
     /** Writes an 8-byte big-endian double. */
     public PacketBuffer writeDouble(double v) {
+        ensureCapacity(8);
         buf.putDouble(v);
         return this;
     }
@@ -477,18 +504,21 @@ public final class PacketBuffer {
 
     /** Writes a single byte (typically a packet type header). */
     public PacketBuffer writeByte(byte b) {
+        ensureCapacity(1);
         buf.put(b);
         return this;
     }
 
     /** Writes a 4-byte big-endian int. */
     public PacketBuffer writeInt(int v) {
+        ensureCapacity(4);
         buf.putInt(v);
         return this;
     }
 
     /** Writes a 4-byte big-endian float. */
     public PacketBuffer writeFloat(float v) {
+        ensureCapacity(4);
         buf.putFloat(v);
         return this;
     }
@@ -500,6 +530,7 @@ public final class PacketBuffer {
      */
     public PacketBuffer writeString(String s) {
         if (s == null || s.isEmpty()) {
+            ensureCapacity(2);
             buf.putShort((short) 0);
             return this;
         }
@@ -510,8 +541,17 @@ public final class PacketBuffer {
                 + " bytes (max 65535). String: \"" + s.substring(0, Math.min(50, s.length()))
                 + "...\"");
         }
+        ensureCapacity(2 + encoded.length);
         buf.putShort((short) encoded.length);
         buf.put(encoded);
+        return this;
+    }
+
+    /** Writes a raw byte array without any length prefix. */
+    public PacketBuffer writeBytes(byte[] data) {
+        if (data == null || data.length == 0) return this;
+        ensureCapacity(data.length);
+        buf.put(data);
         return this;
     }
 
