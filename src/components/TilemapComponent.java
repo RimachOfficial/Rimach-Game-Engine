@@ -428,8 +428,19 @@ public class TilemapComponent implements ScriptObject {
             }
             if (tileSet == null) continue;
 
-            int cols = Math.max(1, layer.tileSetColumns);
             int[][] tiles = layer.tiles;
+
+            // Resolve source-rect parameters for this layer.
+            // Layout (worldX/worldY) always uses the shared map grid (drawW/drawH),
+            // but the tileset sampling rect may come from the layer's own slicing
+            // config or per-layer tile size override.
+            TilemapLayeredData.SlicingConfig slicing = layer.slicingConfig;
+            int srcW = (slicing != null && slicing.frameWidth > 0) ? slicing.frameWidth
+                    : (layer.tileWidth > 0 ? layer.tileWidth : tileW);
+            int srcH = (slicing != null && slicing.frameHeight > 0) ? slicing.frameHeight
+                    : (layer.tileHeight > 0 ? layer.tileHeight : tileH);
+
+            int cols = resolveLayerTileSetColumns(layer);
 
             for (int col = startCol; col <= endCol; col++) {
                 if (col >= tiles.length) break;
@@ -444,17 +455,55 @@ public class TilemapComponent implements ScriptObject {
                     int tileId = tileColumn[row];
                     if (tileId < 0) continue; // -1 = empty cell
 
-                    int srcX = (tileId % cols) * tileW;
-                    int srcY = (tileId / cols) * tileH;
+                    int srcX;
+                    int srcY;
+                    if (cols > 0) {
+                        // Fast path: perfectly grid-tileable tileset (no horizontal spacing)
+                        srcX = (tileId % cols) * srcW;
+                        srcY = (tileId / cols) * srcH;
+                    } else {
+                        // Explicit slicing grid (horizontal spacing or offset):
+                        // compute each frame's source rect from the grid parameters.
+                        int gridCols = Math.max(1, slicing != null ? slicing.columns : 1);
+                        int gcol = tileId % gridCols;
+                        int grow = tileId / gridCols;
+                        int offX = slicing != null ? slicing.offsetX : 0;
+                        int offY = slicing != null ? slicing.offsetY : 0;
+                        int spX = slicing != null ? slicing.spacingX : 0;
+                        int spY = slicing != null ? slicing.spacingY : 0;
+                        srcX = offX + gcol * (srcW + spX);
+                        srcY = offY + grow * (srcH + spY);
+                    }
                     int worldY = row * drawH;
 
                     g2.drawImage(tileSet,
                         worldX, worldY, worldX + drawW, worldY + drawH,
-                        srcX, srcY, srcX + tileW, srcY + tileH,
+                        srcX, srcY, srcX + srcW, srcY + srcH,
                         null);
                 }
             }
         }
+    }
+
+    /**
+     * Resolves the tileset column count a layer should use for source-rect
+     * sampling.
+     * <ul>
+     *   <li>If the layer has a {@link TilemapLayeredData.SlicingConfig}, its
+     *       computed value wins. A positive value means the grid is perfectly
+     *       tileable column-wise; a negative value signals the renderer must
+     *       use the explicit grid parameters instead.</li>
+     *   <li>Otherwise the legacy {@code tileSetColumns} field is used.</li>
+     * </ul>
+     */
+    private int resolveLayerTileSetColumns(TilemapLayeredData.Layer layer) {
+        if (layer == null) return 1;
+        if (layer.slicingConfig != null) {
+            int computed = layer.slicingConfig.computeTileSetColumns();
+            // Negative = explicit-grid mode (renderer branches on cols <= 0)
+            return computed;
+        }
+        return Math.max(1, layer.tileSetColumns);
     }
 
     // ==========================================

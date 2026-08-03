@@ -44,6 +44,18 @@ import java.util.List;
  *   <li>{@code 0} and above = index into the layer's tileset grid.</li>
  * </ul>
  *
+ * <p><b>Per-layer tile size:</b> By default all layers share the file-level
+ * {@code tileWidth}/{@code tileHeight}. A layer may override this with
+ * {@link Layer#tileWidth}/{@link Layer#tileHeight} (0/absent = fall back to the
+ * shared file-level size). Tiles on a layer that uses a different tile size are
+ * still laid out on the shared map grid, so layers should normally use the same
+ * tile size as the map grid.</p>
+ *
+ * <p><b>Per-layer slicing config:</b> Each layer stores its own manual slicing
+ * grid so the editor can reproduce the exact tileset layout without fragile
+ * auto-detection. The layer-level {@code tileSetColumns} is kept as a fast path;
+ * if {@code slicingConfig} is present it takes precedence.</p>
+ *
  * <p><b>Collision:</b> Each layer supports both a legacy {@code hasCollision}
  * boolean flag (layer-wide, all painted tiles blocked) and a per-tile
  * {@code collision} boolean grid {@code [col][row]}. If the per-tile grid is
@@ -94,7 +106,7 @@ public class TilemapLayeredData {
          */
         public String tileSetTexturePath;
 
-        /** Number of tile columns in the tileset image. */
+        /** Number of tile columns in the tileset image (derived from the slicing grid). */
         public int tileSetColumns;
 
         /**
@@ -111,6 +123,82 @@ public class TilemapLayeredData {
          * When null, the layer-wide flag is used instead.
          */
         public boolean[][] collision;
+
+        /**
+         * Optional per-layer tile width override.
+         * 0 (or absent) = fall back to the shared file-level {@code tileWidth}.
+         * Each layer normally paints on the shared map grid, so this should
+         * normally match the map's tile size.
+         */
+        public int tileWidth;
+
+        /**
+         * Optional per-layer tile height override.
+         * 0 (or absent) = fall back to the shared file-level {@code tileHeight}.
+         */
+        public int tileHeight;
+
+        /**
+         * Optional manual slicing grid for the layer's tileset, mirroring the
+         * Sprite Sheet Editor ({@code columns, rows, frameWidth, frameHeight,
+         * offsetX, offsetY, spacingX, spacingY, columnsOverride}).
+         * When present, this full grid definition takes precedence over
+         * {@link #tileSetColumns}. Absent (null) = legacy column-only format.
+         */
+        public SlicingConfig slicingConfig;
+    }
+
+    /**
+     * A manual slicing grid for a layer's tileset, matching the Sprite Sheet
+     * Editor's grid model. Tile ID N maps to frame N in row-major order.
+     */
+    public static class SlicingConfig {
+        /** Number of columns in the tileset grid. */
+        public int columns;
+
+        /** Number of rows in the tileset grid. */
+        public int rows;
+
+        /** Tile/frame width in pixels (source rect width on the tileset). */
+        public int frameWidth;
+
+        /** Tile/frame height in pixels (source rect height on the tileset). */
+        public int frameHeight;
+
+        /** Horizontal pixel offset before the first tile column. */
+        public int offsetX;
+
+        /** Vertical pixel offset before the first tile row. */
+        public int offsetY;
+
+        /** Horizontal gap between tile columns. */
+        public int spacingX;
+
+        /** Vertical gap between tile rows. */
+        public int spacingY;
+
+        /**
+         * Legacy fast-path columns value. When set > 0, the runtime renderer can
+         * use it directly; otherwise it is recomputed from the grid definition
+         * as {@code (spacingX == 0) ? gridColumns : -1} (see renderer contract).
+         */
+        public int columnsOverride;
+
+        public SlicingConfig() {}
+
+        /**
+         * Computes how many columns tile ID N uses in the tileset.
+         * When spacingX == 0 the grid is perfectly tileable column-wise, so the
+         * runtime uses {@code gridColumns}; otherwise frames are explicitly
+         * defined and the renderer must compute each frame's source rect from
+         * the grid parameters (columnsOverride < 0 signals that mode).
+         *
+         * @return the tileSetColumns value the runtime renderer should use
+         */
+        public int computeTileSetColumns() {
+            if (columnsOverride > 0) return columnsOverride;
+            return (spacingX == 0) ? Math.max(1, columns) : -1;
+        }
     }
 
     // ==========================================
