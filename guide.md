@@ -190,8 +190,8 @@ Pre-placed manager GameObject `netId = 1000`, `syncOverrides: { "userScripts.Nig
   `boardedCount++`. When `boardedCount == totalPlayers` → `SendMessage("OnWin")`.
 - Tied into StoryManager stage 4.
 
-### STEP 8 — `scenes/survival_scene.json` (new)
-Author in the editor (fastest) or by copying `scenes/DEMO_scene.json` and extending.
+### STEP 8 — `scenes/survival_scene.json` (new) ✅ DONE
+Authored via `scenes/survival_scene.json` (copy of `DEMO_MP_scene.json` wiring, extended to the full survival map). 80 GameObjects:
 Required object set:
 ```
 SafeZone (base)          → UpgradePoint ×6, InventorySystem on Player template
@@ -209,13 +209,30 @@ Player template          → PlayerController (client-local? see note), Inventor
 > (`syncOverrides: { "userScripts.PlayerController": false }`) — server drives
 > `ClientPlayer_N` positions from trusted client input instead.
 
-### STEP 9 — Second map: `scenes/militarybase_scene.json` + `NukeManager.java`
-- `SceneSwitcher` already handles transitions (collision-triggered). Put a pad TriggerZone
-  that calls `SceneSwitcher.loadNextScene()`-equivalent when StoryManager reaches stage 4.
-- `NukeManager`: `public boolean codesFound = false; public float launchTimer = 0f; public int launchCodeStage = 0;`
-  - Launch codes hidden: loot-table triggers in the base set `launchCodeStage = 1..3`.
-  - Final defense: `LaunchTimer` countdown (server) with escalating `waveBudget` hook from NightManager.
-- The military-base scene re-uses the same `ZombiePool_*` pattern with higher-tier variants.
+Plus supporting script `src/userScripts/LootDrop.java` (server-authoritative loot building:
+TriggerZone `notifyManagerObject` → `OnZoneTrigger(zoneId, player)` → grants `itemId × quantity`
+to the triggering player's `InventorySystem` once, then `looted = true`).
+Story→extraction gate: `StoryManager.SetQuestStage(3)` now flips
+`ExtractionManager.extractionActive = true` (search the scene for the manager GO).
+
+### STEP 9 — Second map: `scenes/militarybase_scene.json` + `NukeManager.java` ✅ DONE
+- `SurvivalExitPad` (new `src/userScripts/SurvivalExitPad.java`): a pad TriggerZone that only
+  loads `scenes/militarybase_scene.json` once `StoryManager.questStage >= requiredStage` (3).
+  Honors an attached `SceneSwitcher.targetScenePath` if present; otherwise loads
+  `targetScenePath` directly (server-authoritative — same `Scene.loadScene` + `EngineContext.initialize`
+  mechanism as `SceneSwitcher.loadNextScene()`).
+- `NukeManager` (new `src/userScripts/NukeManager.java`):
+  `public boolean codesFound = false; public float launchTimer = 0f; public int launchCodeStage = 0;`
+  - Launch codes hidden: 3 loot-table TriggerZones (`loot_code_a/b/c`, `notifyManagerObject: "NukeManager"`)
+    set `launchCodeStage = 1..3` (forward-only).
+  - Final defense: `launchTimer` countdown (server) with escalating `waveBudget` hook
+    (`bonusWavePerSecond` added to `NightManager.waveBudget` while the missile spools, capped at `maxWave`).
+  - On expiry fires `OnLaunch` + `OnWin` via `SendMessage`.
+- The military-base scene re-uses the same `ZombiePool_*` pattern (50 pool zombies, netIds 1001..1050)
+  with higher-tier variants (veteran walker / veteran runner / heavy brute / elite spitter).
+- Scene: `scenes/militarybase_scene.json` (68 GameObjects). Story starts at stage 3
+  ("Call for extraction") since the player arrives post-survival; `ExtractionManager` and
+  `NukeManager` are active.
 
 ---
 
@@ -247,7 +264,7 @@ Player template          → PlayerController (client-local? see note), Inventor
 
 ## 6. Test discipline (run `./test.sh`, NOT `./build.sh`)
 
-Add tests to `src/testScripts/TestUserScripts.java` (already imports your scripts). All 8 tests below are ✅ DONE and passing (`./test.sh` → 1141/1141).
+Add tests to `src/testScripts/TestUserScripts.java` (already imports your scripts). All 11 tests below are ✅ DONE and passing (`./test.sh` → 1154/1154).
 
 | Test | What it verifies |
 |---|---|
@@ -259,6 +276,9 @@ Add tests to `src/testScripts/TestUserScripts.java` (already imports your script
 | `testUpgradePoint_Consumes` | materials removed from inventory, `repaired=true` |
 | `testStoryManager_Stages` | questStage advances through objectives |
 | `testExtraction_OneAtATime` | second player waits for first |
+| `testLootDrop_GrantsOnce` | loot building grants `itemId × quantity` exactly once |
+| `testNukeManager_CodesAndCountdown` | code zones advance `launchCodeStage`, countdown ticks, waveBudget escalates |
+| `testSurvivalExitPad_StoryGate` | exit pad locked until StoryManager stage 3 |
 
 Network round-trip harness pattern (used by `TestUserScripts`):
 ```java
@@ -275,11 +295,11 @@ EngineContext.setClientNetwork(client);
 
 1. **M1** — TriggerZone + InventorySystem + tests. ✅ DONE
 2. **M2** — NightManager + spawn pool scene + 4 EnemyAI variants + tests.
-   *(NightManager + tests ✅ DONE; spawn pool scene part of M5)*
+   ✅ DONE — 50 pool zombies (4 variants: walker/runner/brute/spitter) live in `survival_scene.json`.
 3. **M3** — UpgradePoint + Respawn + sacrifice + tests. ✅ DONE
 4. **M4** — StoryManager + Extraction + tests. ✅ DONE
-5. **M5** — `survival_scene.json` complete + `PerformanceBenchmark` sanity (horde ≤ 200).
-6. **M6** — military base scene + NukeManager + tests.
+5. **M5** — `survival_scene.json` complete + `PerformanceBenchmark` sanity (horde ≤ 200). ✅ DONE
+6. **M6** — military base scene + NukeManager + tests. ✅ DONE
 
 Run `./test.sh` after each milestone, and `PerformanceBenchmark` before committing to
 horde counts above ~200 (existing `FlowField` is O(1)/zombie so the risk is cheap, but verify).

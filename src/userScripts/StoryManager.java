@@ -63,6 +63,19 @@ public class StoryManager implements ScriptObject {
         if (n <= questStage) return;
         questStage = n;
         activeObjective = OBJECTIVES[n];
+
+        // Stage 3 ("Call for extraction") opens the helipad: the extraction
+        // manager becomes active only once the story has reached the end-game.
+        if (questStage == 3 && EngineContext.getActiveScene() != null) {
+            for (GameObject go : EngineContext.getActiveScene().GetGameObjects()) {
+                ExtractionManager em = go.GetComponent(ExtractionManager.class);
+                if (em != null) {
+                    em.extractionActive = true;
+                    main.ConsolePanel.writeLine("StoryManager: extraction unlocked (stage 3)");
+                    break;
+                }
+            }
+        }
     }
 
     /**

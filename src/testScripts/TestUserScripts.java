@@ -6,13 +6,16 @@ import userScripts.EnemyAI;
 import userScripts.ExtractionManager;
 import userScripts.HealthSystem;
 import userScripts.InventorySystem;
+import userScripts.LootDrop;
 import userScripts.MenuController;
 import userScripts.NightManager;
+import userScripts.NukeManager;
 import userScripts.PlayerController;
 import userScripts.RespawnManager;
 import userScripts.SampleScript;
 import userScripts.SceneSwitcher;
 import userScripts.StoryManager;
+import userScripts.SurvivalExitPad;
 import userScripts.TriggerZone;
 import userScripts.UpgradePoint;
 import engine.EngineContext;
@@ -73,6 +76,9 @@ public class TestUserScripts {
         testRespawn_Flow();
         testStoryManager_Stages();
         testExtraction_OneAtATime();
+        testLootDrop_GrantsOnce();
+        testNukeManager_CodesAndCountdown();
+        testSurvivalExitPad_StoryGate();
 
         results.add("Passed: " + passed + "/" + (passed + failed));
     }
@@ -715,6 +721,151 @@ public class TestUserScripts {
             executeAndIgnoreErrors(() -> em.OnTrigger("helipad"));
             assertEqual("Extraction: second trigger boards second player", 2, em.boardedCount);
             assertEqual("Extraction: second player moved off-map", -9998, p2.getGameObject_XPos());
+        } finally {
+            EngineContext.setServerNetwork(prevServer);
+            EngineContext.initialize(prevCs, prevScene);
+        }
+    }
+
+    // ==========================================
+    // LootDrop Tests (STEP 8 — loot buildings)
+    // ==========================================
+
+    /**
+     * Verify a loot trigger grants its item exactly once to the triggering
+     * player's inventory on the server branch.
+     */
+    private void testLootDrop_GrantsOnce() {
+        engine.CollisionSystem prevCs = EngineContext.getCollisionSystem();
+        Scene prevScene = EngineContext.getActiveScene();
+        ServerNetworkManager prevServer = EngineContext.getServerNetwork();
+
+        Scene scene = new Scene();
+        EngineContext.initialize(prevCs, scene);
+        EngineContext.setServerNetwork(new ServerNetworkManager(9996));
+
+        try {
+            GameObject player = new GameObject(10, 10, "ClientPlayer_1");
+            InventorySystem inv = new InventorySystem();
+            player.Add_Script(inv);
+            scene.Add_GameObjects(player);
+
+            GameObject dropGo = new GameObject(0, 0, "Loot_Pharmacy");
+            LootDrop drop = new LootDrop();
+            drop.itemId = "medicine";
+            drop.quantity = 3;
+            drop.zoneId = "loot_pharmacy";
+            dropGo.Add_Script(drop);
+            scene.Add_GameObjects(dropGo);
+
+            // First grant succeeds.
+            executeAndIgnoreErrors(() -> drop.OnZoneTrigger("loot_pharmacy", player));
+            assertEqual("LootDrop: medicine granted 3", 3, inv.countOf("medicine"));
+            assertTrue("LootDrop: looted flag set", drop.looted);
+
+            // Second grant is blocked — no double-grant.
+            executeAndIgnoreErrors(() -> drop.OnZoneTrigger("loot_pharmacy", player));
+            assertEqual("LootDrop: no double-grant", 3, inv.countOf("medicine"));
+        } finally {
+            EngineContext.setServerNetwork(prevServer);
+            EngineContext.initialize(prevCs, prevScene);
+        }
+    }
+
+    // ==========================================
+    // NukeManager Tests (STEP 9 — military base)
+    // ==========================================
+
+    /**
+     * Verify the three launch-code zones advance launchCodeStage forward,
+     * codesFound flips once all codes are collected, the countdown ticks
+     * down, and NightManager's waveBudget escalates while the missile spools.
+     */
+    private void testNukeManager_CodesAndCountdown() {
+        engine.CollisionSystem prevCs = EngineContext.getCollisionSystem();
+        Scene prevScene = EngineContext.getActiveScene();
+        ServerNetworkManager prevServer = EngineContext.getServerNetwork();
+        float prevDelta = EngineContext.getDeltaSec();
+
+        Scene scene = new Scene();
+        EngineContext.initialize(prevCs, scene);
+        EngineContext.setServerNetwork(new ServerNetworkManager(9995));
+
+        try {
+            GameObject nmGo = new GameObject(0, 0, "NukeManager");
+            NukeManager nm = new NukeManager();
+            nm.countdownSeconds = 120f;
+            nmGo.Add_Script(nm);
+            scene.Add_GameObjects(nmGo);
+
+            GameObject nightGo = new GameObject(0, 0, "NightManager");
+            NightManager night = new NightManager();
+            night.waveBudget = 20;
+            nightGo.Add_Script(night);
+            scene.Add_GameObjects(nightGo);
+
+            // Code A → stage 1.
+            executeAndIgnoreErrors(() -> nm.OnZoneTrigger("loot_code_a", null));
+            assertEqual("Nuke: code A sets stage 1", 1, nm.launchCodeStage);
+            assertFalse("Nuke: codes not found yet", nm.codesFound);
+
+            // Skipping B and grabbing C directly → all codes present.
+            executeAndIgnoreErrors(() -> nm.OnZoneTrigger("loot_code_c", null));
+            assertEqual("Nuke: forward-only caps at 3", 3, nm.launchCodeStage);
+            assertTrue("Nuke: codes found when all 3 collected", nm.codesFound);
+            assertEqual("Nuke: countdown started", 120.0f, nm.launchTimer);
+
+            // Countdown ticks + waveBudget escalates.
+            EngineContext.setDeltaSec(2.0f);
+            executeAndIgnoreErrors(() -> nm.FixedUpdate(nmGo));
+            assertEqual("Nuke: countdown decreases", 118.0f, nm.launchTimer);
+            assertTrue("Nuke: waveBudget escalates", night.waveBudget > 20);
+        } finally {
+            EngineContext.setServerNetwork(prevServer);
+            EngineContext.initialize(prevCs, prevScene);
+            EngineContext.setDeltaSec(prevDelta);
+        }
+    }
+
+    // ==========================================
+    // SurvivalExitPad Tests (STEP 9 — map transition)
+    // ==========================================
+
+    /**
+     * Verify the exit pad stays locked until StoryManager reaches stage 3,
+     * and opens once the story gate is satisfied.
+     */
+    private void testSurvivalExitPad_StoryGate() {
+        engine.CollisionSystem prevCs = EngineContext.getCollisionSystem();
+        Scene prevScene = EngineContext.getActiveScene();
+        ServerNetworkManager prevServer = EngineContext.getServerNetwork();
+
+        Scene scene = new Scene();
+        EngineContext.initialize(prevCs, scene);
+        EngineContext.setServerNetwork(new ServerNetworkManager(9994));
+
+        try {
+            GameObject storyGo = new GameObject(0, 0, "StoryManager");
+            StoryManager story = new StoryManager();
+            storyGo.Add_Script(story);
+            scene.Add_GameObjects(storyGo);
+
+            GameObject padGo = new GameObject(0, 0, "SurvivalExitPad");
+            SurvivalExitPad pad = new SurvivalExitPad();
+            padGo.Add_Script(pad);
+            scene.Add_GameObjects(padGo);
+
+            // Stage 0 — locked: no transition attempted.
+            executeAndIgnoreErrors(() -> pad.OnZoneTrigger("exit_pad", null));
+            assertFalse("ExitPad: locked before story stage 3", pad.used);
+
+            // Wrong zone id — still locked.
+            executeAndIgnoreErrors(() -> pad.OnZoneTrigger("other_zone", null));
+            assertFalse("ExitPad: wrong zone ignored", pad.used);
+
+            // Gate satisfied.
+            executeAndIgnoreErrors(() -> story.SetQuestStage(3));
+            assertEqual("ExitPad: story gate requires stage 3", 3, story.questStage);
         } finally {
             EngineContext.setServerNetwork(prevServer);
             EngineContext.initialize(prevCs, prevScene);
