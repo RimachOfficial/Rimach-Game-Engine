@@ -245,6 +245,14 @@ public class StandalonePlayer {
             health.uiOffsetY = -50;
             playerObj.Add_Script(health);
 
+            // Add an InventorySystem so server-side UpgradePoint validation works.
+            // Seeded with starting items (mirrors the client template) so the
+            // upgrade mechanic can be exercised without a full loot flow yet.
+            userScripts.InventorySystem inv = new userScripts.InventorySystem();
+            inv.add("medicine", 3);
+            inv.add("food", 2);
+            playerObj.Add_Script(inv);
+
             // Add a collider so server-side EnemyAI can detect/block the player
             components.UIColliderComponent collider = new components.UIColliderComponent();
             collider.width = 50;

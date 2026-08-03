@@ -3,12 +3,22 @@ package testScripts;
 import userScripts.BulletController;
 import userScripts.CoinCollector;
 import userScripts.EnemyAI;
+import userScripts.ExtractionManager;
 import userScripts.HealthSystem;
+import userScripts.InventorySystem;
 import userScripts.MenuController;
+import userScripts.NightManager;
 import userScripts.PlayerController;
+import userScripts.RespawnManager;
 import userScripts.SampleScript;
 import userScripts.SceneSwitcher;
+import userScripts.StoryManager;
+import userScripts.TriggerZone;
+import userScripts.UpgradePoint;
+import engine.EngineContext;
 import engine.GameObject;
+import engine.Scene;
+import engine.net.ServerNetworkManager;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -55,6 +65,14 @@ public class TestUserScripts {
         testSampleScript_Defaults();
         testMenuController_Defaults();
         testSceneSwitcher_Defaults();
+        testTriggerZone_Overlap();
+        testInventory_Capacity();
+        testInventory_SyncRoundTrip();
+        testNightManager_Phases();
+        testUpgradePoint_Consumes();
+        testRespawn_Flow();
+        testStoryManager_Stages();
+        testExtraction_OneAtATime();
 
         results.add("Passed: " + passed + "/" + (passed + failed));
     }
@@ -337,6 +355,391 @@ public class TestUserScripts {
     }
 
     // ==========================================
+    // TriggerZone Tests
+    // ==========================================
+
+    /**
+     * Verify the zone fires OnTrigger when a player is within radius and stays
+     * silent when the player is outside.
+     */
+    private void testTriggerZone_Overlap() {
+        engine.CollisionSystem prevCs = EngineContext.getCollisionSystem();
+        Scene prevScene = EngineContext.getActiveScene();
+
+        Scene scene = new Scene();
+        EngineContext.initialize(prevCs, scene);
+
+        try {
+            // Player with an OnTrigger receiver
+            OnTriggerReceiver receiver = new OnTriggerReceiver();
+            GameObject player = new GameObject(100, 100, "Player");
+            player.Add_Script(receiver);
+            scene.Add_GameObjects(player);
+
+            // Zone at the same position
+            TriggerZone zone = new TriggerZone();
+            zone.radius = 40f;
+            zone.zoneId = "test_zone";
+            zone.action = "pickup";
+            zone.active = true;
+            zone.playerObjectName = "Player";
+            GameObject zoneGo = new GameObject(100, 100, "Zone");
+            zoneGo.Add_Script(zone);
+            scene.Add_GameObjects(zoneGo);
+
+            // Player outside radius first: no fire
+            player.setGameObject_XPos(100);
+            player.setGameObject_YPos(250);   // distance 150 > 40
+            zone.FixedUpdate(zoneGo);
+            assertNull("TriggerZone: no fire when outside radius", receiver.receivedZone);
+
+            // Player inside radius: fires OnTrigger with zoneId
+            player.setGameObject_XPos(100);
+            player.setGameObject_YPos(110);   // distance 10 < 40
+            zone.FixedUpdate(zoneGo);
+            assertEqual("TriggerZone: fires OnTrigger within radius", "test_zone", receiver.receivedZone);
+        } finally {
+            EngineContext.initialize(prevCs, prevScene);
+        }
+    }
+
+    // ==========================================
+    // InventorySystem Tests
+    // ==========================================
+
+    /**
+     * Verify inventory cannot exceed capacity and merging works.
+     */
+    private void testInventory_Capacity() {
+        InventorySystem inv = new InventorySystem();
+        inv.capacity = 2;
+
+        assertTrue("Inventory: canAdd first item", inv.canAdd("med"));
+        assertTrue("Inventory: add first item", inv.add("med", 1));
+        assertTrue("Inventory: add second distinct item", inv.add("food", 1));
+
+        // Capacity 2 reached — no third distinct item
+        assertFalse("Inventory: canAdd false at capacity", inv.canAdd("ammo"));
+        assertFalse("Inventory: add false at capacity", inv.add("ammo", 1));
+
+        // Merging works regardless of capacity: existing stack absorbs more
+        assertTrue("Inventory: canAdd merges into existing stack", inv.canAdd("med"));
+        assertTrue("Inventory: add merges into existing stack", inv.add("med", 4));
+        assertEqual("Inventory: merged stack count", 5, inv.countOf("med"));
+    }
+
+    /**
+     * Verify writeSyncData → PacketBuffer → readSyncData reproduces items/quantities
+     * while inspector constants (capacity) are preserved.
+     */
+    private void testInventory_SyncRoundTrip() {
+        InventorySystem inv = new InventorySystem();
+        inv.add("med", 2);
+        inv.add("food", 3);
+
+        engine.net.PacketBuffer buf = new engine.net.PacketBuffer(1024);
+        inv.writeSyncData(buf);
+
+        InventorySystem recipient = new InventorySystem();
+        recipient.capacity = 9;   // inspector constant — must survive round trip
+
+        engine.net.PacketBuffer readBuf = engine.net.PacketBuffer.wrap(buf.toByteArray());
+        recipient.readSyncData(readBuf);
+
+        assertEqual("InventorySync: items length preserved", inv.items.length, recipient.items.length);
+        assertEqual("InventorySync: med count", 2, recipient.countOf("med"));
+        assertEqual("InventorySync: food count", 3, recipient.countOf("food"));
+        assertEqual("InventorySync: capacity (inspector constant) preserved", 9, recipient.capacity);
+    }
+
+    // ==========================================
+    // NightManager Tests
+    // ==========================================
+
+    /**
+     * Verify day→night→day transitions, per-night budget escalation, and
+     * resource (fuel/ammo) consumption on the server branch.
+     */
+    private void testNightManager_Phases() {
+        engine.CollisionSystem prevCs = EngineContext.getCollisionSystem();
+        Scene prevScene = EngineContext.getActiveScene();
+        ServerNetworkManager prevServer = EngineContext.getServerNetwork();
+        float prevDelta = EngineContext.getDeltaSec();
+
+        Scene scene = new Scene();
+        EngineContext.initialize(prevCs, scene);
+        // Fake server: constructed but never started → no socket bind, yet
+        // getServerNetwork() != null so NightManager takes its server branch.
+        EngineContext.setServerNetwork(new ServerNetworkManager(9999));
+
+        try {
+            // Spawn point + two pooled zombies (hidden off-map corner).
+            GameObject spawn = new GameObject(500, 500, "ZombieSpawn_1");
+            scene.Add_GameObjects(spawn);
+
+            GameObject z1 = new GameObject(-9999, -9999, "ZombiePool_1");
+            HealthSystem hs1 = new HealthSystem();
+            hs1.maxHealth = 100;
+            hs1.invincibilityDuration = 0f;
+            hs1.EarlyUpdate(z1);
+            z1.Add_Script(hs1);
+            scene.Add_GameObjects(z1);
+
+            GameObject z2 = new GameObject(-9999, -9999, "ZombiePool_2");
+            HealthSystem hs2 = new HealthSystem();
+            hs2.maxHealth = 100;
+            hs2.invincibilityDuration = 0f;
+            hs2.EarlyUpdate(z2);
+            z2.Add_Script(hs2);
+            scene.Add_GameObjects(z2);
+
+            NightManager nm = new NightManager();
+            nm.dayLength = 1;
+            nm.nightLength = 1;
+            nm.waveBudget = 2;          // fits the two pool zombies
+            nm.poolPrefix = "ZombiePool_";
+            nm.spawnPrefix = "ZombieSpawn_";
+            GameObject nmGo = new GameObject(0, 0, "NightManager");
+            nmGo.Add_Script(nm);
+            scene.Add_GameObjects(nmGo);
+
+            // Tick 1 (day, timeLeft already <= 0) → night starts.
+            EngineContext.setDeltaSec(2.0f);
+            nm.FixedUpdate(nmGo);
+            assertTrue("NightManager: day→night transition", nm.isNight);
+            assertEqual("NightManager: first night is Night 1", 1, nm.currentNight);
+            assertEqual("NightManager: wave budget set at night start", 30, nm.waveBudget);
+            assertEqual("NightManager: fuel consumed per night", 90, nm.fuelLeft);
+            assertEqual("NightManager: ammo consumed per night", 45, nm.ammoLeft);
+            assertTrue("NightManager: pooled zombie deployed off hidden corner",
+                    z1.getGameObject_XPos() != -9999 || z2.getGameObject_XPos() != -9999);
+            assertTrue("NightManager: pooled zombie revived", hs1.isAlive() && hs2.isAlive());
+
+            // Tick 2 (night, timeLeft expired) → day, night counter increments.
+            nm.FixedUpdate(nmGo);
+            assertFalse("NightManager: night→day transition", nm.isNight);
+            assertEqual("NightManager: currentNight increments after night", 2, nm.currentNight);
+            assertEqual("NightManager: day length restarts timer", 1f, nm.timeLeft);
+
+            // Tick 3 (day, timeLeft expired) → night with escalated budget.
+            nm.FixedUpdate(nmGo);
+            assertTrue("NightManager: second night starts", nm.isNight);
+            assertEqual("NightManager: budget escalates with night number", 40, nm.waveBudget);
+            assertEqual("NightManager: fuel consumed again on second night", 80, nm.fuelLeft);
+        } finally {
+            EngineContext.setServerNetwork(prevServer);
+            EngineContext.initialize(prevCs, prevScene);
+            EngineContext.setDeltaSec(prevDelta);
+        }
+    }
+
+    // ==========================================
+    // UpgradePoint Tests
+    // ==========================================
+
+    /**
+     * Verify the upgrade point consumes the required materials from the
+     * triggering player's inventory and sets repaired=true. Also verify that
+     * insufficient materials are rejected.
+     */
+    private void testUpgradePoint_Consumes() {
+        engine.CollisionSystem prevCs = EngineContext.getCollisionSystem();
+        Scene prevScene = EngineContext.getActiveScene();
+
+        Scene scene = new Scene();
+        EngineContext.initialize(prevCs, scene);
+
+        try {
+            // Player carrying an inventory with enough materials.
+            GameObject player = new GameObject(0, 0, "Player");
+            InventorySystem inv = new InventorySystem();
+            inv.add("medicine", 3);
+            inv.add("food", 2);
+            player.Add_Script(inv);
+            scene.Add_GameObjects(player);
+
+            // Upgrade point wired to zone "gate_east".
+            UpgradePoint up = new UpgradePoint();
+            up.costMedicine = 2;
+            up.costFood = 2;
+            up.upgradeId = "gate_east";
+            up.zoneId = "gate_east";
+            GameObject upGo = new GameObject(50, 50, "UpgradePoint");
+            upGo.Add_Script(up);
+            scene.Add_GameObjects(upGo);
+
+            // Prime parentGo then trigger.
+            up.FixedUpdate(upGo);
+            up.OnTrigger("gate_east");
+
+            assertTrue("UpgradePoint: repaired after consuming materials", up.repaired);
+            assertEqual("UpgradePoint: medicine consumed", 1, inv.countOf("medicine"));
+            assertEqual("UpgradePoint: food fully consumed", 0, inv.countOf("food"));
+
+            // Idempotent — a second trigger cannot double-consume.
+            up.OnTrigger("gate_east");
+            assertEqual("UpgradePoint: no double consumption after repaired", 1, inv.countOf("medicine"));
+        } finally {
+            EngineContext.initialize(prevCs, prevScene);
+        }
+    }
+
+    // ==========================================
+    // RespawnManager Tests
+    // ==========================================
+
+    /**
+     * Verify the death → timer → reposition + revive flow on the server branch.
+     */
+    private void testRespawn_Flow() {
+        engine.CollisionSystem prevCs = EngineContext.getCollisionSystem();
+        Scene prevScene = EngineContext.getActiveScene();
+        ServerNetworkManager prevServer = EngineContext.getServerNetwork();
+        float prevDelta = EngineContext.getDeltaSec();
+
+        Scene scene = new Scene();
+        EngineContext.initialize(prevCs, scene);
+        EngineContext.setServerNetwork(new ServerNetworkManager(9998));
+
+        try {
+            // A dead server-side player.
+            GameObject player = new GameObject(100, 100, "ClientPlayer_1");
+            HealthSystem hs = new HealthSystem();
+            hs.maxHealth = 100;
+            hs.invincibilityDuration = 0f;
+            hs.EarlyUpdate(player);
+            player.Add_Script(hs);
+            scene.Add_GameObjects(player);
+
+            executeAndIgnoreErrors(() -> hs.TakeDamage(999));
+            assertTrue("Respawn: player is dead", hs.isDead);
+
+            RespawnManager rm = new RespawnManager();
+            rm.respawnDelay = 1;
+            rm.spawnX = 500;
+            rm.spawnY = 600;
+            GameObject rmGo = new GameObject(0, 0, "RespawnManager");
+            rmGo.Add_Script(rm);
+            scene.Add_GameObjects(rmGo);
+
+            // Tick 1: death detected, timer starts.
+            EngineContext.setDeltaSec(0.1f);
+            rm.FixedUpdate(rmGo);
+            assertEqual("Respawn: player still at death position during timer",
+                    100, player.getGameObject_XPos());
+
+            // Tick 2: timer expires → repositioned + revived.
+            EngineContext.setDeltaSec(2.0f);
+            rm.FixedUpdate(rmGo);
+            assertEqual("Respawn: player repositioned to spawn", 500, player.getGameObject_XPos());
+            assertEqual("Respawn: player Y repositioned to spawn", 600, player.getGameObject_YPos());
+            assertFalse("Respawn: player revived (not dead)", hs.isDead);
+            assertTrue("Respawn: player at full health", hs.isAlive());
+        } finally {
+            EngineContext.setServerNetwork(prevServer);
+            EngineContext.initialize(prevCs, prevScene);
+            EngineContext.setDeltaSec(prevDelta);
+        }
+    }
+
+    // ==========================================
+    // StoryManager Tests
+    // ==========================================
+
+    /**
+     * Verify questStage advances through all objectives (0→3) and never
+     * regresses.
+     */
+    private void testStoryManager_Stages() {
+        StoryManager sm = new StoryManager();
+        assertEqual("Story: initial objective", "Find the radio", sm.activeObjective);
+
+        sm.SetQuestStage(1);
+        assertEqual("Story: stage 1", 1, sm.questStage);
+        assertEqual("Story: objective stage 1", "Reach the crashed team", sm.activeObjective);
+
+        sm.SetQuestStage(2);
+        assertEqual("Story: stage 2", 2, sm.questStage);
+        assertEqual("Story: objective stage 2", "Light the flare", sm.activeObjective);
+
+        sm.SetQuestStage(3);
+        assertEqual("Story: stage 3", 3, sm.questStage);
+        assertEqual("Story: objective stage 3", "Call for extraction", sm.activeObjective);
+
+        // No regression.
+        sm.SetQuestStage(1);
+        assertEqual("Story: stage does not regress", 3, sm.questStage);
+
+        // Out-of-range ignored.
+        sm.SetQuestStage(99);
+        assertEqual("Story: out-of-range stage ignored", 3, sm.questStage);
+    }
+
+    // ==========================================
+    // ExtractionManager Tests
+    // ==========================================
+
+    /**
+     * Verify players board one-at-a-time — the second player waits until the
+     * next trigger before boarding.
+     */
+    private void testExtraction_OneAtATime() {
+        engine.CollisionSystem prevCs = EngineContext.getCollisionSystem();
+        Scene prevScene = EngineContext.getActiveScene();
+        ServerNetworkManager prevServer = EngineContext.getServerNetwork();
+
+        Scene scene = new Scene();
+        EngineContext.initialize(prevCs, scene);
+        EngineContext.setServerNetwork(new ServerNetworkManager(9997));
+
+        try {
+            GameObject p1 = new GameObject(10, 10, "ClientPlayer_1");
+            GameObject p2 = new GameObject(20, 20, "ClientPlayer_2");
+            scene.Add_GameObjects(p1);
+            scene.Add_GameObjects(p2);
+
+            ExtractionManager em = new ExtractionManager();
+            em.extractionActive = true;
+            em.totalPlayers = 2;
+            GameObject emGo = new GameObject(0, 0, "ExtractionManager");
+            emGo.Add_Script(em);
+            scene.Add_GameObjects(emGo);
+
+            // First trigger boards only the oldest player.
+            executeAndIgnoreErrors(() -> em.OnTrigger("helipad"));
+            assertEqual("Extraction: first trigger boards one player", 1, em.boardedCount);
+            assertEqual("Extraction: first player moved off-map", -9998, p1.getGameObject_XPos());
+            assertEqual("Extraction: second player still on map", 20, p2.getGameObject_XPos());
+
+            // Second trigger boards the remaining player → win (boardedCount == total).
+            executeAndIgnoreErrors(() -> em.OnTrigger("helipad"));
+            assertEqual("Extraction: second trigger boards second player", 2, em.boardedCount);
+            assertEqual("Extraction: second player moved off-map", -9998, p2.getGameObject_XPos());
+        } finally {
+            EngineContext.setServerNetwork(prevServer);
+            EngineContext.initialize(prevCs, prevScene);
+        }
+    }
+
+    // ==========================================
+    // RECEIVER HELPER
+    // ==========================================
+
+    /** Minimal ScriptObject that records the last OnTrigger zoneId sent to it. */
+    private static class OnTriggerReceiver implements engine.ScriptObject {
+        public String receivedZone = null;
+
+        public void OnTrigger(String zoneId) {
+            receivedZone = zoneId;
+        }
+
+        @Override
+        public void Update(GameObject parent) {
+            // no-op
+        }
+    }
+
+    // ==========================================
     // RUNNABLE WRAPPER
     // ==========================================
 
@@ -414,6 +817,16 @@ public class TestUserScripts {
             passed++;
         } else {
             results.add("  FAIL: " + label + " (expected non-null)");
+            failed++;
+        }
+    }
+
+    private void assertNull(String label, Object obj) {
+        if (obj == null) {
+            results.add("  PASS: " + label);
+            passed++;
+        } else {
+            results.add("  FAIL: " + label + " (expected null, got \"" + obj + "\")");
             failed++;
         }
     }

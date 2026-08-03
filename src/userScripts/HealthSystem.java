@@ -185,6 +185,19 @@ public class HealthSystem implements ScriptObject {
         return currentHealth > 0;
     }
 
+    /**
+     * Revives a dead object back to full health and clears all runtime
+     * death/invincibility state. Used by NightManager's spawn pool to
+     * re-deploy pooled zombies each night.
+     */
+    public void Revive() {
+        isDead = false;
+        invincible = false;
+        flashTimer = 0f;
+        flashOn = false;
+        currentHealth = maxHealth;
+    }
+
     // ==========================================
     // PRIVATE HELPERS
     // ==========================================

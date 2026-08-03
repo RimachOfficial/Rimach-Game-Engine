@@ -38,7 +38,14 @@ public final class ScriptCompiler {
             return false;
         }
 
-        String classPath = "lib/gson-2.14.0.jar" + File.pathSeparator + "bin";
+        // Use the runtime classpath (build/classes, lib/*.jar, or the IDE's output
+        // directory) so the engine/components/main packages are visible to javac,
+        // then append "bin" for cross-references between freshly compiled user scripts.
+        String classPath = "bin";
+        String runtimeClassPath = System.getProperty("java.class.path");
+        if (runtimeClassPath != null && !runtimeClassPath.isBlank()) {
+            classPath = runtimeClassPath + File.pathSeparator + classPath;
+        }
 
         ByteArrayOutputStream errStream = new ByteArrayOutputStream();
         PrintStream errPrintStream = new PrintStream(errStream);
