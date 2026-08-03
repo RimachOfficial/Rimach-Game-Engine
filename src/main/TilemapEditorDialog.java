@@ -175,8 +175,11 @@ public class TilemapEditorDialog extends JDialog {
                 cols = Math.max(1, tileSetColumns);
             }
 
-            if (cols > 0) {
-                // Fast path: perfectly grid-tileable tileset (no horizontal spacing)
+            // Fast path only applies to perfectly grid-tileable tilesets.
+            // If the grid has horizontal spacing (explicit-grid mode), always
+            // compute the source rect from the grid parameters — even when a
+            // stale columnsOverride happens to be > 0.
+            if (cols > 0 && (slicingConfig == null || slicingConfig.spacingX == 0)) {
                 return new int[]{(tileId % cols) * srcW, (tileId / cols) * srcH, srcW, srcH};
             }
 
@@ -202,6 +205,16 @@ public class TilemapEditorDialog extends JDialog {
                 return Math.max(0, Math.min(slicingConfig.columns * slicingConfig.rows, maxFitCols * maxFitRows));
             }
             return Math.max(0, (tileSetImage.getWidth() / mapTileW) * (tileSetImage.getHeight() / mapTileH));
+        }
+
+        /**
+         * Number of columns used to lay out the palette, matching the tileset's
+         * own grid order. This keeps the palette numbering identical to the
+         * "Configure Grid..." preview instead of wrapping by panel width.
+         */
+        int paletteGridColumns() {
+            if (slicingConfig != null && slicingConfig.columns > 0) return slicingConfig.columns;
+            return Math.max(1, tileSetColumns);
         }
 
     }
@@ -246,6 +259,12 @@ public class TilemapEditorDialog extends JDialog {
 
     private JPanel mapCanvas;
     private JPanel palettePanel;
+    private JScrollPane paletteScroll;
+    private double paletteZoom = 1.0;
+    private JButton paletteZoomOutButton;
+    private JButton paletteZoomInButton;
+    private JButton paletteZoomFitButton;
+    private JLabel paletteGridInfoLabel;
 
     /** Layer list UI. */
     private JList<String> layerList;
@@ -471,6 +490,23 @@ public class TilemapEditorDialog extends JDialog {
         paletteWrapper.setBorder(BorderFactory.createTitledBorder(
                 new LineBorder(Color.GRAY), "Tileset Palette (active layer)", 0, 0, null, Color.WHITE));
 
+        // Palette toolbar: zoom controls + grid info
+        JPanel paletteToolbar = new JPanel(new FlowLayout(FlowLayout.LEFT, 2, 0));
+        paletteToolbar.setOpaque(false);
+        paletteZoomOutButton = new JButton("\u2212");
+        paletteZoomOutButton.setToolTipText("Zoom out the tileset palette");
+        paletteZoomInButton = new JButton("+");
+        paletteZoomInButton.setToolTipText("Zoom in the tileset palette");
+        paletteZoomFitButton = new JButton("Fit");
+        paletteZoomFitButton.setToolTipText("Fit the whole tileset grid in the palette viewport");
+        paletteGridInfoLabel = new JLabel("Grid: \u2014");
+        paletteGridInfoLabel.setForeground(Color.WHITE);
+        paletteToolbar.add(paletteZoomOutButton);
+        paletteToolbar.add(paletteZoomInButton);
+        paletteToolbar.add(paletteZoomFitButton);
+        paletteToolbar.add(paletteGridInfoLabel);
+        paletteWrapper.add(paletteToolbar, BorderLayout.NORTH);
+
         palettePanel = new JPanel() {
             @Override
             protected void paintComponent(Graphics g) {
@@ -484,8 +520,8 @@ public class TilemapEditorDialog extends JDialog {
         palettePanel.setBackground(new Color(30, 30, 30));
         palettePanel.setDoubleBuffered(true);
 
-        JScrollPane paletteScroll = new JScrollPane(palettePanel);
-        paletteScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        paletteScroll = new JScrollPane(palettePanel);
+        paletteScroll.setHorizontalScrollBarPolicy(JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
         paletteScroll.setVerticalScrollBarPolicy(JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED);
         paletteWrapper.add(paletteScroll, BorderLayout.CENTER);
         rightPanel.add(paletteWrapper, BorderLayout.CENTER);
@@ -707,11 +743,11 @@ public class TilemapEditorDialog extends JDialog {
                 EditorLayer layer = getActiveLayer();
                 if (layer == null || layer.tileSetImage == null) return;
 
-                int palW = palettePanel.getWidth();
-                int colsInPalette = Math.max(1, palW / PALETTE_TILE_SIZE);
-                int col = e.getX() / PALETTE_TILE_SIZE;
-                int row = e.getY() / PALETTE_TILE_SIZE;
-                int index = row * colsInPalette + col;
+                int gridCols = layer.paletteGridColumns();
+                int cellSize = Math.max(8, (int) (PALETTE_TILE_SIZE * paletteZoom));
+                int col = e.getX() / cellSize;
+                int row = e.getY() / cellSize;
+                int index = row * gridCols + col;
                 int maxTile = layer.paletteTileCount(tileWidth, tileHeight);
                 if (index >= 0 && index < maxTile) {
                     brushTileId = index;
@@ -727,6 +763,27 @@ public class TilemapEditorDialog extends JDialog {
                     palettePanel.repaint();
                     mapCanvas.repaint();
                 }
+            }
+        });
+
+        // Palette zoom controls
+        paletteZoomOutButton.addActionListener(e -> {
+            paletteZoom = Math.max(0.25, paletteZoom / 1.25);
+            refreshAll();
+        });
+        paletteZoomInButton.addActionListener(e -> {
+            paletteZoom = Math.min(4.0, paletteZoom * 1.25);
+            refreshAll();
+        });
+        paletteZoomFitButton.addActionListener(e -> fitPaletteZoom());
+
+        // Ctrl+wheel zooms the palette; plain wheel scrolls (default scroll pane behavior)
+        palettePanel.addMouseWheelListener(e -> {
+            if (e.isControlDown()) {
+                double factor = e.getPreciseWheelRotation() < 0 ? 1.18 : 1 / 1.18;
+                paletteZoom = Math.max(0.25, Math.min(4.0, paletteZoom * factor));
+                refreshAll();
+                e.consume();
             }
         });
 
@@ -1533,6 +1590,13 @@ public class TilemapEditorDialog extends JDialog {
             cfg.spacingY = Math.max(0, Integer.parseInt(spacingYField.getText().trim()));
             layer.tileWidthOverride = Math.max(0, Integer.parseInt(overrideWField.getText().trim()));
             layer.tileHeightOverride = Math.max(0, Integer.parseInt(overrideHField.getText().trim()));
+
+            // Recompute the legacy fast-path column count from the grid instead of
+            // trusting the auto-detected value seeded at load time. Otherwise a stale
+            // columnsOverride (> 0) makes computeTileSetColumns() wrap tile IDs by the
+            // OLD column count, so tiles are ordered wrong and out-of-range IDs sample
+            // empty/clipped source rects.
+            cfg.columnsOverride = 0;
         } catch (NumberFormatException ex) {
             // Ignore and keep the last valid values
         }
@@ -1680,8 +1744,55 @@ public class TilemapEditorDialog extends JDialog {
     // ==========================================
 
     private void refreshAll() {
+        updatePaletteSize();
         mapCanvas.repaint();
         palettePanel.repaint();
+    }
+
+    /**
+     * Recomputes the palette panel's preferred size from the tileset's own grid
+     * columns and the current palette zoom, so the scroll pane shows the correct
+     * horizontal/vertical scroll bars instead of reflowing tiles on resize.
+     */
+    private void updatePaletteSize() {
+        if (palettePanel == null) return;
+        EditorLayer layer = getActiveLayer();
+        if (layer == null || layer.tileSetImage == null) {
+            palettePanel.setPreferredSize(new Dimension(
+                    SettingsManager.getScaledSize(220), SettingsManager.getScaledSize(200)));
+            palettePanel.revalidate();
+            if (paletteGridInfoLabel != null) paletteGridInfoLabel.setText("Grid: \u2014");
+            return;
+        }
+        int gridCols = layer.paletteGridColumns();
+        int cellSize = Math.max(8, (int) (PALETTE_TILE_SIZE * paletteZoom));
+        int totalTiles = layer.paletteTileCount(tileWidth, tileHeight);
+        int totalRows = Math.max(1, (totalTiles + gridCols - 1) / gridCols);
+        palettePanel.setPreferredSize(new Dimension(
+                Math.max(4, gridCols * cellSize + 4),
+                Math.max(200, totalRows * cellSize + 4)));
+        palettePanel.revalidate();
+        if (paletteGridInfoLabel != null) {
+            paletteGridInfoLabel.setText("Grid: " + gridCols + " cols \u00d7 " + totalRows
+                    + " rows | Zoom: " + Math.round(paletteZoom * 100) + "%");
+        }
+    }
+
+    /**
+     * Fits the whole tileset grid horizontally inside the palette viewport.
+     */
+    private void fitPaletteZoom() {
+        EditorLayer layer = getActiveLayer();
+        if (layer == null || layer.tileSetImage == null || paletteScroll == null) {
+            paletteZoom = 1.0;
+            refreshAll();
+            return;
+        }
+        int gridCols = layer.paletteGridColumns();
+        int usable = Math.max(100, paletteScroll.getViewport().getWidth() - 8);
+        double fit = (double) usable / (gridCols * PALETTE_TILE_SIZE);
+        paletteZoom = Math.max(0.25, Math.min(4.0, fit));
+        refreshAll();
     }
 
     /**
@@ -1822,19 +1933,23 @@ public class TilemapEditorDialog extends JDialog {
 
         BufferedImage tileSetImage = layer.tileSetImage;
 
-        int colsInPalette = Math.max(1, w / PALETTE_TILE_SIZE);
+        // Layout the palette in the tileset's own grid order (row-major), with a
+        // fixed zoomable cell size. This keeps tile numbering identical to the
+        // "Configure Grid..." preview instead of reflowing when the window resizes.
+        int gridCols = layer.paletteGridColumns();
+        int cellSize = Math.max(8, (int) (PALETTE_TILE_SIZE * paletteZoom));
         int totalTiles = layer.paletteTileCount(tileWidth, tileHeight);
 
         for (int i = 0; i < totalTiles; i++) {
-            int palCol = i % colsInPalette;
-            int palRow = i / colsInPalette;
-            int px = palCol * PALETTE_TILE_SIZE;
-            int py = palRow * PALETTE_TILE_SIZE;
+            int palCol = i % gridCols;
+            int palRow = i / gridCols;
+            int px = palCol * cellSize;
+            int py = palRow * cellSize;
 
             int[] src = layer.sourceRectFor(i, tileWidth, tileHeight);
 
             g2.drawImage(tileSetImage,
-                    px, py, px + PALETTE_TILE_SIZE, py + PALETTE_TILE_SIZE,
+                    px, py, px + cellSize, py + cellSize,
                     src[0], src[1], src[0] + src[2], src[1] + src[3],
                     null);
 
@@ -1842,7 +1957,7 @@ public class TilemapEditorDialog extends JDialog {
             if (i == brushTileId) {
                 g2.setColor(Color.YELLOW);
                 g2.setStroke(new BasicStroke(3f));
-                g2.drawRect(px + 1, py + 1, PALETTE_TILE_SIZE - 2, PALETTE_TILE_SIZE - 2);
+                g2.drawRect(px + 1, py + 1, cellSize - 2, cellSize - 2);
                 g2.setStroke(new BasicStroke(1f));
             }
 
@@ -1851,12 +1966,6 @@ public class TilemapEditorDialog extends JDialog {
             g2.setFont(g2.getFont().deriveFont(9f));
             g2.drawString(String.valueOf(i), px + 2, py + 10);
         }
-
-        // Set preferred height of palette panel to fit tiles
-        int paletteRows = (totalTiles + colsInPalette - 1) / colsInPalette;
-        int prefH = Math.max(paletteRows * PALETTE_TILE_SIZE + 4, 200);
-        palettePanel.setPreferredSize(new Dimension(
-                SettingsManager.getScaledSize(220), prefH));
 
         g2.dispose();
     }

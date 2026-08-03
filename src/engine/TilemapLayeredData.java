@@ -196,8 +196,14 @@ public class TilemapLayeredData {
          * @return the tileSetColumns value the runtime renderer should use
          */
         public int computeTileSetColumns() {
+            // Explicit-grid mode: the renderer/editor must compute each frame's
+            // source rect from the grid parameters. A stale columnsOverride must
+            // never force the legacy fast path when horizontal spacing is set,
+            // or tile IDs would wrap by the wrong column count and sample
+            // out-of-range/clipped source rects.
+            if (spacingX != 0) return -1;
             if (columnsOverride > 0) return columnsOverride;
-            return (spacingX == 0) ? Math.max(1, columns) : -1;
+            return Math.max(1, columns);
         }
     }
 
