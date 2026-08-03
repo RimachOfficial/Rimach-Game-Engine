@@ -6,6 +6,7 @@ import engine.math.ColorUtils;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
+import main.EditorHooks;
 import main.Main;
 import main.TextDisplay;
 
@@ -31,8 +32,12 @@ public class UILabelComponent implements ScriptObject {
     public void Update(GameObject parent) {
         if (!effectStarted) {
             effectStarted = true;
-            // Start typewriter effect in editor Game Preview tab only
-            if (Main.getViewportTabs() != null && Main.getViewportTabs().getSelectedIndex() == 1) {
+            // Start typewriter effect in editor Game Preview tab only.
+            // Guard with EditorHooks so a standalone JVM never initializes
+            // main.Main (which deadlocks against Swing's AWTTreeLock on the
+            // first render of a networked client window).
+            if (EditorHooks.isEditorActive() && Main.getViewportTabs() != null
+                    && Main.getViewportTabs().getSelectedIndex() == 1) {
                 new TextDisplay(targetText, this);
             } else {
                 text = targetText;
@@ -42,8 +47,9 @@ public class UILabelComponent implements ScriptObject {
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
-        // Reset lifecycle in Editor view
-        if (Main.getViewportTabs() != null && Main.getViewportTabs().getSelectedIndex() == 0) {
+        // Reset lifecycle in Editor view. Standalone never touches main.Main.
+        if (EditorHooks.isEditorActive() && Main.getViewportTabs() != null
+                && Main.getViewportTabs().getSelectedIndex() == 0) {
             effectStarted = false;
             text = targetText; 
         }

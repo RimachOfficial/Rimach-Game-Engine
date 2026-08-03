@@ -27,6 +27,17 @@ public class ConsolePanel extends JPanel {
     private final JTextArea textArea;
 
     /**
+     * Returns {@code true} when the console has been created and can accept
+     * text. Standalone launches (StandalonePlayer / exported games) never
+     * create the editor ConsolePanel, so logging drops safely instead of
+     * constructing Swing components on a non-EDT game thread (which previously
+     * deadlocked standalone clients against Swing's AWTTreeLock).
+     */
+    public static boolean isConsoleAvailable() {
+        return instance != null;
+    }
+
+    /**
      * Returns the singleton instance of the console panel, creating it if needed.
      * 
      * @return the shared ConsolePanel instance
@@ -45,7 +56,13 @@ public class ConsolePanel extends JPanel {
      * @param text the text to append
      */
     public static void writeLine(String text) {
-        getInstance().appendText(text + "\n");
+        // In standalone mode there is no editor console — route to stdout so
+        // logs are still visible in the terminal without touching Swing.
+        if (instance == null) {
+            System.out.println(text);
+            return;
+        }
+        instance.appendText(text + "\n");
     }
 
     /**
@@ -55,14 +72,21 @@ public class ConsolePanel extends JPanel {
      * @param text the text to append
      */
     public static void write(String text) {
-        getInstance().appendText(text);
+        if (instance == null) {
+            System.out.print(text);
+            return;
+        }
+        instance.appendText(text);
     }
 
     /**
      * Clears all text from the console. Thread-safe.
      */
     public static void clear() {
-        getInstance().clearText();
+        if (instance == null) {
+            return;
+        }
+        instance.clearText();
     }
 
     // -----------------------------------------------------------------------

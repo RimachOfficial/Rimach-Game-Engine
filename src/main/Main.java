@@ -128,6 +128,12 @@ public class Main {
         }
 
         // Normal GUI mode
+        // Mark this JVM as the editor BEFORE any component can query it.
+        // Components use EditorHooks.isEditorActive() (not Main.getViewportTabs())
+        // so a fresh-JVM standalone client never triggers Main class init,
+        // which deadlocks against Swing's AWTTreeLock (white window on Open Client).
+        EditorHooks.setEditorActive(true);
+
         SettingsManager.loadSettings();
         engine.assets.AssetDatabase.ensureDirectories();
         engine.assets.AssetDatabase.forceRefresh();

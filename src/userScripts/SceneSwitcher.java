@@ -7,6 +7,7 @@ import engine.ScriptObject;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import main.ConsolePanel;
+import main.EditorHooks;
 import main.Main;
 import engine.EngineContext;
 
@@ -155,20 +156,24 @@ public class SceneSwitcher implements ScriptObject {
             // Update EngineContext with the new scene
             engine.EngineContext.initialize(engine.EngineContext.getCollisionSystem(), loadedScene);
             
-            // Refresh editor panels if running in editor mode
-            try {
-                if (Main.objpl != null) {
-                    Main.objpl.RefreshList();
+            // Refresh editor panels only when running inside the editor.
+            // Guarded with EditorHooks so a standalone JVM never initializes
+            // main.Main (which can deadlock against Swing's AWTTreeLock).
+            if (EditorHooks.isEditorActive()) {
+                try {
+                    if (Main.objpl != null) {
+                        Main.objpl.RefreshList();
+                    }
+                    if (Main.pwp != null) {
+                        Main.pwp.showObject(null);
+                    }
+                    if (Main.editorPanel != null) {
+                        Main.editorPanel.markDirty();
+                        Main.editorPanel.repaint();
+                    }
+                } catch (Exception ignored) {
+                    // Silently skip — we're in standalone mode without editor classes
                 }
-                if (Main.pwp != null) {
-                    Main.pwp.showObject(null);
-                }
-                if (Main.editorPanel != null) {
-                    Main.editorPanel.markDirty();
-                    Main.editorPanel.repaint();
-                }
-            } catch (Exception ignored) {
-                // Silently skip — we're in standalone mode without editor classes
             }
 
             ConsolePanel.writeLine("SceneSwitcher: Scene loaded successfully!");

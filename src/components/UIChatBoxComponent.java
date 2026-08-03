@@ -8,6 +8,7 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
+import main.EditorHooks;
 import main.Main;
 import main.TextDisplay;
 
@@ -36,8 +37,12 @@ public class UIChatBoxComponent implements ScriptObject {
     public void Update(GameObject parent) {
         if (!effectStarted) {
             effectStarted = true;
-            // Only run the typewriter effect in the editor's Game Preview tab
-            if (Main.getViewportTabs() != null && Main.getViewportTabs().getSelectedIndex() == 1) {
+            // Only run the typewriter effect in the editor's Game Preview tab.
+            // Guard with EditorHooks so a standalone JVM never initializes
+            // main.Main (which deadlocks against Swing's AWTTreeLock on the
+            // first render of a networked client window).
+            if (EditorHooks.isEditorActive() && Main.getViewportTabs() != null
+                    && Main.getViewportTabs().getSelectedIndex() == 1) {
                 new TextDisplay(fullText, this);
             } else {
                 currentText = fullText; // Show full text immediately in standalone
@@ -47,11 +52,12 @@ public class UIChatBoxComponent implements ScriptObject {
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
-        // Reset lifecycle in Editor view
-        if (Main.getViewportTabs() != null && Main.getViewportTabs().getSelectedIndex() == 0) {
+        // Reset lifecycle in Editor view. Standalone never touches main.Main.
+        if (EditorHooks.isEditorActive() && Main.getViewportTabs() != null
+                && Main.getViewportTabs().getSelectedIndex() == 0) {
             effectStarted = false;
             currentText = fullText;
-        } else if (Main.getViewportTabs() == null) {
+        } else if (!EditorHooks.isEditorActive()) {
             // Standalone mode: ensure text is set
             if (currentText == null || currentText.isEmpty()) {
                 currentText = fullText;
