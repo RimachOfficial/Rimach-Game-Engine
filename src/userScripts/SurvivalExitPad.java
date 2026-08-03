@@ -46,6 +46,10 @@ public class SurvivalExitPad implements ScriptObject {
     /** True once the pad has fired (players may re-enter without re-trigger). */
     public boolean used = false;
 
+    /** If true, the 50% extraction threshold must be met before the exit pad
+     *  opens (M9). Below threshold → operational-loss ending instead. */
+    public boolean requireExtractionThreshold = true;
+
     // ==========================================
     // MESSAGE HANDLERS (TriggerZone integration)
     // ==========================================
@@ -76,6 +80,23 @@ public class SurvivalExitPad implements ScriptObject {
         }
         if (story == null || story.questStage < requiredStage) return;
 
+        // ==========================================
+        // M9 — extraction-threshold gate
+        // ==========================================
+        // Per the design doc: ≥50% of the team must have boarded/proceeded to
+        // the military base. Below that the exit pad is an OPERATIONAL LOSS.
+        if (requireExtractionThreshold && !thresholdMet()) {
+            ExtractionManager em = findExtractionManager();
+            if (em != null) {
+                em.onExtractionFailed();
+            }
+            main.ConsolePanel.writeLine("SurvivalExitPad: extraction threshold NOT met — operational loss.");
+            return;
+        }
+        if (requireExtractionThreshold) {
+            main.ConsolePanel.writeLine("SurvivalExitPad: extraction threshold met — proceeding to military base.");
+        }
+
         main.ConsolePanel.writeLine("SurvivalExitPad: story stage " + story.questStage +
                 " >= " + requiredStage + " — loading " + targetScenePath);
 
@@ -97,6 +118,24 @@ public class SurvivalExitPad implements ScriptObject {
             }
         }
         used = true;
+    }
+
+    /** Finds the ExtractionManager and checks its boardedCount against the 50% threshold. */
+    private boolean thresholdMet() {
+        ExtractionManager em = findExtractionManager();
+        if (em == null) return false;
+        int total = Math.max(1, em.totalPlayers);
+        int required = (int) Math.ceil(total * em.extractionThreshold);
+        return em.boardedCount >= required;
+    }
+
+    private ExtractionManager findExtractionManager() {
+        if (EngineContext.getActiveScene() == null) return null;
+        for (GameObject go : EngineContext.getActiveScene().GetGameObjects()) {
+            ExtractionManager em = go.GetComponent(ExtractionManager.class);
+            if (em != null) return em;
+        }
+        return null;
     }
 
     private SceneSwitcher findSceneSwitcher() {

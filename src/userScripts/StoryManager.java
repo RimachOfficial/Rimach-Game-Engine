@@ -102,6 +102,24 @@ public class StoryManager implements ScriptObject {
             SetQuestStage(2);
         } else if (zoneFlare.equals(zoneId)) {
             SetQuestStage(3);
+            // M9 — flare during the endgame triggers the largest horde yet.
+            // The LZ becomes the centre of attack; the countdown is synced.
+            triggerFlareEndgame();
+        }
+    }
+
+    /** M9 — the flare use triggers the endgame horde + countdown. */
+    private void triggerFlareEndgame() {
+        boolean server = EngineContext.getServerNetwork() != null
+                || EngineContext.getClientNetwork() == null;
+        if (!server) return;
+        if (EngineContext.getActiveScene() == null) return;
+        for (GameObject go : EngineContext.getActiveScene().GetGameObjects()) {
+            NightManager nm = go.GetComponent(NightManager.class);
+            if (nm != null) {
+                nm.triggerFlareHorde();
+                return;
+            }
         }
     }
 

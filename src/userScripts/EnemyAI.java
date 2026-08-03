@@ -42,6 +42,45 @@ public class EnemyAI implements ScriptObject {
     public boolean showPath = false;
     public String playerObjectName = "Player";
 
+    // ==========================================
+    // M10 — SPITTER RANGED ATTACK (scene-JSON config)
+    // ==========================================
+
+    /** Ranged damage per projectile/tick. 0 = melee-only. */
+    public int rangedDamage = 0;
+
+    /** Max range at which this enemy spits at the player. */
+    public float attackRange = 0f;
+
+    /** Seconds between ranged attacks. */
+    public float rangedCooldown = 2.0f;
+
+    /** Ranged projectile speed (px per FixedUpdate tick). 0 = line-of-sight damage tick. */
+    public int projectileSpeed = 0;
+
+    /** Ranged projectile color hex (default spitter magenta). */
+    public String rangedHexColor = "#FF00FF";
+
+    // ==========================================
+    // M11 — NOISE/ALERT (gunfire/sprint aggro)
+    // ==========================================
+
+    /** Radius around this enemy that noise sources aggro it. */
+    public float alertRadius = 320f;
+
+    /** Seconds a noise keeps this enemy chasing the noise source. */
+    public float alertDuration = 4f;
+
+    // ==========================================
+    // M7 — DORMANT BUILDING ZOMBIES
+    // ==========================================
+
+    /** If true, this zombie stays idle until a player is within wakeRadius. */
+    public boolean dormant = false;
+
+    /** Distance that wakes a dormant zombie. */
+    public float wakeRadius = 180f;
+
     // Separation
     public float separationRadius = 20f;
     public float separationForce = 0.5f;
@@ -84,6 +123,16 @@ public class EnemyAI implements ScriptObject {
 
     private transient float deltaSec = 0f;
     private transient float contactTimer = 0f;
+
+    // M10 — ranged attack
+    private transient float rangedTimer = 0f;
+
+    // M11 — noise/alert
+    private transient float noiseTimer = 0f;
+    private transient GameObject noiseSource = null;
+
+    // M7 — dormant wake (per-enemy, survives across FixedUpdate)
+    private transient boolean woken = false;
 
     /** Global list of all active EnemyAI instances for separation behavior. */
     private static final List<EnemyAI> allZombies = new ArrayList<>();
@@ -260,6 +309,48 @@ public class EnemyAI implements ScriptObject {
             }
         }
 
+        // ==========================================
+        // M7 — DORMANT WAKE (building zombies)
+        // ==========================================
+        if (dormant && !woken) {
+            if (nearestPlayer != null && nearestDist <= wakeRadius) {
+                woken = true;
+                state = State.CHASE;
+                logWake(parent);
+            } else if (state == State.CHASE) {
+                state = State.IDLE;   // not yet woken — do not chase
+            }
+        }
+
+        // ==========================================
+        // M11 — NOISE/ALERT TIMER (gunfire aggro)
+        // ==========================================
+        if (noiseTimer > 0f) {
+            noiseTimer -= deltaSec;
+            if (noiseTimer > 0f) {
+                state = State.CHASE;   // keep chasing the noise origin
+                chaseToward(parent, noiseOriginX, noiseOriginY);
+            } else {
+                noiseTimer = 0f;
+                noiseSource = null;
+            }
+        } else if (!dormant || woken) {
+            // ==========================================
+            // M10 — SPITTER RANGED ATTACK
+            // ==========================================
+            if (state == State.CHASE && rangedDamage > 0
+                    && attackRange > 0f && nearestPlayer != null
+                    && nearestDist <= attackRange) {
+                rangedTimer -= deltaSec;
+                if (rangedTimer <= 0f) {
+                    rangedTimer = rangedCooldown;
+                    spitterAttack(nearestPlayer);
+                }
+            } else {
+                rangedTimer = Math.min(rangedTimer, rangedCooldown * 0.5f);
+            }
+        }
+
         // Sync the public aiState field from the private enum for network broadcast
         aiState = state.ordinal();
 
@@ -281,6 +372,94 @@ public class EnemyAI implements ScriptObject {
             if (!anyPlayerOverlapping) {
                 contactTimer = 0f;
             }
+        }
+    }
+
+    // ==========================================
+    // M10 — SPITTER RANGED ATTACK
+    // ==========================================
+
+    /** Fires a projectile or applies a line-of-sight damage tick to the player. */
+    private void spitterAttack(GameObject player) {
+        // Line-of-sight simple check: nothing between spitter and target (walls).
+        if (!hasLineOfSight(player)) return;
+        player.SendMessage("TakeDamage", rangedDamage);
+        logRanged(player);
+    }
+
+    private boolean hasLineOfSight(GameObject player) {
+        if (tilemap == null || walkableGrid == null) return true;
+        // Bresenham through the walkable grid; any wall tile blocks the spit.
+        int x0 = pixelToTileX(gameObject.getGameObject_XPos());
+        int y0 = pixelToTileY(gameObject.getGameObject_YPos());
+        int x1 = pixelToTileX(player.getGameObject_XPos());
+        int y1 = pixelToTileY(player.getGameObject_YPos());
+        int dx = Math.abs(x1 - x0);
+        int dy = Math.abs(y1 - y0);
+        int sx = x0 < x1 ? 1 : -1;
+        int sy = y0 < y1 ? 1 : -1;
+        int err = dx - dy;
+        while (true) {
+            if ((x0 != x1 || y0 != y1) && !isWalkableTile(x0, y0)) {
+                return false;   // wall in the way
+            }
+            if (x0 == x1 && y0 == y1) return true;
+            int e2 = 2 * err;
+            if (e2 > -dy) { err -= dy; x0 += sx; }
+            if (e2 < dx) { err += dx; y0 += sy; }
+        }
+    }
+
+    private void logRanged(GameObject player) {
+        try {
+            main.ConsolePanel.writeLine("EnemyAI: " + gameObject.Get_GameObjectName()
+                    + " spits at " + player.Get_GameObjectName() + " for " + rangedDamage);
+        } catch (Exception ignored) {
+            // Headless tests
+        }
+    }
+
+    // ==========================================
+    // M11 — NOISE/ALERT (gunfire/sprint aggro)
+    // ==========================================
+
+    /**
+     * Server-authoritative noise alert: every EnemyAI within {@code radius}
+     * of (noiseX, noiseY) is forced into CHASE toward the noise origin for
+     * {@link #alertDuration} seconds. Called by BulletController when a shot
+     * fires (and could be called by a sprint/shout system).
+     */
+    public static void alertNoise(float noiseX, float noiseY, float radius) {
+        for (EnemyAI z : allZombies) {
+            if (z.gameObject == null) continue;
+            float d = MathUtils.distance(
+                    z.gameObject.getGameObject_XPos(),
+                    z.gameObject.getGameObject_YPos(), noiseX, noiseY);
+            if (d <= radius) {
+                z.noiseTimer = z.alertDuration;
+                z.noiseSource = z.gameObject;   // non-null marker: noise active
+                z.state = State.CHASE;
+                z.noiseOriginX = noiseX;
+                z.noiseOriginY = noiseY;
+            }
+        }
+    }
+
+    private transient float noiseOriginX;
+    private transient float noiseOriginY;
+
+    private void chaseToward(GameObject parent, float tx, float ty) {
+        int mx = getMoveX(parent, (int) tx, (int) ty, chaseSpeed);
+        int my = getMoveY(parent, (int) tx, (int) ty, chaseSpeed);
+        applyCombinedMovement(parent, mx, my);
+    }
+
+    private void logWake(GameObject parent) {
+        try {
+            main.ConsolePanel.writeLine("EnemyAI: " + parent.Get_GameObjectName()
+                    + " wakes from dormancy!");
+        } catch (Exception ignored) {
+            // Headless tests
         }
     }
 

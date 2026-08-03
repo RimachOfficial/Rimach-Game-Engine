@@ -338,6 +338,12 @@ public class SurvivalHUDScript implements ScriptObject {
             }
         }
 
+        // ---- M9 — flare-surge horde countdown ----
+        if (nm != null && getBoolean(nm, "flareActive")) {
+            lines.add(new HudLine("FLARE HORDE " + formatTime(getFloat(nm, "flareTimeLeft"))
+                    + " — HOLD THE LZ!", color(dangerHex)));
+        }
+
         // ---- Night countdown emphasis ----
         if (nm != null && getInt(nm, "phase") == 1) { // NightManager.PHASE_WARNING
             lines.add(new HudLine("!!! GET BACK TO BASE !!!", color(dangerHex)));

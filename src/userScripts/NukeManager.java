@@ -91,11 +91,24 @@ public class NukeManager implements ScriptObject {
     public boolean autoStartFinalWave = false;
 
     // ==========================================
+    // M9 — DETONATOR ZONE + BASE-BREACH GRACE
+    // ==========================================
+
+    /** ZoneId of the detonator TriggerZone (pyrrhic path reachability). */
+    public String detonatorZoneId = "detonator";
+
+    /** Seconds after onBaseBreached() before total defeat fires (grace for a survivor to arm+detonate). */
+    public float breachGraceSeconds = 30f;
+
+    // ==========================================
     // RUNTIME STATE (transient — not serialized)
     // ==========================================
 
     private transient boolean fired = false;
     private transient boolean finalWaveStarted = false;
+    private transient boolean breachAnnounced = false;
+    private transient float breachGraceTimer = 0f;
+    private transient boolean breachDetected = false;
 
     // ==========================================
     // MESSAGE HANDLERS (loot-table TriggerZones)
@@ -103,10 +116,29 @@ public class NukeManager implements ScriptObject {
 
     public void OnTrigger(String zoneId) {
         registerCode(zoneId);
+        tryDetonator(zoneId);
     }
 
     public void OnZoneTrigger(String zoneId, GameObject player) {
         registerCode(zoneId);
+        tryDetonator(zoneId);
+    }
+
+    /** M9 — detonator TriggerZone: a surviving player can arm + detonate (pyrrhic). */
+    private void tryDetonator(String zoneId) {
+        if (!detonatorZoneId.equals(zoneId)) return;
+        boolean server = EngineContext.getServerNetwork() != null
+                || EngineContext.getClientNetwork() == null;
+        if (!server) return;
+        if (ending != ENDING_NONE) return;
+        if (!codesFound) {
+            log("NukeManager: detonator locked — launch codes not found.");
+            return;
+        }
+        if (!fired) {
+            armFailsafe();
+        }
+        detonate();
     }
 
     /** Advances launchCodeStage forward when a code-room zone fires. */
@@ -160,6 +192,16 @@ public class NukeManager implements ScriptObject {
             return;   // final wave is its own state — no failsafe countdown in parallel
         }
 
+        // M9 — base-breach grace: onBaseBreached() armed the failsafe path;
+        // if nobody reaches the detonator in time, it becomes total defeat.
+        if (breachAnnounced && ending == ENDING_NONE) {
+            breachGraceTimer -= delta;
+            if (breachGraceTimer <= 0f) {
+                onTotalDefeat();   // no survivor detonated in time
+            }
+            return;
+        }
+
         if (!codesFound || fired || ending != ENDING_NONE) return;
 
         launchTimer -= delta;
@@ -202,12 +244,13 @@ public class NukeManager implements ScriptObject {
         log("NukeManager: FINAL WAVE — survive " + (int) finalWaveDuration + "s for victory.");
     }
 
-    /** Base has fallen — the failsafe becomes the only option. */
+    /** Base has fallen — the failsafe becomes the only option (M9). */
     public void onBaseBreached() {
         boolean server = EngineContext.getServerNetwork() != null
                 || EngineContext.getClientNetwork() == null;
         if (!server) return;
         if (ending != ENDING_NONE) return;
+        if (breachAnnounced) return;
         // If codes were never found, the base falls with no failsafe → total defeat.
         if (!codesFound) {
             ending = ENDING_TOTAL_DEFEAT;
@@ -215,8 +258,12 @@ public class NukeManager implements ScriptObject {
             broadcastEnding("OnTotalDefeat");
             return;
         }
-        // Failsafe armed but base breached — announce the choice.
-        log("NukeManager: BASE BREACHED — survives may still arm the failsafe.");
+        // Failsafe armed but base breached — start the grace timer so a
+        // surviving player can still reach the detonator (pyrrhic path).
+        breachAnnounced = true;
+        breachGraceTimer = breachGraceSeconds;
+        log("NukeManager: BASE BREACHED — " + (int) breachGraceSeconds
+                + "s for a survivor to reach the detonator.");
     }
 
     /** A surviving player at the detonator arms the failsafe (begins the countdown to detonation). */

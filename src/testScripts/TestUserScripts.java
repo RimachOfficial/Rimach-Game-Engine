@@ -21,6 +21,7 @@ import userScripts.TriggerZone;
 import userScripts.UpgradePoint;
 import engine.EngineContext;
 import engine.GameObject;
+import engine.MathUtils;
 import engine.Scene;
 import engine.net.ServerNetworkManager;
 import java.util.ArrayList;
@@ -82,6 +83,12 @@ public class TestUserScripts {
         testSurvivalExitPad_StoryGate();
         testSurvivalHUD_AnchorContract();
         testSurvivalHUD_ScaleContract();
+        testNightManager_DaytimeRovers();
+        testNightManager_OutsideHunt();
+        testNightManager_FlareHorde();
+        testNukeManager_Detonator();
+        testUpgradePoint_MaterialsEffect();
+        testUpgradePoint_NightlyDecay();
 
         results.add("Passed: " + passed + "/" + (passed + failed));
     }
@@ -582,15 +589,13 @@ public class TestUserScripts {
             // Player carrying an inventory with enough materials.
             GameObject player = new GameObject(0, 0, "Player");
             InventorySystem inv = new InventorySystem();
-            inv.add("medicine", 3);
-            inv.add("food", 2);
+            inv.add("materials", 3);
             player.Add_Script(inv);
             scene.Add_GameObjects(player);
 
             // Upgrade point wired to zone "gate_east".
             UpgradePoint up = new UpgradePoint();
-            up.costMedicine = 2;
-            up.costFood = 2;
+            up.costMaterials = 2;
             up.upgradeId = "gate_east";
             up.zoneId = "gate_east";
             GameObject upGo = new GameObject(50, 50, "UpgradePoint");
@@ -602,12 +607,11 @@ public class TestUserScripts {
             up.OnTrigger("gate_east");
 
             assertTrue("UpgradePoint: repaired after consuming materials", up.repaired);
-            assertEqual("UpgradePoint: medicine consumed", 1, inv.countOf("medicine"));
-            assertEqual("UpgradePoint: food fully consumed", 0, inv.countOf("food"));
+            assertEqual("UpgradePoint: materials consumed", 1, inv.countOf("materials"));
 
             // Idempotent — a second trigger cannot double-consume.
             up.OnTrigger("gate_east");
-            assertEqual("UpgradePoint: no double consumption after repaired", 1, inv.countOf("medicine"));
+            assertEqual("UpgradePoint: no double consumption after repaired", 1, inv.countOf("materials"));
         } finally {
             EngineContext.initialize(prevCs, prevScene);
         }
@@ -993,6 +997,321 @@ public class TestUserScripts {
         // itself still accepts it so the inspector can always write.
         hud.hudScale = Float.NaN;
         assertTrue("SurvivalHUD: hudScale stores NaN without throwing", Float.isNaN(hud.hudScale));
+    }
+
+    // ==========================================
+    // M7/M8/M9/M10 Tests (STEP 15)
+    // ==========================================
+
+    /**
+     * M7 — daytime rovers spawn during PHASE_DAY and stay dormant-only
+     * if the pool has dormant entries.
+     */
+    private void testNightManager_DaytimeRovers() {
+        engine.CollisionSystem prevCs = EngineContext.getCollisionSystem();
+        Scene prevScene = EngineContext.getActiveScene();
+        ServerNetworkManager prevServer = EngineContext.getServerNetwork();
+        float prevDelta = EngineContext.getDeltaSec();
+
+        Scene scene = new Scene();
+        EngineContext.initialize(prevCs, scene);
+        EngineContext.setServerNetwork(new ServerNetworkManager(9993));
+
+        try {
+            // Normal daytime rover source (far from base 3400,3400).
+            GameObject daySpawn = new GameObject(800, 800, "DaySpawn_1");
+            scene.Add_GameObjects(daySpawn);
+
+            // Two pool zombies (hidden off-map).
+            GameObject z1 = new GameObject(-9999, -9999, "ZombiePool_1");
+            HealthSystem hs1 = new HealthSystem();
+            hs1.maxHealth = 50; hs1.invincibilityDuration = 0f; hs1.EarlyUpdate(z1);
+            z1.Add_Script(hs1);
+            scene.Add_GameObjects(z1);
+
+            GameObject z2 = new GameObject(-9999, -9999, "DormantPool_51");
+            HealthSystem hs2 = new HealthSystem();
+            hs2.maxHealth = 60; hs2.invincibilityDuration = 0f; hs2.EarlyUpdate(z2);
+            z2.Add_Script(hs2);
+            scene.Add_GameObjects(z2);
+
+            NightManager nm = new NightManager();
+            nm.dayLength = 100; nm.warningLength = 1; nm.nightLength = 1; nm.recoveryLength = 1;
+            nm.dayBudget = 1;
+            nm.daySpawnInterval = 5f;
+            nm.dormantPrefix = "DormantPool_";
+            nm.timeLeft = 100f;
+            nm.phase = NightManager.PHASE_DAY;
+            GameObject nmGo = new GameObject(0, 0, "NightManager");
+            nmGo.Add_Script(nm);
+            scene.Add_GameObjects(nmGo);
+
+            // First tick initializes (stays DAY).
+            EngineContext.setDeltaSec(1f);
+            nm.FixedUpdate(nmGo);
+
+            // Advance past the daySpawnInterval to trigger a rover spawn.
+            EngineContext.setDeltaSec(6f);
+            nm.FixedUpdate(nmGo);
+            assertTrue("NightManager M7: daytime rover deployed on map",
+                    z1.getGameObject_XPos() != -9999);
+            assertTrue("NightManager M7: dormant zombie stays off-map untouched",
+                    z2.getGameObject_XPos() == -9999);
+            assertTrue("NightManager M7: rover revived", hs1.isAlive());
+        } finally {
+            EngineContext.setServerNetwork(prevServer);
+            EngineContext.initialize(prevCs, prevScene);
+            EngineContext.setDeltaSec(prevDelta);
+        }
+    }
+
+    /**
+     * M8 — an exposed player gets hunted at night, a safe player does not.
+     */
+    private void testNightManager_OutsideHunt() {
+        engine.CollisionSystem prevCs = EngineContext.getCollisionSystem();
+        Scene prevScene = EngineContext.getActiveScene();
+        ServerNetworkManager prevServer = EngineContext.getServerNetwork();
+        float prevDelta = EngineContext.getDeltaSec();
+
+        Scene scene = new Scene();
+        EngineContext.initialize(prevCs, scene);
+        EngineContext.setServerNetwork(new ServerNetworkManager(9992));
+
+        try {
+            // Exposed player: 2000 px from base centre (3400,3400) -> outside 520.
+            GameObject exposed = new GameObject(5400, 3400, "ClientPlayer_1");
+            HealthSystem eh = new HealthSystem();
+            eh.maxHealth = 100; eh.invincibilityDuration = 0f; eh.EarlyUpdate(exposed);
+            exposed.Add_Script(eh);
+            scene.Add_GameObjects(exposed);
+
+            // Safe player inside base.
+            GameObject safe = new GameObject(3450, 3400, "ClientPlayer_2");
+            HealthSystem sh = new HealthSystem();
+            sh.maxHealth = 100; sh.invincibilityDuration = 0f; sh.EarlyUpdate(safe);
+            safe.Add_Script(sh);
+            scene.Add_GameObjects(safe);
+
+            // One pool zombie hidden.
+            GameObject z = new GameObject(-9999, -9999, "ZombiePool_1");
+            HealthSystem zh = new HealthSystem();
+            zh.maxHealth = 50; zh.invincibilityDuration = 0f; zh.EarlyUpdate(z);
+            z.Add_Script(zh);
+            scene.Add_GameObjects(z);
+
+            NightManager nm = new NightManager();
+            nm.baseX = 3400; nm.baseY = 3400; nm.baseRadius = 520f;
+            nm.huntInterval = 1f; nm.huntPerSpike = 2;
+            nm.timeLeft = 100f; nm.nightLength = 100; nm.warningLength = 1;
+            nm.dayLength = 1; nm.recoveryLength = 1;
+            nm.phase = NightManager.PHASE_DAY;
+            GameObject nmGo = new GameObject(0, 0, "NightManager");
+            nmGo.Add_Script(nm);
+            scene.Add_GameObjects(nmGo);
+
+            // First tick initializes (stays DAY).
+            EngineContext.setDeltaSec(1f);
+            nm.FixedUpdate(nmGo);
+            // Force NIGHT to test the outside-hunt path.
+            nm.phase = NightManager.PHASE_NIGHT;
+            nm.isNight = true;
+
+            // Tick: exposed player triggers a density spike toward them.
+            EngineContext.setDeltaSec(2f);
+            nm.FixedUpdate(nmGo);
+            assertTrue("NightManager M8: hidden zombie deployed near exposed player",
+                    z.getGameObject_XPos() != -9999);
+            float d = MathUtils.distance(z.getGameObject_XPos(), z.getGameObject_YPos(),
+                    exposed.getGameObject_XPos(), exposed.getGameObject_YPos());
+            assertTrue("NightManager M8: hunter spawned within 220px of exposed player",
+                    d <= 240f);
+        } finally {
+            EngineContext.setServerNetwork(prevServer);
+            EngineContext.initialize(prevCs, prevScene);
+            EngineContext.setDeltaSec(prevDelta);
+        }
+    }
+
+    /**
+     * M9 — flare triggers the largest horde + countdown, synced to HUD.
+     */
+    private void testNightManager_FlareHorde() {
+        engine.CollisionSystem prevCs = EngineContext.getCollisionSystem();
+        Scene prevScene = EngineContext.getActiveScene();
+        ServerNetworkManager prevServer = EngineContext.getServerNetwork();
+        float prevDelta = EngineContext.getDeltaSec();
+
+        Scene scene = new Scene();
+        EngineContext.initialize(prevCs, scene);
+        EngineContext.setServerNetwork(new ServerNetworkManager(9991));
+
+        try {
+            GameObject spawn = new GameObject(500, 500, "ZombieSpawn_1");
+            scene.Add_GameObjects(spawn);
+            GameObject z = new GameObject(-9999, -9999, "ZombiePool_1");
+            HealthSystem zh = new HealthSystem();
+            zh.maxHealth = 50; zh.invincibilityDuration = 0f; zh.EarlyUpdate(z);
+            z.Add_Script(zh);
+            scene.Add_GameObjects(z);
+
+            NightManager nm = new NightManager();
+            nm.flareSurgeWave = 80;
+            nm.flareSurgeDuration = 45f;
+            nm.waveBudget = 20;
+            GameObject nmGo = new GameObject(0, 0, "NightManager");
+            nmGo.Add_Script(nm);
+            scene.Add_GameObjects(nmGo);
+
+            EngineContext.setDeltaSec(1f);
+            nm.FixedUpdate(nmGo);   // init
+
+            nm.triggerFlareHorde();
+            assertTrue("NightManager M9: flare activates", nm.flareActive);
+            assertEqual("NightManager M9: flare countdown set", 45f, nm.flareTimeLeft);
+            assertEqual("NightManager M9: wave budget surges to flare wave", 80, nm.waveBudget);
+            assertTrue("NightManager M9: horde deployed", z.getGameObject_XPos() != -9999);
+
+            // Countdown ticks down.
+            nm.FixedUpdate(nmGo);
+            assertTrue("NightManager M9: countdown decreases", nm.flareTimeLeft < 45f);
+        } finally {
+            EngineContext.setServerNetwork(prevServer);
+            EngineContext.initialize(prevCs, prevScene);
+            EngineContext.setDeltaSec(prevDelta);
+        }
+    }
+
+    /**
+     * M9 — the detonator zone fires the pyrrhic path when all codes found.
+     */
+    private void testNukeManager_Detonator() {
+        engine.CollisionSystem prevCs = EngineContext.getCollisionSystem();
+        Scene prevScene = EngineContext.getActiveScene();
+        ServerNetworkManager prevServer = EngineContext.getServerNetwork();
+        float prevDelta = EngineContext.getDeltaSec();
+
+        Scene scene = new Scene();
+        EngineContext.initialize(prevCs, scene);
+        EngineContext.setServerNetwork(new ServerNetworkManager(9990));
+
+        try {
+            GameObject nukeGo = new GameObject(0, 0, "NukeManager");
+            NukeManager nm = new NukeManager();
+            nukeGo.Add_Script(nm);
+            scene.Add_GameObjects(nukeGo);
+
+            // Collect all 3 codes.
+            executeAndIgnoreErrors(() -> nm.OnZoneTrigger("loot_code_a", null));
+            executeAndIgnoreErrors(() -> nm.OnZoneTrigger("loot_code_b", null));
+            executeAndIgnoreErrors(() -> nm.OnZoneTrigger("loot_code_c", null));
+            assertTrue("Nuke M9: codes found", nm.codesFound);
+
+            // Detonator zone -> pyrrhic.
+            executeAndIgnoreErrors(() -> nm.OnZoneTrigger("detonator", null));
+            assertEqual("Nuke M9: detonator fires pyrrhic ending",
+                    NukeManager.ENDING_PYRRHIC, nm.ending);
+
+            // Base breach with grace -> total defeat after timeout.
+            NukeManager nm2 = new NukeManager();
+            nm2.breachGraceSeconds = 1f;
+            GameObject nukeGo2 = new GameObject(0, 0, "NukeManager2");
+            nukeGo2.Add_Script(nm2);
+            scene.Add_GameObjects(nukeGo2);
+            executeAndIgnoreErrors(() -> nm2.OnZoneTrigger("loot_code_a", null));
+            executeAndIgnoreErrors(() -> nm2.OnZoneTrigger("loot_code_b", null));
+            executeAndIgnoreErrors(() -> nm2.OnZoneTrigger("loot_code_c", null));
+            nm2.onBaseBreached();
+            assertEqual("Nuke M9: base breach keeps ending NONE during grace",
+                    NukeManager.ENDING_NONE, nm2.ending);
+            EngineContext.setDeltaSec(2f);
+            executeAndIgnoreErrors(() -> nm2.FixedUpdate(nukeGo2));
+            assertEqual("Nuke M9: grace expiry -> total defeat",
+                    NukeManager.ENDING_TOTAL_DEFEAT, nm2.ending);
+        } finally {
+            EngineContext.setServerNetwork(prevServer);
+            EngineContext.initialize(prevCs, prevScene);
+            EngineContext.setDeltaSec(prevDelta);
+        }
+    }
+
+    /**
+     * M10/M11 — UpgradePoint spends materials and applies a base effect.
+     */
+    private void testUpgradePoint_MaterialsEffect() {
+        engine.CollisionSystem prevCs = EngineContext.getCollisionSystem();
+        Scene prevScene = EngineContext.getActiveScene();
+        ServerNetworkManager prevServer = EngineContext.getServerNetwork();
+
+        Scene scene = new Scene();
+        EngineContext.initialize(prevCs, scene);
+        EngineContext.setServerNetwork(new ServerNetworkManager(9989));
+
+        try {
+            GameObject nmGo = new GameObject(0, 0, "NightManager");
+            NightManager nm = new NightManager();
+            nm.ammoLeft = 30;
+            nmGo.Add_Script(nm);
+            scene.Add_GameObjects(nmGo);
+
+            GameObject player = new GameObject(0, 0, "ClientPlayer_1");
+            InventorySystem inv = new InventorySystem();
+            inv.add("materials", 4);
+            player.Add_Script(inv);
+            scene.Add_GameObjects(player);
+
+            UpgradePoint up = new UpgradePoint();
+            up.costMaterials = 3;
+            up.upgradeId = "ammo_station";
+            up.zoneId = "ammo_station";
+            GameObject upGo = new GameObject(50, 50, "UpgradePoint_east");
+            upGo.Add_Script(up);
+            scene.Add_GameObjects(upGo);
+
+            up.FixedUpdate(upGo);   // prime parent
+            executeAndIgnoreErrors(() -> up.OnZoneTrigger("ammo_station", player));
+            assertTrue("UpgradePoint M10: repaired", up.repaired);
+            assertEqual("UpgradePoint M11: materials consumed", 1, inv.countOf("materials"));
+            assertEqual("UpgradePoint M10: ammo station refilled", 100, nm.ammoLeft);
+        } finally {
+            EngineContext.setServerNetwork(prevServer);
+            EngineContext.initialize(prevCs, prevScene);
+        }
+    }
+
+    /**
+     * M12 — repaired upgrades decay nightly and break at zero durability.
+     */
+    private void testUpgradePoint_NightlyDecay() {
+        engine.CollisionSystem prevCs = EngineContext.getCollisionSystem();
+        Scene prevScene = EngineContext.getActiveScene();
+        ServerNetworkManager prevServer = EngineContext.getServerNetwork();
+
+        Scene scene = new Scene();
+        EngineContext.initialize(prevCs, scene);
+        EngineContext.setServerNetwork(new ServerNetworkManager(9988));
+
+        try {
+            UpgradePoint up = new UpgradePoint();
+            up.repaired = true;
+            up.durability = 2;
+            up.durabilityLeft = 2;
+            GameObject upGo = new GameObject(0, 0, "UpgradePoint_north");
+            upGo.Add_Script(up);
+            scene.Add_GameObjects(upGo);
+
+            up.onNightEnd(null);
+            assertTrue("UpgradePoint M12: still repaired after 1 night",
+                    up.repaired);
+            assertEqual("UpgradePoint M12: durability 1", 1, up.durabilityLeft);
+
+            up.onNightEnd(null);
+            assertFalse("UpgradePoint M12: breaks at 0 durability", up.repaired);
+            assertEqual("UpgradePoint M12: durability floor 0", 0, up.durabilityLeft);
+        } finally {
+            EngineContext.setServerNetwork(prevServer);
+            EngineContext.initialize(prevCs, prevScene);
+        }
     }
 
     // ==========================================

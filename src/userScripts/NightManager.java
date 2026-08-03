@@ -21,20 +21,33 @@ import java.util.List;
  * </p>
  *
  * <p>
- * The phase machine models the design doc timing:
- * DAY → WARNING → NIGHT → RECOVERY → (next DAY …). Four normal nights make a
- * full match before extraction becomes available. {@link #dayLength} /
- * {@link #warningLength} / {@link #nightLength} / {@link #recoveryLength} are
- * all inspector-configurable (scene JSON can shrink them for playtests).
+ * <b>STEP 15 / M7 — Daytime spawns:</b> during {@code PHASE_DAY} a sparse
+ * number of pool walkers ({@link #dayBudget}) are roved onto the map via
+ * {@code DaySpawn_*} markers (or random points far from the base) so scavenging
+ * carries risk. Dormant building zombies are pool zombies whose name carries
+ * {@code DormantPool_} — they only wake when a player is within
+ * {@link #dormantWakeRadius}.
  * </p>
  *
  * <p>
- * <b>Spawn pool design (no new network code):</b> the scene pre-places
- * {@code ZombiePool_01..N} as hidden GameObjects off-map (x=-9999), each
- * already carrying {@code NetworkIdentity} (netId 1001+) + {@code EnemyAI} +
- * {@code HealthSystem}. When night starts, the server simply repositions pool
- * zombies to random points near a {@code ZombieSpawn_*} spawn object and
- * revives them. Dead zombies are reset back to the hidden corner.
+ * <b>STEP 15 / M7 — Night escalation:</b> {@link #spawnRadius} shrinks as
+ * {@link #currentNight} grows, and the enemy type roster is gated by
+ * {@link #unlockBruteNight} / {@link #unlockSpitterNight} (walker/runner early,
+ * brute/spitter later).
+ * </p>
+ *
+ * <p>
+ * <b>STEP 15 / M8 — Outside-at-night hunting:</b> while it is night, players
+ * outside {@link #baseRadius} of the base centre ({@link #baseX}/{@link #baseY})
+ * attract nearby pool zombies at an escalating rate ({@link #huntInterval} /
+ * {@link #huntPerSpike}).
+ * </p>
+ *
+ * <p>
+ * <b>STEP 15 / M9 — Flare horde:</b> {@link #triggerFlareHorde()} (called by
+ * StoryManager when the flare is used during a night) deploys the largest horde
+ * yet and runs a visible/audible countdown ({@link #flareTimeLeft} synced for
+ * the HUD).
  * </p>
  */
 public class NightManager implements ScriptObject {
@@ -51,13 +64,13 @@ public class NightManager implements ScriptObject {
     public static final String[] PHASE_NAMES = { "DAY", "WARNING", "NIGHT", "DAWN" };
 
     // ==========================================
-    // INSPECTOR VARIABLES (auto-synced primitives)
+    // INSPECTOR VARIABLES (auto-synced)
     // ==========================================
 
     /** Day duration in seconds. */
     public int dayLength = 900;
 
-    /** Warning ("sunset") duration in seconds — zombies spawn closer, HUD warns. */
+    /** Warning ("sunset") duration in seconds. */
     public int warningLength = 120;
 
     /** Night duration in seconds. */
@@ -69,13 +82,13 @@ public class NightManager implements ScriptObject {
     /** Zombie budget for the current night (escalates with currentNight). */
     public int waveBudget = 20;
 
-    /** Current night number — clients render "Night X". */
+    /** Current night number. */
     public int currentNight = 1;
 
-    /** Current phase index (see PHASE_* constants). Synced → HUD renders it. */
+    /** Current phase index (see PHASE_* constants). */
     public int phase = PHASE_DAY;
 
-    /** True only while it is night (convenience synced flag for HUD/tests). */
+    /** True only while it is night. */
     public boolean isNight = false;
 
     /** Seconds remaining in the current phase. */
@@ -94,21 +107,92 @@ public class NightManager implements ScriptObject {
     /** Prefix of pool zombie GameObjects, e.g. "ZombiePool_". */
     public String poolPrefix = "ZombiePool_";
 
-    /** Prefix of spawn point GameObjects, e.g. "ZombieSpawn_". */
+    /** Prefix of night spawn point GameObjects. */
     public String spawnPrefix = "ZombieSpawn_";
 
-    /** Random placement radius around a chosen spawn point. */
+    /** Prefix of daytime spawn point GameObjects (M7). */
+    public String daySpawnPrefix = "DaySpawn_";
+
+    /** Random placement radius around a chosen night spawn point. */
     public float spawnRadius = 150f;
 
-    /** Off-map corner where pool zombies idle until activated. */
+    /** Off-map corner where pool zombies idle. */
     public int hiddenX = -9999;
     public int hiddenY = -9999;
 
-    /** Per-night fuel consumption (subtracted each night; shared-base resource). */
+    /** Per-night fuel consumption. */
     public int fuelPerNight = 10;
 
-    /** Per-night ammo consumption (subtracted each night). */
+    /** Per-night ammo consumption. */
     public int ammoPerNight = 5;
+
+    // ==========================================
+    // M7 — DAYTIME SPAWNS
+    // ==========================================
+
+    /** Number of walkers spawned during the day (escalates with currentNight). */
+    public int dayBudget = 3;
+
+    /** Seconds between daytime rover spawns while it is day. */
+    public float daySpawnInterval = 20f;
+
+    /** Radius around a DaySpawn_* point or random far point where rovers appear. */
+    public float daySpawnRadius = 120f;
+
+    /** Pool zombies whose name starts with this prefix stay dormant until a
+     *  player gets within {@link #dormantWakeRadius} (M7 dormant building zombies). */
+    public String dormantPrefix = "DormantPool_";
+
+    /** Distance that wakes a dormant building zombie. */
+    public float dormantWakeRadius = 180f;
+
+    // ==========================================
+    // M8 — OUTSIDE-AT-NIGHT HUNTING
+    // ==========================================
+
+    /** Base centre X (safe-zone). Players farther than {@link #baseRadius} are "outside". */
+    public int baseX = 3400;
+
+    /** Base centre Y. */
+    public int baseY = 3400;
+
+    /** Safe perimeter radius. Outside this at night the horde hunts you. */
+    public float baseRadius = 520f;
+
+    /** Seconds between outside-at-night density spikes. */
+    public float huntInterval = 8f;
+
+    /** Zombies teleported near each exposed player per spike. */
+    public int huntPerSpike = 4;
+
+    // ==========================================
+    // M9 — FLARE HORDE (endgame trigger)
+    // ==========================================
+
+    /** Horde size to deploy when the flare is used. */
+    public int flareSurgeWave = 80;
+
+    /** Seconds the flare-surge horde is active (visible/audible countdown). */
+    public float flareSurgeDuration = 45f;
+
+    /** True while the flare-surge horde is active. Synced → HUD countdown. */
+    public boolean flareActive = false;
+
+    /** Seconds remaining in the flare-surge countdown. Synced. */
+    public float flareTimeLeft = 0f;
+
+    // ==========================================
+    // M7 — NIGHT ESCALATION (type gates)
+    // ==========================================
+
+    /** Runners (orange, netIds 1015-1028) appear from night X (default 1). */
+    public int unlockRunnerNight = 1;
+
+    /** Brutes (red, netIds 1029-1039) appear from night X. */
+    public int unlockBruteNight = 2;
+
+    /** Spitters (magenta, netIds 1040-1050) appear from night X. */
+    public int unlockSpitterNight = 3;
 
     // ==========================================
     // RUNTIME STATE (transient — not serialized)
@@ -118,23 +202,28 @@ public class NightManager implements ScriptObject {
     private transient boolean initialized = false;
     private transient List<GameObject> poolZombies = new ArrayList<>();
     private transient List<GameObject> spawnPoints = new ArrayList<>();
+    private transient List<GameObject> daySpawnPoints = new ArrayList<>();
+
+    /** Pool zombies currently active as daytime rovers. */
+    private transient List<GameObject> dayRovers = new ArrayList<>();
+    private transient float daySpawnTimer = 0f;
+    private transient float huntTimer = 0f;
+    private transient boolean dayCleanupRequired = false;
 
     @Override
     public void FixedUpdate(GameObject parent) {
         boolean authority = EngineContext.getServerNetwork() != null
                 || EngineContext.getClientNetwork() == null;
         if (!authority) {
-            // Networked client — phase machine runs on the server; we just read synced fields.
+            // Networked client — phase machine runs on server; read synced fields only.
             return;
         }
 
-        // Cache pooled zombies + spawn points once.
         if (!spawnsCached) {
             cacheSpawns();
             spawnsCached = true;
         }
 
-        // First tick: make sure we start in daylight (design: "Phase 1: Initial daylight").
         if (!initialized) {
             initialized = true;
             if (phase != PHASE_DAY || timeLeft <= 0f) {
@@ -148,14 +237,18 @@ public class NightManager implements ScriptObject {
         float delta = EngineContext.getDeltaSec();
         timeLeft -= delta;
 
+        // M9 — flare countdown ticks in EVERY phase (flare may be lit at any time).
+        updateFlareSurge(delta, parent);
+
         switch (phase) {
             case PHASE_DAY:
+                updateDaytimeSpawns(delta);
                 if (timeLeft <= 0f) {
                     phase = PHASE_WARNING;
                     timeLeft = warningLength;
                     isNight = false;
-                    log("NightManager: SUNSET — " + currentNight + " night approaches (" +
-                            (int) warningLength + "s warning)");
+                    sweepDayRovers();   // rovers retreat at sunset — night owns the pool
+                    log("NightManager: SUNSET — " + currentNight + " night approaches");
                 }
                 break;
 
@@ -166,21 +259,16 @@ public class NightManager implements ScriptObject {
                 break;
 
             case PHASE_NIGHT:
-                // Sweep corpses back to the hidden corner.
-                for (GameObject z : poolZombies) {
-                    HealthSystem hs = z.GetComponent(HealthSystem.class);
-                    if (hs != null && hs.isDead && z.getGameObject_XPos() != hiddenX) {
-                        z.setGameObject_XPos(hiddenX);
-                        z.setGameObject_YPos(hiddenY);
-                    }
-                }
+                updateNightCorpseSweep();
+                updateOutsideHunt(delta);
                 if (timeLeft <= 0f) {
                     phase = PHASE_RECOVERY;
                     timeLeft = recoveryLength;
                     isNight = false;
                     currentNight++;
+                    flareActive = false;
+                    flareTimeLeft = 0f;
                     log("NightManager: DAWN — recovery, night " + (currentNight - 1) + " survived.");
-                    // Design: dead players return at dawn (losing carried equipment).
                     triggerDawnRespawns();
                 }
                 break;
@@ -196,6 +284,160 @@ public class NightManager implements ScriptObject {
         }
     }
 
+    // ==========================================
+    // M7 — DAYTIME ROVERS
+    // ==========================================
+
+    private void updateDaytimeSpawns(float delta) {
+        if (dayBudget <= 0) return;
+        daySpawnTimer -= delta;
+        if (daySpawnTimer > 0f) return;
+        daySpawnTimer = daySpawnInterval;
+
+        int budget = dayBudget + Math.min(2, currentNight);   // escalation
+        int spawned = 0;
+        for (GameObject z : poolZombies) {
+            if (spawned >= budget) break;
+            if (dayRovers.contains(z)) continue;
+            if (isDormant(z)) continue;                        // dormant zombies stay put
+            if (z.getGameObject_XPos() != hiddenX) continue;   // already active (night or rover)
+            placeDayRover(z);
+            dayRovers.add(z);
+            spawned++;
+        }
+        if (spawned > 0) {
+            log("NightManager: daytime rovers active — " + dayRovers.size()
+                    + " on map (budget " + budget + ")");
+        }
+    }
+
+    private void placeDayRover(GameObject z) {
+        HealthSystem hs = z.GetComponent(HealthSystem.class);
+        if (hs != null) hs.Revive();
+        if (!daySpawnPoints.isEmpty()) {
+            GameObject sp = daySpawnPoints.get(MathUtils.randomRangeInt(0, daySpawnPoints.size() - 1));
+            z.setGameObject_XPos(sp.getGameObject_XPos()
+                    + MathUtils.randomRangeInt((int) -daySpawnRadius, (int) daySpawnRadius));
+            z.setGameObject_YPos(sp.getGameObject_YPos()
+                    + MathUtils.randomRangeInt((int) -daySpawnRadius, (int) daySpawnRadius));
+        } else {
+            // Random point far from the base (minimum 600 px away).
+            for (int tries = 0; tries < 8; tries++) {
+                int x = baseX + MathUtils.randomRangeInt(-900, 900);
+                int y = baseY + MathUtils.randomRangeInt(-900, 900);
+                float d = MathUtils.distance(x, y, baseX, baseY);
+                if (d >= 600f) {
+                    z.setGameObject_XPos(x);
+                    z.setGameObject_YPos(y);
+                    return;
+                }
+            }
+            z.setGameObject_XPos(baseX + 700);
+            z.setGameObject_YPos(baseY + 700);
+        }
+    }
+
+    private void sweepDayRovers() {
+        for (GameObject z : dayRovers) {
+            z.setGameObject_XPos(hiddenX);
+            z.setGameObject_YPos(hiddenY);
+        }
+        dayRovers.clear();
+        daySpawnTimer = daySpawnInterval;
+    }
+
+    /** Dormant building zombies wake only when a player approaches. */
+    private boolean isDormant(GameObject z) {
+        return z.Get_GameObjectName().startsWith(dormantPrefix);
+    }
+
+    // ==========================================
+    // M8 — OUTSIDE-AT-NIGHT HUNTING
+    // ==========================================
+
+    private void updateOutsideHunt(float delta) {
+        huntTimer -= delta;
+        if (huntTimer > 0f) return;
+        huntTimer = huntInterval;
+
+        List<GameObject> players = gatherPlayers();
+        for (GameObject p : players) {
+            HealthSystem hs = p.GetComponent(HealthSystem.class);
+            if (hs != null && hs.isDead) continue;
+            float dToBase = MathUtils.distance(
+                    p.getGameObject_XPos(), p.getGameObject_YPos(), baseX, baseY);
+            if (dToBase <= baseRadius) continue;   // safely inside the perimeter
+
+            spawnHuntersNear(p, huntPerSpike);
+            log("NightManager: EXPOSED PLAYER " + p.Get_GameObjectName()
+                    + " (" + (int) dToBase + "px from base) — horde converges!");
+        }
+    }
+
+    private void spawnHuntersNear(GameObject p, int count) {
+        int placed = 0;
+        for (GameObject z : poolZombies) {
+            if (placed >= count) break;
+            if (dayRovers.contains(z)) continue;
+            if (z.getGameObject_XPos() != hiddenX) continue;   // already active
+            HealthSystem hs = z.GetComponent(HealthSystem.class);
+            if (hs != null) hs.Revive();
+            int ang = MathUtils.randomRangeInt(0, 359);
+            int dist = MathUtils.randomRangeInt(120, 220);
+            z.setGameObject_XPos(p.getGameObject_XPos()
+                    + (int) (Math.cos(Math.toRadians(ang)) * dist));
+            z.setGameObject_YPos(p.getGameObject_YPos()
+                    + (int) (Math.sin(Math.toRadians(ang)) * dist));
+            placed++;
+        }
+    }
+
+    // ==========================================
+    // M9 — FLARE HORDE
+    // ==========================================
+
+    /**
+     * Deploys the largest horde yet + starts the visible/audible countdown.
+     * Called by StoryManager when the flare is used during the endgame.
+     */
+    public void triggerFlareHorde() {
+        boolean server = EngineContext.getServerNetwork() != null
+                || EngineContext.getClientNetwork() == null;
+        if (!server) return;
+        if (flareActive) return;
+        flareActive = true;
+        flareTimeLeft = flareSurgeDuration;
+        waveBudget = Math.max(waveBudget, flareSurgeWave);
+        spawnWave();
+        EnemyAI.clearAll();
+        log("NightManager: FLARE — the largest horde yet converges! "
+                + (int) flareSurgeDuration + "s countdown.");
+    }
+
+    private void updateFlareSurge(float delta, GameObject managerGo) {
+        if (!flareActive) return;
+        flareTimeLeft -= delta;
+        if (flareTimeLeft <= 0f) {
+            flareTimeLeft = 0f;
+            flareActive = false;
+            log("NightManager: flare horde dissipates.");
+        }
+    }
+
+    // ==========================================
+    // CORPSE SWEEP
+    // ==========================================
+
+    private void updateNightCorpseSweep() {
+        for (GameObject z : poolZombies) {
+            HealthSystem hs = z.GetComponent(HealthSystem.class);
+            if (hs != null && hs.isDead && z.getGameObject_XPos() != hiddenX) {
+                z.setGameObject_XPos(hiddenX);
+                z.setGameObject_YPos(hiddenY);
+            }
+        }
+    }
+
     /** Night start: escalate budget, consume base resources, deploy the horde. */
     private void startNight() {
         phase = PHASE_NIGHT;
@@ -204,21 +446,32 @@ public class NightManager implements ScriptObject {
         waveBudget = 20 + currentNight * 10;
         fuelLeft = Math.max(0, fuelLeft - fuelPerNight);
         ammoLeft = Math.max(0, ammoLeft - ammoPerNight);
+        // M7 escalation — spawn points creep closer each night.
+        spawnRadius = Math.max(90f, 180f - currentNight * 14f);
         spawnWave();
-        // Fresh flow-field + enemy registry for the new horde (clears stale refs).
+        applyUpkeep();
         EnemyAI.clearAll();
-        log("NightManager: NIGHT " + currentNight + " begins — wave budget " + waveBudget
-                + ", fuel " + fuelLeft + ", ammo " + ammoLeft);
+        log("NightManager: NIGHT " + currentNight + " begins — wave " + waveBudget
+                + ", fuel " + fuelLeft + ", ammo " + ammoLeft
+                + ", spawnRadius " + (int) spawnRadius);
+    }
+
+    /** M7 night escalation: consume upkeep from repaired upgrade points. */
+    private void applyUpkeep() {
+        if (EngineContext.getActiveScene() == null) return;
+        for (GameObject go : EngineContext.getActiveScene().GetGameObjects()) {
+            UpgradePoint up = go.GetComponent(UpgradePoint.class);
+            if (up != null) up.onNightEnd(this);
+        }
     }
 
     @Override
     public void Update(GameObject parent) {
-        // Phase logic lives entirely in FixedUpdate (validation + spawning).
+        // Phase logic lives entirely in FixedUpdate.
     }
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
-        // Optional debug overlay — reads synced fields so it works on clients.
         int x = parent.getGameObject_XPos();
         int y = parent.getGameObject_YPos();
         g2.setColor(isNight ? new Color(20, 20, 60) : new Color(255, 220, 120));
@@ -227,6 +480,10 @@ public class NightManager implements ScriptObject {
         g2.setColor(Color.WHITE);
         g2.drawString("timeLeft " + String.format("%.1f", timeLeft), x, y + 14);
         g2.drawString("wave " + waveBudget + " | fuel " + fuelLeft + " | ammo " + ammoLeft, x, y + 28);
+        if (flareActive) {
+            g2.setColor(new Color(255, 80, 80));
+            g2.drawString("FLARE HORDE " + String.format("%.1f", flareTimeLeft) + "s", x, y + 42);
+        }
     }
 
     // ==========================================
@@ -235,27 +492,36 @@ public class NightManager implements ScriptObject {
 
     /**
      * Activates the horde: repositions and revives {@code waveBudget} pool
-     * zombies at random spawn points. Any pool zombie beyond the budget stays
-     * hidden off-map.
+     * zombies at random spawn points, gated by the M7 type-unlock tiers.
      */
     private void spawnWave() {
         int placed = 0;
         for (GameObject z : poolZombies) {
-            if (placed >= waveBudget) {
-                break;
-            }
+            if (placed >= waveBudget) break;
+            if (!tierUnlocked(z)) continue;          // M7 type gate
             HealthSystem hs = z.GetComponent(HealthSystem.class);
-            if (hs != null) {
-                hs.Revive();
-            }
+            if (hs != null) hs.Revive();
             placeAtRandomSpawn(z);
+            dayRovers.remove(z);
             placed++;
         }
-        // Ensure the rest are off-map.
         for (int i = placed; i < poolZombies.size(); i++) {
             poolZombies.get(i).setGameObject_XPos(hiddenX);
             poolZombies.get(i).setGameObject_YPos(hiddenY);
         }
+    }
+
+    /**
+     * Type gate: pool zombies are ordered walkers (idx 0-13) → runners (14-27)
+     * → brutes (28-38) → spitters (39+). Unlocks scale with currentNight.
+     */
+    private boolean tierUnlocked(GameObject z) {
+        int idx = poolZombies.indexOf(z);
+        if (idx < 0) return true;
+        if (idx <= 13) return currentNight >= unlockRunnerNight || idx < 14;   // walkers always
+        if (idx <= 27) return currentNight >= unlockRunnerNight;              // runners
+        if (idx <= 38) return currentNight >= unlockBruteNight;               // brutes
+        return currentNight >= unlockSpitterNight;                            // spitters
     }
 
     private void placeAtRandomSpawn(GameObject z) {
@@ -274,11 +540,15 @@ public class NightManager implements ScriptObject {
     private void cacheSpawns() {
         poolZombies = new ArrayList<>();
         spawnPoints = new ArrayList<>();
+        daySpawnPoints = new ArrayList<>();
+        dayRovers = new ArrayList<>();
         if (EngineContext.getActiveScene() == null) return;
         for (GameObject go : EngineContext.getActiveScene().getAllGameObjectsFlat()) {
             String name = go.Get_GameObjectName();
-            if (name.startsWith(poolPrefix)) {
+            if (name.startsWith(poolPrefix) || name.startsWith(dormantPrefix)) {
                 poolZombies.add(go);
+            } else if (name.startsWith(daySpawnPrefix)) {
+                daySpawnPoints.add(go);
             } else if (name.startsWith(spawnPrefix)) {
                 spawnPoints.add(go);
             }
@@ -295,6 +565,27 @@ public class NightManager implements ScriptObject {
                 return;
             }
         }
+    }
+
+    // ==========================================
+    // HELPERS (EnemyAI player-discovery pattern)
+    // ==========================================
+
+    private List<GameObject> gatherPlayers() {
+        List<GameObject> players = new ArrayList<>();
+        if (EngineContext.getServerNetwork() != null) {
+            if (EngineContext.getActiveScene() != null) {
+                for (GameObject go : EngineContext.getActiveScene().GetGameObjects()) {
+                    if (go.Get_GameObjectName().startsWith("ClientPlayer_")) {
+                        players.add(go);
+                    }
+                }
+            }
+        } else {
+            GameObject p = GameObject.Find("Player");
+            if (p != null) players.add(p);
+        }
+        return players;
     }
 
     /** Safe logging that never throws in headless/CLI test environments. */

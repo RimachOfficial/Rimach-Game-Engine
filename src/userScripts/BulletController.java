@@ -27,6 +27,9 @@ public class BulletController implements ScriptObject {
     public float lifetime = 3.0f;
     public String hexColor = "#FFFF00";
 
+    /** M11 — gunfire noise radius. Enemies within this aggro on the shot. */
+    public float alertRadius = 320f;
+
     // ==========================================
     // RUNTIME STATE
     // ==========================================
@@ -102,6 +105,7 @@ public class BulletController implements ScriptObject {
         this.dirY = dy;
         this.targetTag = tag;
         this.isFired = true;
+        alertNearbyEnemies();   // M11 — gunfire attracts zombies
 
         if (returnTimerHandle != -1) {
             TimerManager.cancel(returnTimerHandle);
@@ -109,6 +113,16 @@ public class BulletController implements ScriptObject {
         returnTimerHandle = TimerManager.delay(lifetime, () -> {
             isFired = false;
         });
+    }
+
+    /** M11 — gunfire noise: alert every EnemyAI within alertRadius of the shot. */
+    private void alertNearbyEnemies() {
+        boolean server = engine.EngineContext.getServerNetwork() != null
+                || engine.EngineContext.getClientNetwork() == null;
+        if (!server) return;
+        GameObject p = GameObject.Find("Player");
+        if (p == null) return;
+        EnemyAI.alertNoise(p.getGameObject_XPos(), p.getGameObject_YPos(), alertRadius);
     }
 
     public void reset() {
