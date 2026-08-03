@@ -102,6 +102,13 @@ public final class DynamicFieldPanel {
                 targetPanel.add(fieldLabel);
                 targetPanel.add(combo);
             } else {
+                // Skip complex/collection fields (e.g. NetworkIdentity.syncOverrides Map).
+                // Their toString() is a giant dump like "{a=true, b=false}" that would
+                // blow out the GridLayout column width. They have dedicated editors
+                // (e.g. per-component sync checkboxes) or are runtime-only state.
+                if (!isEditableFieldType(field)) {
+                    continue;
+                }
                 buildFieldControl(targetPanel, field, selectedScript, fieldLabel);
             }
         }
@@ -136,6 +143,21 @@ public final class DynamicFieldPanel {
             targetPanel.add(timeLabel);
             targetPanel.add(timeSlider);
         }
+    }
+
+    /**
+     * Returns true if the field's value can be round-tripped through a simple
+     * text control. Maps, collections, arrays, and arbitrary objects are
+     * excluded — their toString() is not a valid editable value.
+     */
+    private static boolean isEditableFieldType(Field field) {
+        Class<?> type = field.getType();
+        return type == String.class
+            || type == Color.class
+            || type == int.class || type == Integer.class
+            || type == float.class || type == Float.class
+            || type == double.class || type == Double.class
+            || type == boolean.class || type == Boolean.class;
     }
 
     /**

@@ -84,6 +84,15 @@ public final class AssetFieldPanel {
         JComboBox<String> combo = new JComboBox<>();
         combo.setBackground(new Color(60, 60, 66));
         combo.setForeground(Color.WHITE);
+        // Cap the preferred width so long asset paths don't expand the inspector
+        // grid. The grid uses GridLayout(0,2), which sizes every column to the
+        // widest component's preferred width; an uncapped combo sizes itself to
+        // its longest item (the full path), blowing out the panel horizontally
+        // and forcing a horizontal scrollbar. The full path remains visible in
+        // the popup when the combo is opened.
+        combo.setPreferredSize(new Dimension(
+            SettingsManager.getScaledSize(120), combo.getPreferredSize().height));
+        combo.setMaximumSize(combo.getPreferredSize());
 
         JButton manageBtn = new JButton("Manage…");
         manageBtn.setFont(manageBtn.getFont().deriveFont((float) SettingsManager.getScaledSize(10)));
