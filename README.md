@@ -16,6 +16,12 @@
 
 Rimach Engine is a **custom-built 2D game engine** written entirely in Java. It combines a visual editor interface with a runtime game loop, enabling rapid prototyping and iteration all the way to released games.
 
+<div align="center">
+
+<img width="840" alt="first_playtest_engine" src="https://github.com/user-attachments/assets/dc08736b-9aba-410d-851a-1c50f70c58ec" />
+
+</div>
+
 **Key differentiators:**
  - Visual Editor — Scene hierarchy, drag-and-drop positioning, zoom/pan camera, gizmo controls
  - Hot-Reload Scripts — Edit code in your IDE, press Play, and see changes instantly — no restart needed
@@ -26,6 +32,14 @@ Rimach Engine is a **custom-built 2D game engine** written entirely in Java. It 
  - Layered 2D Rendering — Sprite batching, parallax/camera transforms, tilemaps, particles, lighting, and Z-index layers
 
 ---
+
+<div align="center">
+
+<img width="380" alt="exploding_particles" src="https://github.com/user-attachments/assets/7e151109-fd1d-48a2-904e-777d4006a079" />&nbsp;&nbsp;&nbsp;&nbsp;<img width="380" alt="moving_particles_test" src="https://github.com/user-attachments/assets/851daf35-6826-447e-ae93-71bf03e1a077" />
+<br><br>
+<img width="380" alt="exporting_game" src="https://github.com/user-attachments/assets/03e1a749-6bd1-4ed0-a5c0-4553b4f62fd0" />&nbsp;&nbsp;&nbsp;&nbsp;<img width="380" alt="real_time_shadows" src="https://github.com/user-attachments/assets/e3f81a19-948d-4d4c-a704-3fe9d0093f96" />
+
+</div>
 
 ## Getting Started
 
@@ -172,6 +186,10 @@ UILabelComponent label = GameObject.FindComponent("Score Display", UILabelCompon
 ---
 
 ## Networking
+
+<div align="center">
+<img width="620" alt="multiplayer" src="https://github.com/user-attachments/assets/784f6687-fda1-4a6c-907c-9766c80b3801" />
+</div>
 
 The engine ships with a **client-server networking layer** over raw UDP with a fixed 20 Hz tick:
 
