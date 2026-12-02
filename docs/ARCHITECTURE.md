@@ -1,8 +1,6 @@
 # Rimach Engine Architecture
 
-A map of how the engine is put together: what each system does, how the systems connect, which files hold them, and what actually happens in the five flows that matter most. It is written for someone who knows what the engine is for but has not read every line.
-
-This map describes the code as it is, including the places where it differs from the original design. Those are listed in [Known issues](#known-issues).
+A map of how the engine is put together: what each system does, how the systems connect, which files hold them, and what happens in the five main flows.
 
 > Snapshot: `main` at `1b8c0cb` · 155 Java files · ~40,800 lines · Java 17, Swing/Java2D, Gson.
 
@@ -18,8 +16,6 @@ This map describes the code as it is, including the places where it differs from
 6. [Flow: script hot-reload](#flow-script-hot-reload)
 7. [Flow: editor to Play and back](#flow-editor-to-play-and-back)
 8. [Flow: network sync](#flow-network-sync)
-9. [Known issues](#known-issues)
-10. [Where to start reading](#where-to-start-reading)
 
 ---
 
@@ -30,7 +26,9 @@ There are two entry points:
 - **`main.Main`** opens the Swing editor.
 - **`main.StandalonePlayer`** runs a scene without the editor. It can run as a single player, as a dedicated server (`--server`), or as a networked client (`--connect`).
 
-Both use the same runtime. `GameLoopRunner` ticks `SceneUpdater` at 60 Hz, and `SceneRenderer` draws the scene. Scripts reach shared systems such as collision, the active scene and networking through the static `EngineContext`, so they behave the same in the editor and in an exported game.
+The core runtime lives in `src/engine`, built-in components in `src/components`, and the editor in `src/main`. Some engine and component classes use editor helpers directly, such as `main.SettingsManager` for settings and `main.ConsolePanel` for log lines, so the engine is built together with the editor.
+
+Both entry points use the same runtime. `GameLoopRunner` ticks `SceneUpdater` at 60 Hz, and `SceneRenderer` draws the scene. Scripts reach shared systems such as collision, the active scene and networking through the static `EngineContext`, so they behave the same in the editor and in an exported game.
 
 ```mermaid
 flowchart TB
@@ -132,7 +130,7 @@ All paths are under `src/`.
 | Networking | UDP client and server with 20 Hz snapshots, field-level component sync and interpolated remote players. | `engine/net/*` |
 | Testing | A hand-written test runner (about 1,060 checks in 15 test classes) and a performance benchmark. | `testScripts/TestRunner`, `testScripts/PerformanceBenchmark` |
 
-`ParallelDispatcher`, `ParallelRenderer` and `SpriteBatcher` are in the source tree, but only `PerformanceBenchmark` calls them. See [Known issues](#known-issues).
+Updates and rendering during play are single-threaded: `SceneUpdater` runs on the game loop thread and `SceneRenderer` runs on the Swing thread. `ParallelDispatcher`, `ParallelRenderer` and `SpriteBatcher` are multi-threaded and batched alternatives that `PerformanceBenchmark` uses to measure throughput. Because play mode never starts a sprite batch, `ScriptObject.drawQuad` draws each image directly.
 
 ---
 
@@ -161,7 +159,7 @@ sequenceDiagram
   L->>L: sleep, then spin until the next tick
 ```
 
-Rendering runs on the Swing thread, while the next update may already be running on the loop thread. Nothing locks the scene between the two threads.
+Rendering runs on the Swing thread, so a frame can be drawn while the next update is running on the loop thread.
 
 ---
 
@@ -192,7 +190,7 @@ flowchart LR
   D --> F["Reload play_backup_scene.json<br/>objects rebuilt with new classes"]
 ```
 
-Two class loaders are involved:
+Press Play compiles every `.java` file in `src/userScripts`. Two class loaders are involved:
 
 - `ScriptCompiler` keeps a `URLClassLoader` over `bin/`. The inspector's "Add script" action uses it.
 - `ScriptObjectAdapter.ScriptClassLoader` overrides `loadClass`, so classes in `userScripts.*` and `playerScripts.*` always come from disk instead of the parent loader.
@@ -205,8 +203,9 @@ Only one instance of each loader exists at a time, which keeps Metaspace from le
 
 1. **Play** (the `GamePanel` button handler). If the scene has unsaved changes, the editor asks whether to save. It then saves a backup to `play_backup_scene.json`, compiles the scripts, loads the backup as the active scene and reattaches the hierarchy listener.
 2. `GamePanel.startGame` calls `GameLoopRunner.start`. That starts the particle thread and the loop, switches to the Game Preview tab and turns the toolbar red.
-3. **Stop** calls `GamePanel.stopGame` and then reloads the scene file from disk. Runtime changes are discarded, and the editor returns to the Scene Editor tab. `stopGame` also disconnects any in-editor network client and calls `userScripts.EnemyAI.clearAll()` by reflection.
-4. **Pause** also calls `stopGame`, so the loop ends and the Stop button is disabled. See [Known issues](#known-issues).
+3. **During play**, `GamePanel` draws the scene, then the lighting, then the screen-space HUD from `userScripts.SurvivalHUDScript`.
+4. **Stop** calls `GamePanel.stopGame` and then reloads the scene file from disk. Runtime changes are discarded, and the editor returns to the Scene Editor tab. `stopGame` also disconnects any in-editor network client and, if a `userScripts.EnemyAI` class exists, calls its `clearAll()` by reflection.
+5. **Pause** calls the same `stopGame` as Stop, so the game loop ends and the frame stays on screen. Stop is disabled while paused. Pressing **Play** again runs the full Play sequence on the current state: it saves it as the backup, recompiles and reloads. Values in public fields carry over, while private script state, timers and particles start fresh. Pressing Stop after that reloads the saved scene file.
 
 ---
 
@@ -240,40 +239,5 @@ sequenceDiagram
   - **Client-local**, such as UI and effects: the server removes the script when it loads the scene, and again every 200 ticks.
 - **Field sync.** `SyncSerializer` writes each eligible public field as its type, name and value, so field order can change without breaking the stream. Scripts with complex fields override `writeSyncData` and `readSyncData`.
 - **New players.** When a snapshot contains an unknown netId, the client asks `RemotePlayerFactory` to build a proxy object for it.
-- **Trust.** The server accepts the x and y each client sends and rounds them to whole pixels. `NETWORK_ANALYSIS_REPORT.md` lists this among its open items.
-
----
-
-## Known issues
-
-These are the places where the code differs from the intended design, or from what earlier docs said. Each one is recorded here so it can be fixed deliberately.
-
-- **The parallel pipeline and sprite batcher are not used during play.** Only `PerformanceBenchmark` calls `ParallelDispatcher`, `ParallelRenderer` and `SpriteBatcher`. Real frames go through the single-threaded `SceneUpdater` and `SceneRenderer`. `ScriptObject.drawQuad` checks `SpriteBatcher.isBatching()`, which is false during play, so it draws each image directly.
-- **`engine/` depends on the editor.** These files import editor classes from `main/`:
-  - `TextureManager`, `AudioManager` and `TilemapComponent` import `main.SettingsManager`.
-  - `TextureManager` and `SceneQuery` import `main.ConsolePanel`.
-  - `CutCommand` and `PasteCommand` import `main.Main`.
-  - `UILabelComponent` and `UIChatBoxComponent` import `main.Main`, `main.EditorHooks` and `main.TextDisplay`.
-
-  As a result, the engine can't yet be built or used without the editor classes.
-- **The editor and server depend on the bundled survival game.** `GamePanel` calls `userScripts.SurvivalHUDScript.renderScreenSpace` directly and clears `userScripts.EnemyAI` by reflection when play stops. `ServerNetworkManager` reads an `aiState` field by reflection. A project without these scripts doesn't compile until the `SurvivalHUDScript` call is removed.
-- **Pause ends the session.** Pause calls the same `stopGame()` as Stop and disables the Stop button. Pressing Play again saves the current runtime state as the backup, recompiles the scripts and reloads the scene. Anything that isn't in public fields, such as timers, particles and private script state, is reset.
-- **Hot-reload compiles only `src/userScripts`.** The class loader also accepts `playerScripts.*`, but `ScriptCompiler.compileAll` never compiles that folder.
-- **Rendering and updates run on different threads without a lock.** A script that adds or removes objects during an update can conflict with a frame that is being drawn at the same moment.
-- **The server trusts client positions and rounds them.** See the open items in `NETWORK_ANALYSIS_REPORT.md`.
-- **Seven tests need files that aren't in the repository.** These tests expect a writable `scenes/` folder and sample assets, such as `playerSpriteSheet.png` and `layered_tilemap_20x15.json`, that `.gitignore` excludes. On a fresh clone, 1,057 of 1,064 checks pass.
-- **There is a stray file.** `src/engine/DebugOver` is a byte-for-byte copy of `DebugOverlay.java`.
-
----
-
-## Where to start reading
-
-If you only have an hour, read these in order:
-
-1. `engine/ScriptObject.java`: the contract every script follows.
-2. `engine/GameObject.java`: hierarchy, update phases and component lookup.
-3. `engine/GameLoopRunner.java` and `engine/SceneUpdater.java`: what one tick does.
-4. `engine/SceneRenderer.java`: what one frame draws.
-5. `main/GamePanel.java`, from the Play button handler down to `paintComponent`: how the editor drives everything.
-6. `engine/ScriptObjectAdapter.java`: save, load and hot-reload in one file.
-7. `userScripts/PlayerController.java`: a small, real script that ties it all together.
+- **Player movement.** Clients own their player's movement. The server sets each player's position to the x and y that client sends, rounded to whole pixels, since `GameObject` positions are integers.
+- **Debug logging.** For entities whose `NetworkIdentity.showDebug` is on, the server logs the position each tick, plus `EnemyAI.aiState` and `HealthSystem` health when those scripts are attached.

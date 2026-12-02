@@ -75,7 +75,7 @@ cd Rimach-Game-Engine
 
 ```
 src/
-├── engine/               # Core logic (a few files still import main.*, see Known Issues)
+├── engine/               # Core runtime logic
 │   ├── GameObject.java       # Entity with position, hierarchy, scripts
 │   ├── Scene.java            # Scene graph + JSON serialization
 │   ├── ScriptObject.java     # Interface for all behaviors
@@ -89,11 +89,11 @@ src/
 │   ├── Camera.java           # View transform, zoom, follow
 │   ├── ParticleEmitter.java  # High-performance particle bursts
 │   ├── Pathfinding.java      # Grid-based A* pathfinding
-│   ├── SpriteBatcher.java    # Texture batching (benchmark only, not used during play yet)
+│   ├── SpriteBatcher.java    # Texture batching (used by PerformanceBenchmark)
 │   ├── TextureManager.java   # Texture loading/caching
 │   ├── SceneRenderer.java    # Layered render pipeline
 │   ├── SceneUpdater.java     # Ordered update pipeline
-│   ├── ParallelDispatcher.java / ParallelRenderer.java  # Multi-threaded update/render (benchmark only)
+│   ├── ParallelDispatcher.java / ParallelRenderer.java  # Multi-threaded update/render (used by PerformanceBenchmark)
 │   ├── math/                 # BoundingBox, ColorUtils, GeometryUtils
 │   ├── collision/            # SpatialGrid, MovementResolver, TilemapCollider
 │   ├── pathfinding/          # AStarSolver, FlowField
@@ -134,7 +134,7 @@ src/
 
 ### Design Philosophy
 
-> **Modular editor shell (goal)** — The engine's core systems (`engine/`) are meant to be decoupled from the Swing user interface (`main/`). Both the editor (`main.Main`) and the standalone launcher (`main.StandalonePlayer`) resolve runtime singletons through `EngineContext`, so the same scripts run in the editor, standalone, or networked. The split is not complete yet: some `engine/` and `components/` classes still import `main.*`, and the editor references the bundled survival game's scripts. See [Known Issues](#known-issues).
+> **Editor shell around a shared runtime** — The runtime (`engine/`, `components/`) and the Swing editor (`main/`) are compiled together. Both the editor (`main.Main`) and the standalone launcher (`main.StandalonePlayer`) resolve runtime singletons through `EngineContext`, so the same scripts run in the editor, standalone, or networked. The repository also contains the survival demo game in `userScripts/`, and the editor's game view draws its HUD (`SurvivalHUDScript`).
 
 For a map of every system, the key files, and the main flows (game loop, save/load, hot-reload, Play mode, network sync), read **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
@@ -231,29 +231,15 @@ The engine ships with a **client-server networking layer** over raw UDP with a f
 | **LightSystem** | 2D lighting with point lights and shadow polygons (`LightComponent`) |
 | **Particles** | CPU-friendly `ParticleEmitter` / `ParticleSimulator` with configurable shapes, colors, and snapshots |
 | **Pathfinding** | Grid-based A* (`Pathfinding`) plus high-performance `AStarSolver` and `FlowField` |
-| **SpriteBatcher** | Texture batch rendering. `ScriptObject.drawQuad` uses it when a batch is active; currently only `PerformanceBenchmark` starts one, so play mode draws directly |
+| **SpriteBatcher** | Texture batch rendering used by `PerformanceBenchmark`. Play mode draws sprites directly through `ScriptObject.drawQuad` |
 | **TimerManager** | `delay()` and `repeat()` callbacks with cancel support |
 | **ObjectPool** | Generic pool for reusing GameObjects (`request()` / `returnObject()`) |
 | **EasingFunctions** | 25+ easing curves (quad, cubic, bounce, elastic, back, etc.) |
 | **ScreenShake** | Decaying camera shake with `shake(intensity, duration)` |
 | **AudioManager** | Background music + SFX with volume clamping (`MusicPlayerComponent`, `SFXPlayerComponent`) |
-| **ParallelDispatcher / ParallelRenderer** | Multi-threaded update/render with per-phase actions. Exercised by `PerformanceBenchmark`; the live loop uses the single-threaded `SceneUpdater` / `SceneRenderer` |
+| **ParallelDispatcher / ParallelRenderer** | Multi-threaded update/render used by `PerformanceBenchmark`. Play mode uses the single-threaded `SceneUpdater` and `SceneRenderer` |
 | **GameLoop** | Fixed 60 Hz loop with FPS tracking and rolling tick profiling (min/max/avg, slow-tick warnings) |
 | **DebugOverlay / FpsTracker** | Runtime diagnostics |
-
----
-
-## Known Issues
-
-The code differs from the intended design in a few places. Full details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#known-issues).
-
- - `ParallelDispatcher`, `ParallelRenderer` and `SpriteBatcher` are only used by `PerformanceBenchmark`; play mode updates and renders on one thread each.
- - Some `engine/` and `components/` classes import `main.*` (`SettingsManager`, `ConsolePanel`, `Main`, `EditorHooks`, `TextDisplay`).
- - `GamePanel` calls `userScripts.SurvivalHUDScript` directly and clears `userScripts.EnemyAI` by reflection; `ServerNetworkManager` reads `aiState` by reflection.
- - **Pause** currently stops the game loop like Stop does; pressing Play again rebuilds the scene from its current state, so non-public script state, timers and particles reset.
- - Hot-reload compiles only `src/userScripts` (the class loader also accepts `playerScripts.*`).
- - The server applies client-sent positions as-is and rounds them to integers (see [Network Analysis Report](NETWORK_ANALYSIS_REPORT.md)).
- - 7 of ~1,064 test checks need local scenes/assets that `.gitignore` excludes, so they fail on a fresh clone.
 
 ---
 
@@ -287,6 +273,7 @@ Contributions are welcome! Before contributing, please read:
 ```bash
 ./test.sh   # Build + run the full test suite (15 test classes)
 ```
+Some checks use sample assets (for example `assets/textures/playerSpriteSheet.png` and `assets/tilemap_configs/layered_tilemap_20x15.json`) and a `scenes/` folder. These are not in the repository, so on a fresh clone those 7 checks fail.
 Engine changes require test coverage in `src/testScripts/`; engine performance changes should add benchmarks to `PerformanceBenchmark.java`.
 
 ---

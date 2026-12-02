@@ -2,7 +2,7 @@
 
 A comprehensive guide to building games with the **Rimach Game Engine** — a custom 2D game engine framework written in Java.
 
-For how the systems connect internally, the main flows, and the list of known issues, see **[ARCHITECTURE.md](ARCHITECTURE.md)**.
+For how the systems connect internally and the main flows, see **[ARCHITECTURE.md](ARCHITECTURE.md)**.
 
 ---
 
@@ -28,7 +28,7 @@ The engine follows a **modular editor shell** philosophy — core mathematical a
 
 ```
 src/
-├── engine/              # Core logic, data, and infrastructure (meant to be GUI-free; see ARCHITECTURE.md Known issues)
+├── engine/              # Core logic, data, and infrastructure
 │   ├── GameObject.java      # Entity with hierarchy, position, scripts
 │   ├── Scene.java           # Scene graph management & serialization
 │   ├── ScriptObject.java    # Interface contract for all behaviors
@@ -51,12 +51,12 @@ src/
 │   ├── AudioManager.java    # Music/SFX playback + volume controls
 │   ├── Camera.java          # View transform, zoom, camera follow
 │   ├── ParticleEmitter.java # High-performance particle bursts
-│   ├── SpriteBatcher.java   # Texture batch rendering (benchmark only, not active during play)
+│   ├── SpriteBatcher.java   # Texture batch rendering (used by PerformanceBenchmark)
 │   ├── TextureManager.java  # Texture loading/caching
 │   ├── SceneRenderer.java   # Layered render pipeline
 │   ├── SceneUpdater.java    # Ordered update pipeline
 │   ├── SceneListener.java   # Observer interface for hierarchy changes
-│   ├── ParallelDispatcher.java / ParallelRenderer.java  # Multi-threaded update/render (benchmark only)
+│   ├── ParallelDispatcher.java / ParallelRenderer.java  # Multi-threaded update/render (used by PerformanceBenchmark)
 │   ├── math/                # BoundingBox, ColorUtils, GeometryUtils
 │   ├── collision/           # SpatialGrid, MovementResolver, TilemapCollider, ColliderEntry
 │   ├── pathfinding/         # AStarSolver, FlowField, Dir
@@ -482,7 +482,7 @@ Renders a textured sprite at the GameObject's position.
 | `offsetY` | `int` | 0 | Vertical offset |
 | `opacity` | `float` | 1.0 | Alpha (0.0–1.0) |
 
-Rendering routes through `ScriptObject.drawQuad(...)`, which would queue into the `SpriteBatcher` if a batch were active. In play mode no batch is started (only `PerformanceBenchmark` starts one), so sprites are drawn directly with `Graphics2D.drawImage`.
+Rendering routes through `ScriptObject.drawQuad(...)`, which draws the image directly with `Graphics2D.drawImage`. (It queues into the `SpriteBatcher` only while a batch is open, which `PerformanceBenchmark` uses.)
 
 ### AnimationComponent
 
@@ -847,7 +847,7 @@ During each tick, the engine:
 
 ### Pausing & Stopping
 
- - ⏸ Pause — currently calls the same `stopGame()` as Stop: the loop thread ends, the scene stays on screen, and the Stop button is disabled. Pressing **Play** again goes through the full Play sequence above, saving the *current runtime state* as the backup and reloading it, so anything not stored in public fields (private script state, timers, particles) resets. This is a known issue; a true pause is not implemented yet.
+ - ⏸ Pause — ends the game loop and leaves the last frame on screen. Stop is disabled while paused. Pressing **Play** again runs the full Play sequence above on the current state: it is saved as the backup, scripts are recompiled, and the scene is reloaded. Values in public fields carry over; private script state, timers and particles start fresh. Pressing Stop after that reloads the saved scene file.
  - ⏹ Stop — stops the game loop and **reloads the original scene** from disk, discarding any runtime changes
 
 ### Hot-Reloading

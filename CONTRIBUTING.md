@@ -87,7 +87,7 @@ java -cp "lib/gson-2.14.0.jar:bin" main.Main
 
 ```
 src/
-├── engine/       # Core game logic (keep new code free of Swing/main.* imports)
+├── engine/       # Core game logic
 │   ├── net/          # Client-server networking (UDP)
 │   ├── collision/    # SpatialGrid, MovementResolver, TilemapCollider
 │   ├── pathfinding/  # AStarSolver, FlowField
@@ -103,7 +103,7 @@ src/
 ```
 
 When adding new features:
-- **Engine logic** → `src/engine/` (pure Java, no GUI; don't add new `main.*` imports — see [Known issues](docs/ARCHITECTURE.md#known-issues) for existing ones)
+- **Engine logic** → `src/engine/` (avoid adding new Swing or `main.*` dependencies)
 - **Native components** → `src/components/` (ScriptObject implementations)
 - **Editor features** → `src/main/` (Swing panels)
 - **User scripts** → `src/userScripts/` (for runtime behaviors)
