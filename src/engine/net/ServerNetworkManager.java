@@ -81,6 +81,19 @@ public class ServerNetworkManager {
     /** Monotonically increasing tick counter for snapshot sequence numbering. */
     private int tickSequence = 0;
 
+    /**
+     * Exact (sub-pixel) position of each client-controlled player, by netId.
+     * GameObject positions are whole pixels; snapshots send these values instead.
+     */
+    private final java.util.HashMap<Integer, float[]> playerPositions = new java.util.HashMap<>();
+
+    /** Seconds of movement each player has been allowed since its last accepted input, by netId. */
+    private final java.util.HashMap<Integer, Float> movementBudget = new java.util.HashMap<>();
+
+    /** JSON of the player template's {@link ServerReplicated} scripts, copied onto joining players. */
+    private final List<String> playerTemplateScripts = new ArrayList<>();
+    private boolean hasPlayerTemplate = false;
+
     // ==========================================
     // CONSTRUCTION
     // ==========================================
@@ -189,47 +202,92 @@ public class ServerNetworkManager {
     public void processPendingSpawns(Scene scene) {
         Integer newNetId;
         while ((newNetId = pendingSpawns.poll()) != null) {
-            // Create a headless server-side representation of the player
-            // with a collider so EnemyAI can interact with it.
-            GameObject playerObj = new GameObject(
-                GameConfig.DEFAULT_SPAWN_X, GameConfig.DEFAULT_SPAWN_Y,
-                "ClientPlayer_" + newNetId);
-
-            // Network identity for snapshot matching
-            NetworkIdentity identity = new NetworkIdentity();
-            identity.netId = newNetId;
-            identity.isLocalPlayer = false;
-            playerObj.Add_Script(identity);
-
-            // Apply the server-side component factory (registered by the
-            // launcher) to add HealthSystem, collider, and other needed
-            // components without hardcoding user script class references.
-            java.util.function.Consumer<GameObject> factory =
-                engine.EngineContext.getServerSideComponentFactory();
-            if (factory != null) {
-                factory.accept(playerObj);
-            } else {
-                // Fallback: add a minimal collider so EnemyAI can detect/block
-                // the player even without a component factory.
-                components.UIColliderComponent collider = new components.UIColliderComponent();
-                collider.width = 50;
-                collider.height = 50;
-                collider.offsetX = -25;
-                collider.offsetY = -25;
-                collider.showDebug = false;
-                collider.isTrigger = false;
-                collider.shouldApplyForShadows = false;
-                playerObj.Add_Script(collider);
-            }
-
-            // Strip any client-local components that may have been added by
-            // the scene template on this new player object. This ensures the
-            // server only runs server-authoritative components.
-            identity.stripClientLocalComponents(playerObj);
-
-            scene.Add_GameObjects(playerObj);
-            System.out.println("[Server] Spawned placeholder for client netId " + newNetId);
+            spawnPlayer(scene, newNetId);
         }
+    }
+
+    /**
+     * Records the scene's player template. Joining players get copies of its
+     * {@link ServerReplicated} scripts, with the template's field values.
+     * Called automatically by {@link #stripUnsyncedComponentsFromScene(Scene)}
+     * before the template is removed from the server's scene.
+     *
+     * @param template the object whose NetworkIdentity has {@code isLocalPlayer = true}
+     */
+    public void setPlayerTemplate(GameObject template) {
+        playerTemplateScripts.clear();
+        hasPlayerTemplate = template != null;
+        if (template == null) return;
+        com.google.gson.Gson gson = engine.ScriptObjectAdapter.createGson();
+        for (ScriptObject script : template.getGameObjectScripts()) {
+            if (script instanceof ServerReplicated) {
+                playerTemplateScripts.add(gson.toJson(script, ScriptObject.class));
+            }
+        }
+    }
+
+    /**
+     * Creates the headless server-side object for a player that just joined and
+     * adds it to the scene.
+     * <p>
+     * It gets a {@link NetworkIdentity} with the given netId and a copy of each
+     * of the player template's {@link ServerReplicated} scripts. If those don't
+     * include a collider, a 50x50 collider is added so server-side game logic
+     * can still detect the player. A factory registered with
+     * {@link engine.EngineContext#setServerSideComponentFactory} runs last and
+     * can add anything else.
+     * </p>
+     *
+     * @param scene the active scene to add the player to
+     * @param netId the player's network id
+     * @return the new player object
+     */
+    public GameObject spawnPlayer(Scene scene, int netId) {
+        GameObject playerObj = new GameObject(
+            GameConfig.DEFAULT_SPAWN_X, GameConfig.DEFAULT_SPAWN_Y,
+            "ClientPlayer_" + netId);
+
+        // Network identity for snapshot matching
+        NetworkIdentity identity = new NetworkIdentity();
+        identity.netId = netId;
+        identity.isLocalPlayer = false;
+        playerObj.Add_Script(identity);
+
+        com.google.gson.Gson gson = engine.ScriptObjectAdapter.createGson();
+        for (String json : playerTemplateScripts) {
+            try {
+                ScriptObject copy = gson.fromJson(json, ScriptObject.class);
+                if (copy != null) playerObj.Add_Script(copy);
+            } catch (RuntimeException e) {
+                System.err.println("[Server] Could not copy a player template script: " + e.getMessage());
+            }
+        }
+
+        if (playerObj.GetComponent(components.UIColliderComponent.class) == null) {
+            components.UIColliderComponent collider = new components.UIColliderComponent();
+            collider.width = 50;
+            collider.height = 50;
+            collider.offsetX = -25;
+            collider.offsetY = -25;
+            collider.showDebug = false;
+            collider.isTrigger = false;
+            collider.shouldApplyForShadows = false;
+            playerObj.Add_Script(collider);
+        }
+
+        java.util.function.Consumer<GameObject> factory =
+            engine.EngineContext.getServerSideComponentFactory();
+        if (factory != null) {
+            factory.accept(playerObj);
+        }
+
+        // The server only runs server-authoritative components
+        identity.stripClientLocalComponents(playerObj);
+
+        scene.Add_GameObjects(playerObj);
+        System.out.println("[Server] Spawned player for client netId " + netId
+            + (hasPlayerTemplate ? " from the scene's player template" : ""));
+        return playerObj;
     }
 
     /**
@@ -258,6 +316,10 @@ public class ServerNetworkManager {
             if (identity == null) continue;
 
             if (identity.netId == 0 && identity.isLocalPlayer) {
+                // Remember what joining players should copy before stripping it
+                if (!hasPlayerTemplate) {
+                    setPlayerTemplate(go);
+                }
                 // Player template — strip ALL components (including synced ones)
                 // since they require client infrastructure, then remove the object.
                 java.util.List<ScriptObject> scripts = go.getGameObjectScripts();
@@ -327,6 +389,8 @@ public class ServerNetworkManager {
 
         for (ClientEntry client : toRemove) {
             clients.remove(client);
+            playerPositions.remove(client.netId);
+            movementBudget.remove(client.netId);
             // Remove the corresponding server-side GameObject using O(1) map lookup
             GameObject go = netIdMap.get(client.netId);
             if (go != null) {
@@ -341,18 +405,6 @@ public class ServerNetworkManager {
     // CLIENT INPUT APPLICATION (main thread)
     // ==========================================
 
-    /**
-     * Drains all pending client inputs and applies their
-     * trusted X/Y positions directly to the corresponding
-     * {@link GameObject}s in the scene.
-     * <p>
-     * This implements the "Trust the Client" movement model — the server
-     * does no physics validation, it simply sets the GameObject's position
-     * to whatever the client reported.
-     * </p>
-     *
-     * @param scene the active scene containing the networked GameObjects
-     */
     /** HashMap for O(1) netId → GameObject lookups on the server. */
     private java.util.HashMap<Integer, GameObject> netIdMap = new java.util.HashMap<>();
 
@@ -370,20 +422,87 @@ public class ServerNetworkManager {
         }
     }
 
+    /**
+     * Drains all pending client inputs and applies them through
+     * {@link #applyInputs(Scene, List, float)}. Clients own their player's
+     * movement; the server limits how far each one may move per tick.
+     *
+     * @param scene the active scene containing the networked GameObjects
+     */
     public void applyClientInputs(Scene scene) {
-        List<PacketBuffer.ClientInputData> inputs = pollReceivedInputs();
-        if (inputs.isEmpty()) return;
+        applyInputs(scene, pollReceivedInputs(), 1f / GameConfig.DEFAULT_TICK_RATE);
+    }
+
+    /**
+     * Applies client-reported positions for one server tick.
+     * <p>
+     * Only the newest input per player counts. Each move is limited to
+     * {@link GameConfig#maxPlayerStep(float)} for the time since that player's
+     * last accepted input, so a modified client can't teleport. The exact
+     * position is kept (see {@link #getAuthoritativePosition(int)}) and the
+     * GameObject is placed on the nearest whole pixel.
+     * </p>
+     *
+     * @param scene  the active scene
+     * @param inputs inputs received since the last tick, oldest first
+     * @param dtSec  length of one server tick in seconds
+     */
+    public void applyInputs(Scene scene, List<PacketBuffer.ClientInputData> inputs, float dtSec) {
+        // Every tracked player earns one more tick of movement, input or not
+        for (java.util.Map.Entry<Integer, Float> e : movementBudget.entrySet()) {
+            e.setValue(Math.min(e.getValue() + dtSec, 1f));
+        }
+        if (inputs == null || inputs.isEmpty()) return;
+
+        java.util.LinkedHashMap<Integer, PacketBuffer.ClientInputData> latest = new java.util.LinkedHashMap<>();
+        for (PacketBuffer.ClientInputData input : inputs) {
+            latest.put(input.netId, input);
+        }
 
         // Rebuild netId map once per inputs batch
         buildNetIdMap(scene);
 
-        for (PacketBuffer.ClientInputData input : inputs) {
+        for (PacketBuffer.ClientInputData input : latest.values()) {
             GameObject go = netIdMap.get(input.netId);
-            if (go != null && go.isActive()) {
-                go.setGameObject_XPos(Math.round(input.x));
-                go.setGameObject_YPos(Math.round(input.y));
+            if (go == null || !go.isActive()) continue;
+
+            float[] current = playerPositions.get(input.netId);
+            if (current == null
+                    || Math.round(current[0]) != go.getGameObject_XPos()
+                    || Math.round(current[1]) != go.getGameObject_YPos()) {
+                // First input, or server-side code moved the player (e.g. a respawn)
+                current = new float[] { go.getGameObject_XPos(), go.getGameObject_YPos() };
             }
+            float budget = movementBudget.getOrDefault(input.netId, dtSec);
+            float[] accepted = MovementValidator.clampStep(current[0], current[1],
+                    input.x, input.y, GameConfig.maxPlayerStep(budget));
+
+            playerPositions.put(input.netId, accepted);
+            movementBudget.put(input.netId, 0f);
+            go.setGameObject_XPos(Math.round(accepted[0]));
+            go.setGameObject_YPos(Math.round(accepted[1]));
         }
+    }
+
+    /**
+     * The exact position the server holds for a client-controlled player.
+     *
+     * @param netId the player's network id
+     * @return {x, y}, or {@code null} if no input has been accepted for that player
+     */
+    public float[] getAuthoritativePosition(int netId) {
+        float[] p = playerPositions.get(netId);
+        return p == null ? null : new float[] { p[0], p[1] };
+    }
+
+    /** Position to broadcast for an entity: the exact player position when it is still current. */
+    private float[] snapshotPosition(int netId, GameObject go) {
+        float[] p = playerPositions.get(netId);
+        if (p != null && Math.round(p[0]) == go.getGameObject_XPos()
+                && Math.round(p[1]) == go.getGameObject_YPos()) {
+            return p;
+        }
+        return new float[] { go.getGameObject_XPos(), go.getGameObject_YPos() };
     }
 
     // ==========================================
@@ -457,7 +576,8 @@ public class ServerNetworkManager {
         broadcastToAll(PacketBuffer.encodeSnapshotHeader(networkedObjects.size(), tickSequence), buf -> {
             for (GameObject go : networkedObjects) {
                 NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
-                PacketBuffer.encodeSnapshotEntity(buf, identity.netId, go.getGameObject_XPos(), go.getGameObject_YPos());
+                float[] pos = snapshotPosition(identity.netId, go);
+                PacketBuffer.encodeSnapshotEntity(buf, identity.netId, pos[0], pos[1]);
             }
         });
 
@@ -506,7 +626,7 @@ public class ServerNetworkManager {
         }
 
         // 8. Debug: log per-entity state for objects with showDebug=true
-        //    Uses reflection to avoid hardcoded references to user script classes.
+        //    Each script adds its own summary through ScriptObject.debugState().
         for (GameObject go : networkedObjects) {
             NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);
             if (identity == null || !identity.showDebug) continue;
@@ -516,28 +636,9 @@ public class ServerNetworkManager {
               .append(" name=\"").append(go.Get_GameObjectName()).append("\"")
               .append(" pos=(").append(go.getGameObject_XPos()).append(",").append(go.getGameObject_YPos()).append(")");
             for (ScriptObject s : go.getGameObjectScripts()) {
-                String clsName = s.getClass().getSimpleName();
-                if ("EnemyAI".equals(clsName)) {
-                    // Use reflection to read aiState without coupling to userScripts.EnemyAI
-                    try {
-                        java.lang.reflect.Field stateField = s.getClass().getField("aiState");
-                        Object state = stateField.get(s);
-                        sb.append(" EnemyAI[aiState=").append(state).append("]");
-                    } catch (Exception ignored) {
-                        sb.append(" EnemyAI[?]");
-                    }
-                }
-                if ("HealthSystem".equals(clsName)) {
-                    // Use reflection to read currentHealth/maxHealth without coupling
-                    try {
-                        java.lang.reflect.Field curHpField = s.getClass().getField("currentHealth");
-                        java.lang.reflect.Field maxHpField = s.getClass().getField("maxHealth");
-                        int cur = curHpField.getInt(s);
-                        int max = maxHpField.getInt(s);
-                        sb.append(" Health[current=").append(cur).append("/").append(max).append("]");
-                    } catch (Exception ignored) {
-                        sb.append(" Health[?]");
-                    }
+                String state = s.debugState();
+                if (state != null) {
+                    sb.append(' ').append(state);
                 }
             }
             System.out.println(sb.toString());

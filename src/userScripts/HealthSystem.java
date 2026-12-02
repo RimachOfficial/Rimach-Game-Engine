@@ -30,7 +30,12 @@ import java.awt.Graphics2D;
  * DEMO 3: OnDeath()       — automatic callback when health reaches 0
  * DEMO 4: Invincibility frames — flash effect after taking damage
  */
-public class HealthSystem implements ScriptObject {
+public class HealthSystem implements ScriptObject, engine.net.ServerReplicated {
+
+    @Override
+    public String debugState() {
+        return "Health[current=" + currentHealth + "/" + maxHealth + "]";
+    }
 
     // ==========================================
     // INSPECTOR VARIABLES

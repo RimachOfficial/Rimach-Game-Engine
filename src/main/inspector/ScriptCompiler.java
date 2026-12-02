@@ -10,6 +10,9 @@ import java.io.IOException;
 import java.io.PrintStream;
 import java.net.URL;
 import java.net.URLClassLoader;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 
 /**
  * Static utilities for runtime script compilation and class loading.
@@ -74,10 +77,9 @@ public final class ScriptCompiler {
      */
     public static boolean compileAll() {
         ConsolePanel.writeLine("Compiling all scripts...");
-        File scriptDir = new File("src/userScripts");
-        File[] files = scriptDir.listFiles((dir, name) -> name.endsWith(".java"));
+        List<File> files = findScriptSources(new File("."));
 
-        if (files == null || files.length == 0) {
+        if (files.isEmpty()) {
             ConsolePanel.writeLine("No scripts found to compile.");
             return true;
         }
@@ -96,6 +98,28 @@ public final class ScriptCompiler {
         return !anyFailed;
     }
 
+    /** Script packages that hot-reload, in compile order. Matches ScriptObjectAdapter's loader. */
+    public static final String[] SCRIPT_PACKAGES = { "userScripts", "playerScripts" };
+
+    /**
+     * Lists every {@code .java} file in the hot-reloadable script folders
+     * ({@code src/userScripts} then {@code src/playerScripts}) under the given project root.
+     *
+     * @param projectRoot the project folder that contains {@code src/}
+     * @return the script source files, sorted by name within each folder
+     */
+    public static List<File> findScriptSources(File projectRoot) {
+        List<File> sources = new ArrayList<>();
+        for (String pkg : SCRIPT_PACKAGES) {
+            File dir = new File(projectRoot, "src/" + pkg);
+            File[] files = dir.listFiles((d, name) -> name.endsWith(".java"));
+            if (files == null) continue;
+            Arrays.sort(files);
+            sources.addAll(Arrays.asList(files));
+        }
+        return sources;
+    }
+
     /**
      * Loads a compiled script class and instantiates it.
      *
@@ -106,7 +130,7 @@ public final class ScriptCompiler {
         if (!compile(sourceFile)) return null;
 
         try {
-            String className = "userScripts." + sourceFile.getName().replace(".java", "");
+            String className = packageOf(sourceFile) + "." + sourceFile.getName().replace(".java", "");
             URLClassLoader classLoader = getClassLoader();
             Class<?> clazz = Class.forName(className, true, classLoader);
 
@@ -120,6 +144,16 @@ public final class ScriptCompiler {
             ConsolePanel.writeLine(e.getMessage());
         }
         return null;
+    }
+
+    /** The script package a source file belongs to, from its folder name (defaults to userScripts). */
+    private static String packageOf(File sourceFile) {
+        File parent = sourceFile.getAbsoluteFile().getParentFile();
+        String dir = parent != null ? parent.getName() : "";
+        for (String pkg : SCRIPT_PACKAGES) {
+            if (pkg.equals(dir)) return pkg;
+        }
+        return "userScripts";
     }
 
     /**

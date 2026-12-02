@@ -3,7 +3,6 @@ package engine.commands;
 import com.google.gson.Gson;
 import engine.EngineContext;
 import engine.GameObject;
-import main.Main;
 
 /**
  * Command to cut (remove and store in clipboard) a GameObject.
@@ -40,8 +39,8 @@ public class CutCommand implements Command {
     @Override
     public void execute() {
         // Store in clipboard
-        Main.clipboardJson = objectJson;
-        Main.clipboardIsCut = true;
+        EditorClipboard.json = objectJson;
+        EditorClipboard.isCut = true;
 
         // Remove from scene
         if (EngineContext.getActiveScene() != null) {
@@ -55,7 +54,7 @@ public class CutCommand implements Command {
 
         // Deserialize and restore
         GameObject restored = engine.ScriptObjectAdapter.createGson()
-                .fromJson(Main.clipboardJson, engine.GameObject.class);
+                .fromJson(EditorClipboard.json, engine.GameObject.class);
 
         // Restore parent-child relationships
         restoreParents(restored);
@@ -76,7 +75,7 @@ public class CutCommand implements Command {
         }
 
         // Restore clipboard state
-        Main.clipboardIsCut = true;
+        EditorClipboard.isCut = true;
     }
 
     private void restoreParents(GameObject parent) {

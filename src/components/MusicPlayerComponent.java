@@ -5,7 +5,6 @@ import engine.GameObject;
 import engine.ScriptObject;
 import java.awt.Graphics2D;
 import java.io.File;
-import main.SettingsManager;
 
 /**
  * Native component that streams background music from a configurable WAV path.
@@ -96,10 +95,10 @@ public class MusicPlayerComponent implements ScriptObject {
         if (path == null || path.isEmpty()) return path;
         if (path.contains("/") || path.contains("\\")) return path;
         // 1. Music subfolder (new default for imported music)
-        File musicFile = new File(SettingsManager.audioDir + "music/" + path);
+        File musicFile = new File(engine.EngineSettings.audioDir + "music/" + path);
         if (musicFile.exists()) return musicFile.getAbsolutePath();
         // 2. Legacy: root of the audio folder
-        return SettingsManager.audioDir + path;
+        return engine.EngineSettings.audioDir + path;
     }
 
     /** Starts or restarts the music track with the configured settings. */

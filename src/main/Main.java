@@ -1,5 +1,6 @@
 package main;
 
+import engine.EditorHooks;
 import java.io.File;
 
 import engine.GameObject;
@@ -21,9 +22,7 @@ public class Main {
     public static PropertiesWindowPanel pwp = new PropertiesWindowPanel();
     
     // Clipboard for cut/copy/paste
-    public static String clipboardJson = "";
     public static GameObject clipboardObject = null;
-    public static boolean clipboardIsCut = false;
     
     private static JFrame window;
     private static GamePanel gp;
@@ -133,6 +132,7 @@ public class Main {
         // so a fresh-JVM standalone client never triggers Main class init,
         // which deadlocks against Swing's AWTTreeLock (white window on Open Client).
         EditorHooks.setEditorActive(true);
+        engine.EngineLog.setSink(ConsolePanel::writeLine);
 
         SettingsManager.loadSettings();
         engine.assets.AssetDatabase.ensureDirectories();
@@ -216,6 +216,7 @@ public class Main {
         getViewportTabs().addTab("Scene Editor", editorPanel);
         getViewportTabs().addTab("Game Preview", gp);
         getViewportTabs().addTab("Console", ConsolePanel.getInstance());
+        EditorHooks.setViewportTabSupplier(() -> getViewportTabs().getSelectedIndex());
         
         getViewportTabs().addChangeListener(e -> {
             if (getViewportTabs().getSelectedComponent() == editorPanel) {
@@ -665,9 +666,9 @@ public class Main {
         com.google.gson.Gson gson = new com.google.gson.GsonBuilder()
                 .registerTypeAdapter(engine.ScriptObject.class, new engine.ScriptObjectAdapter())
                 .create();
-        clipboardJson = gson.toJson(selected);
+        engine.commands.EditorClipboard.json = gson.toJson(selected);
         clipboardObject = selected;
-        clipboardIsCut = false;
+        engine.commands.EditorClipboard.isCut = false;
     }
     
     /**

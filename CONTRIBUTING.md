@@ -140,7 +140,8 @@ Default `./build.sh` does **not** run tests — use `./test.sh` or `./build.sh -
 - **ScriptObject**: Override `getExecutionOrder()` / `getRenderOrder()` for ordering.
 - **Component uniqueness**: Native components (package `components`) are unique per GameObject — enforce in `Add_Script()`.
 - **Commands**: All editor mutations should use the Command pattern for undo/redo.
-- **Console logging**: Use `ConsolePanel.writeLine()` instead of `System.out.println()` for runtime messages.
+- **Console logging**: In `engine/` and `components/`, use `EngineLog.info()` instead of `System.out.println()`. It writes to the editor console when the editor is running and to standard output otherwise. Editor code in `main/` can use `ConsolePanel.writeLine()`.
+- **No editor references in the runtime**: Code in `engine/` and `components/` must not import `main.*`, and nothing outside `userScripts/` should name a game script. Use `EditorHooks`, `EngineSettings` and the script interfaces instead (`TestEngineDesign` checks this).
 
 ---
 

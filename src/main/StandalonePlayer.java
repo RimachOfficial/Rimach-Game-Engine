@@ -194,7 +194,7 @@ public class StandalonePlayer {
         final boolean resolvedDebug = debugMode;
         final boolean resolvedServer = serverMode;
         final String resolvedConnect = connectAddress;
-        SettingsManager.configureForStandalone(resolvedAssets);
+        engine.EngineSettings.configureForStandalone(resolvedAssets);
 
         if (resolvedServer) {
             // === Dedicated server mode (no window) ===
@@ -233,37 +233,9 @@ public class StandalonePlayer {
         engine.CollisionSystem serverCollision = new CollisionSystem();
         EngineContext.initialize(serverCollision, scene);
 
-        // Register the server-side component factory so that the server can
-        // create HealthSystem, collider, and other placeholder components
-        // on new player GameObjects without hardcoding user script class names.
-        EngineContext.setServerSideComponentFactory(playerObj -> {
-            // Add a HealthSystem so server-side EnemyAI contact damage works
-            userScripts.HealthSystem health = new userScripts.HealthSystem();
-            health.maxHealth = 100;
-            health.invincibilityDuration = 0.5f;
-            health.uiOffsetX = -30;
-            health.uiOffsetY = -50;
-            playerObj.Add_Script(health);
-
-            // Add an InventorySystem so server-side UpgradePoint validation works.
-            // Seeded with starting items (mirrors the client template) so the
-            // upgrade mechanic can be exercised without a full loot flow yet.
-            userScripts.InventorySystem inv = new userScripts.InventorySystem();
-            inv.add("medicine", 3);
-            inv.add("food", 2);
-            playerObj.Add_Script(inv);
-
-            // Add a collider so server-side EnemyAI can detect/block the player
-            components.UIColliderComponent collider = new components.UIColliderComponent();
-            collider.width = 50;
-            collider.height = 50;
-            collider.offsetX = -25;
-            collider.offsetY = -25;
-            collider.showDebug = false;
-            collider.isTrigger = false;
-            collider.shouldApplyForShadows = false;
-            playerObj.Add_Script(collider);
-        });
+        // Joining players are built from the scene's player template (the object
+        // whose NetworkIdentity has isLocalPlayer = true): the server copies its
+        // ServerReplicated scripts, such as health, inventory and colliders.
 
         // Strip all client-local (unsynced) components from the scene
         // (Tilemap registration happens automatically each tick via SceneUpdater.updateFrame)
@@ -297,7 +269,13 @@ public class StandalonePlayer {
 
             if (elapsed >= TICK_INTERVAL_NS) {
                 lastTick = now;
-                serverTick(server, scene, serverCollision);
+                java.util.concurrent.locks.ReentrantLock sceneLock = EngineContext.getSceneLock();
+                sceneLock.lock();
+                try {
+                    serverTick(server, scene, serverCollision);
+                } finally {
+                    sceneLock.unlock();
+                }
 
                 // Periodically re-strip unsynced components from the scene.
                 // New player objects created via processPendingSpawns are already
@@ -361,9 +339,9 @@ public class StandalonePlayer {
      * This avoids re-reading from a file when the properties are already loaded.
      */
     private static void applySettingsFromProperties(java.util.Properties props) {
-        SettingsManager.masterVolume = Float.parseFloat(props.getProperty("masterVolume", "1.0"));
-        SettingsManager.sfxVolume = Float.parseFloat(props.getProperty("sfxVolume", "1.0"));
-        SettingsManager.musicVolume = Float.parseFloat(props.getProperty("musicVolume", "1.0"));
+        engine.EngineSettings.masterVolume = Float.parseFloat(props.getProperty("masterVolume", "1.0"));
+        engine.EngineSettings.sfxVolume = Float.parseFloat(props.getProperty("sfxVolume", "1.0"));
+        engine.EngineSettings.musicVolume = Float.parseFloat(props.getProperty("musicVolume", "1.0"));
         SettingsManager.windowWidth = Integer.parseInt(props.getProperty("windowWidth", "1280"));
         SettingsManager.windowHeight = Integer.parseInt(props.getProperty("windowHeight", "720"));
         SettingsManager.globalScale = Float.parseFloat(props.getProperty("globalScale", "1.0"));
@@ -743,13 +721,13 @@ public class StandalonePlayer {
                 DebugOverlay.render(g2, fpsTracker, gameLoop);
             }
 
-            // Survival HUD — same post-blit panel-space system as DebugOverlay:
+            // Screen-space HUDs (ScreenSpaceRenderer scripts) — same post-blit system as DebugOverlay:
             // crisp at every window resolution, anchored/clamped inside the
             // letterboxed camera-view rect. Uses the same view rect (drawX/drawY/
             // drawW/drawH) the debug overlay's fixed-pixel font renders against.
             // The scene is passed explicitly (the same one being drawn) so the
             // HUD instance the inspector edits is exactly the one rendered.
-            userScripts.SurvivalHUDScript.renderScreenSpace(
+            engine.ScriptHooks.renderScreenSpace(
                     activeScene, g2, drawX, drawY, drawW, drawH);
         }
     }

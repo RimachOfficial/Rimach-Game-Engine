@@ -25,7 +25,6 @@ import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.SourceDataLine;
 import javax.sound.sampled.UnsupportedAudioFileException;
 
-import main.SettingsManager;
 
 /**
  * Audio system for the Rimach Engine.
@@ -420,23 +419,23 @@ public final class AudioManager {
 
     /** Sets the master volume (0.0–1.0). Persisted via SettingsManager. */
     public static void setMasterVolume(float vol) {
-        SettingsManager.masterVolume = clampVolume(vol);
+        engine.EngineSettings.masterVolume = clampVolume(vol);
     }
 
     /** Sets the SFX submix volume (0.0–1.0). Persisted via SettingsManager. */
     public static void setSFXVolume(float vol) {
-        SettingsManager.sfxVolume = clampVolume(vol);
+        engine.EngineSettings.sfxVolume = clampVolume(vol);
     }
 
     /** Sets the music submix volume (0.0–1.0). Persisted via SettingsManager. */
     public static void setMusicVolume(float vol) {
         musicTargetVolume = clampVolume(vol);
-        SettingsManager.musicVolume = musicTargetVolume;
+        engine.EngineSettings.musicVolume = musicTargetVolume;
     }
 
     /** Returns the current master volume (0.0–1.0). */
     public static float getMasterVolume() {
-        return SettingsManager.masterVolume;
+        return engine.EngineSettings.masterVolume;
     }
 
     // ============================
@@ -695,12 +694,12 @@ public final class AudioManager {
 
     /** Returns the current SFX submix volume. */
     private static float getSFXVolume() {
-        return muted ? 0f : clampVolume(SettingsManager.sfxVolume);
+        return muted ? 0f : clampVolume(engine.EngineSettings.sfxVolume);
     }
 
     /** Returns the current music submix volume. */
     private static float getMusicVolume() {
-        return muted ? 0f : clampVolume(SettingsManager.musicVolume);
+        return muted ? 0f : clampVolume(engine.EngineSettings.musicVolume);
     }
 
     // ============================

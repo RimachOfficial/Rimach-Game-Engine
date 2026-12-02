@@ -15,6 +15,9 @@ import java.util.List;
  */
 public final class SceneRenderer {
 
+    /** Largest target (in pixels per side) that threaded rendering will allocate images for. */
+    private static final int MAX_TARGET_SIZE = 8192;
+
     private SceneRenderer() {}
 
     /**
@@ -36,40 +39,43 @@ public final class SceneRenderer {
      */
     public static void renderScene(Graphics2D g2, Camera camera, Scene scene,
                                    List<GameObject> flatList, boolean applyGameplayEffects) {
-        if (applyGameplayEffects) {
-            // Camera transform FIRST, then screen shake in camera space
-            camera.applyTransform(g2);
-            g2.translate(ScreenShake.getOffsetX(), ScreenShake.getOffsetY());
-        }
-
-        // Gather + sort by render layer
-        flatList.clear();
-        flatList.addAll(scene.getCachedFlatList());
-        flatList.sort(Comparator.comparingInt(GameObject::getRenderLayer));
-
-        // Render each object's scripts sorted by render order (cached — no alloc per frame)
-        for (GameObject obj : flatList) {
-            ArrayList<ScriptObject> scripts = obj.getGameObjectScripts();
-            if (scripts != null && !scripts.isEmpty()) {
-                ArrayList<ScriptObject> sorted = obj.getSortedRenderScripts();
-                for (ScriptObject script : sorted) {
-                    script.Render(g2, obj);
-                }
+        java.util.concurrent.locks.ReentrantLock lock = EngineContext.getSceneLock();
+        lock.lock();
+        try {
+            if (applyGameplayEffects) {
+                // Camera transform FIRST, then screen shake in camera space
+                camera.applyTransform(g2);
+                g2.translate(ScreenShake.getOffsetX(), ScreenShake.getOffsetY());
             }
-        }
 
-        if (applyGameplayEffects) {
-            // Undo screen shake first, then restore camera transform
-            // so particle buffer rendering happens in screen space
-            g2.translate(-ScreenShake.getOffsetX(), -ScreenShake.getOffsetY());
-            camera.restoreTransform(g2);
+            // Gather + sort by render layer (stable, so equal layers keep scene order)
+            flatList.clear();
+            flatList.addAll(scene.getCachedFlatList());
+            flatList.sort(Comparator.comparingInt(GameObject::getRenderLayer));
 
-            // Render particles into pixel buffer (screen space) — single drawImage call
-            ParticleEmitter.render(g2);
+            // Draw each object's scripts in render order, on several threads for big scenes
+            // Threads draw into images the size of the target; for targets without a
+            // sensible pixel size, ParallelRenderer stays on this thread.
+            java.awt.Rectangle device = g2.getDeviceConfiguration().getBounds();
+            int viewW = device.width <= MAX_TARGET_SIZE ? device.width : 0;
+            int viewH = device.height <= MAX_TARGET_SIZE ? device.height : 0;
+            ParallelRenderer.render(g2, flatList, viewW, viewH);
 
-            // Toolkit.sync() removed — Swing double-buffering handles buffer swaps
-            // and sync() can block 1-8ms on Linux via X11 display flush.
-            // If VSYNC is needed later, implement at the JFrame level instead.
+            if (applyGameplayEffects) {
+                // Undo screen shake first, then restore camera transform
+                // so particle buffer rendering happens in screen space
+                g2.translate(-ScreenShake.getOffsetX(), -ScreenShake.getOffsetY());
+                camera.restoreTransform(g2);
+
+                // Render particles into pixel buffer (screen space) — single drawImage call
+                ParticleEmitter.render(g2);
+
+                // Toolkit.sync() removed — Swing double-buffering handles buffer swaps
+                // and sync() can block 1-8ms on Linux via X11 display flush.
+                // If VSYNC is needed later, implement at the JFrame level instead.
+            }
+        } finally {
+            lock.unlock();
         }
     }
 }

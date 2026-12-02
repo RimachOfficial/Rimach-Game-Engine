@@ -86,6 +86,7 @@ public class TestSerialization {
 
         // --- Phase 2: Save to file ---
         try {
+            new File(TEST_SCENE_PATH).getParentFile().mkdirs(); // scenes/ isn't in a fresh clone
             original.saveScene(TEST_SCENE_PATH);
             results.add("  PASS: Scene saved to " + TEST_SCENE_PATH);
             passed++;

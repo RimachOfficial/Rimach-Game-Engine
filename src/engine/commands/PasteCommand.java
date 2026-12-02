@@ -6,7 +6,6 @@ import engine.Scene;
 import engine.ScriptObjectAdapter;
 import engine.scene.HierarchyUtils;
 import engine.scene.NameResolver;
-import main.Main;
 
 public class PasteCommand implements Command {
 
@@ -29,10 +28,10 @@ public class PasteCommand implements Command {
 
     @Override
     public void execute() {
-        if (Main.clipboardJson == null || Main.clipboardJson.isEmpty()) return;
+        if (EditorClipboard.json == null || EditorClipboard.json.isEmpty()) return;
 
         // Keep a copy of the clipboard JSON for redo
-        this.clipboardJson = Main.clipboardJson;
+        this.clipboardJson = EditorClipboard.json;
 
         Gson gson = ScriptObjectAdapter.createGson();
 

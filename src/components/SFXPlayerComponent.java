@@ -4,7 +4,6 @@ import engine.AudioManager;
 import engine.GameObject;
 import engine.ScriptObject;
 import java.awt.Graphics2D;
-import main.SettingsManager;
 
 /**
  * Native component that plays a configurable SFX from the inspector.
@@ -41,7 +40,7 @@ public class SFXPlayerComponent implements ScriptObject {
         if (path == null || path.isEmpty()) return path;
         // If it already has a directory separator, assume it's an absolute or already-resolved path.
         if (path.contains("/") || path.contains("\\")) return path;
-        return SettingsManager.audioDir + path;
+        return engine.EngineSettings.audioDir + path;
     }
 
     /** Plays the configured SFX immediately (used by the inspector Play button). */

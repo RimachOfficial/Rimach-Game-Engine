@@ -18,7 +18,7 @@ import engine.ScriptObject;
  * are never overwritten by COMPONENT_STATE packets.
  * </p>
  */
-public class InventorySystem implements ScriptObject {
+public class InventorySystem implements ScriptObject, engine.net.ServerReplicated {
 
     // ==========================================
     // INSPECTOR CONSTANTS (NOT in custom sync)

@@ -87,62 +87,60 @@ public final class DynamicFieldPanel {
                 continue;
             }
 
-            // Special case: SurvivalHUDScript anchor field -> dropdown.
-            // NOTE: matched by declaring-class simple name rather than
-            // "instanceof SurvivalHUDScript", because user scripts are loaded
-            // by ScriptCompiler's URLClassLoader and instanceof against the
-            // app-class-loaded class would be false.
-            if (field.getName().equals("anchor")
-                    && field.getType() == String.class
-                    && "SurvivalHUDScript".equals(selectedScript.getClass().getSimpleName())) {
-                JComboBox<String> anchorCombo = new JComboBox<>(new String[]{
-                        "TOP_LEFT", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_RIGHT", "CENTER"});
+            // String field with @InspectorOptions -> dropdown of the listed choices.
+            // Read through reflection on the field, so it works for scripts loaded by
+            // the hot-reload class loader too (the annotation type is shared).
+            engine.InspectorOptions options = field.getAnnotation(engine.InspectorOptions.class);
+            if (options != null && field.getType() == String.class && options.value().length > 0) {
+                String[] choices = options.value();
+                JComboBox<String> optionCombo = new JComboBox<>(choices);
+                optionCombo.setSelectedItem(choices[0]);
                 try {
                     String current = (String) field.get(selectedScript);
                     if (current != null) {
-                        String v = current.trim().toUpperCase();
-                        if (v.equals("TOP_LEFT") || v.equals("TOP_RIGHT")
-                                || v.equals("BOTTOM_LEFT") || v.equals("BOTTOM_RIGHT")
-                                || v.equals("CENTER")) {
-                            anchorCombo.setSelectedItem(v);
+                        for (String c : choices) {
+                            if (c.equalsIgnoreCase(current.trim())) {
+                                optionCombo.setSelectedItem(c);
+                                break;
+                            }
                         }
                     }
                 } catch (Exception e) {
-                    anchorCombo.setSelectedItem("TOP_RIGHT");
+                    // keep the first choice selected
                 }
-                anchorCombo.addActionListener(e -> {
+                optionCombo.addActionListener(e -> {
                     try {
-                        String selected = (String) anchorCombo.getSelectedItem();
-                        field.set(selectedScript, selected != null ? selected : "TOP_RIGHT");
+                        String selected = (String) optionCombo.getSelectedItem();
+                        field.set(selectedScript, selected != null ? selected : choices[0]);
                         if (Main.activeScene != null) Main.activeScene.markDirty();
                     } catch (Exception ex) {
                         ex.printStackTrace();
                     }
                 });
                 targetPanel.add(fieldLabel);
-                targetPanel.add(anchorCombo);
+                targetPanel.add(optionCombo);
                 continue;
             }
 
-            // Special case: SurvivalHUDScript hudScale field -> slider with a
-            // live values label. Matched by simple name + float type + script
-            // simple name (same loader-safe pattern as the anchor dropdown).
-            // Range 0.0–3.0 with 0.01 steps covers tiny-to-large HUDs while
-            // staying cheap to drag; the label shows the exact stored value.
-            if (field.getName().equals("hudScale")
-                    && (field.getType() == float.class || field.getType() == Float.class)
-                    && "SurvivalHUDScript".equals(selectedScript.getClass().getSimpleName())) {
-                JLabel label = new JLabel(" hudScale:", JLabel.LEFT);
+            // float field with @InspectorRange -> slider with a live value label.
+            engine.InspectorRange range = field.getAnnotation(engine.InspectorRange.class);
+            if (range != null && (field.getType() == float.class || field.getType() == Float.class)
+                    && range.max() > range.min() && range.step() > 0f) {
+                final float min = range.min();
+                final float step = range.step();
+                int steps = Math.round((range.max() - min) / step);
+
+                JLabel label = new JLabel(" " + field.getName() + ":", JLabel.LEFT);
                 label.setForeground(Color.WHITE);
 
-                JLabel valueLabel = new JLabel(String.valueOf(hudScaleSliderValue(field, selectedScript)));
+                JLabel valueLabel = new JLabel(formatSliderValue(field, selectedScript));
                 valueLabel.setForeground(Color.WHITE);
 
-                JSlider scaleSlider = new JSlider(0, 300, clampSliderValue(field, selectedScript));
-                scaleSlider.setToolTipText("HUD size multiplier — drag to resize the HUD live");
-                scaleSlider.addChangeListener(e -> {
+                JSlider slider = new JSlider(0, steps, sliderPosition(field, selectedScript, min, step, steps));
+                slider.setToolTipText("Drag to change " + field.getName() + " live");
+                slider.addChangeListener(e -> {
                     try {
-                        float v = scaleSlider.getValue() / 100f;
+                        float v = min + slider.getValue() * step;
                         field.set(selectedScript, v);
                         valueLabel.setText(String.format("%.2f", v));
                         if (Main.activeScene != null) Main.activeScene.markDirty();
@@ -153,7 +151,7 @@ public final class DynamicFieldPanel {
 
                 targetPanel.add(label);
                 targetPanel.add(valueLabel);
-                targetPanel.add(scaleSlider);
+                targetPanel.add(slider);
                 continue;
             }
 
@@ -263,14 +261,14 @@ public final class DynamicFieldPanel {
             JButton browseBtn = new JButton("Browse...");
             browseBtn.setFont(browseBtn.getFont().deriveFont((float) SettingsManager.getScaledSize(10)));
             browseBtn.addActionListener(evt -> {
-                JFileChooser chooser = new JFileChooser(SettingsManager.texturesDir);
+                JFileChooser chooser = new JFileChooser(engine.EngineSettings.texturesDir);
                 chooser.setDialogTitle("Select Texture");
                 chooser.setFileFilter(new FileNameExtensionFilter(
                     "Image Files (PNG, JPG)", "png", "jpg", "jpeg"));
                 if (chooser.showOpenDialog(targetPanel) == JFileChooser.APPROVE_OPTION) {
                     File selectedFile = chooser.getSelectedFile();
                     // Compute relative path from the textures directory
-                    String absTexturesPath = new File(SettingsManager.texturesDir).getAbsolutePath();
+                    String absTexturesPath = new File(engine.EngineSettings.texturesDir).getAbsolutePath();
                     String absFilePath = selectedFile.getAbsolutePath();
                     String relativePath;
                     if (absFilePath.startsWith(absTexturesPath)) {
@@ -314,7 +312,7 @@ public final class DynamicFieldPanel {
             JButton browseBtn = new JButton("Browse...");
             browseBtn.setFont(browseBtn.getFont().deriveFont((float) SettingsManager.getScaledSize(10)));
             browseBtn.addActionListener(evt -> {
-                JFileChooser chooser = new JFileChooser(SettingsManager.tilemapConfigsDir);
+                JFileChooser chooser = new JFileChooser(engine.EngineSettings.tilemapConfigsDir);
                 chooser.setDialogTitle("Select Tilemap Configuration File");
                 chooser.setFileFilter(new FileNameExtensionFilter(
                     "Tilemap JSON (*.json)", "json"));
@@ -340,9 +338,9 @@ public final class DynamicFieldPanel {
         } else if (field.getName().endsWith("Path") && field.getType() == String.class) {
             final String defaultDir;
             if (field.getName().endsWith("sfxPath") || field.getName().endsWith("musicPath")) {
-                defaultDir = SettingsManager.audioDir;
+                defaultDir = engine.EngineSettings.audioDir;
             } else {
-                defaultDir = SettingsManager.texturesDir; // fallback
+                defaultDir = engine.EngineSettings.texturesDir; // fallback
             }
             JTextField fieldInput = new JTextField();
             try {
@@ -430,23 +428,23 @@ public final class DynamicFieldPanel {
         }
     }
 
-    /** Reads the current hudScale value from the field, clamped to the slider range. */
-    private static int clampSliderValue(Field field, ScriptObject scriptInstance) {
+    /** Slider position (0..steps) for a float field's current value. */
+    private static int sliderPosition(Field field, ScriptObject scriptInstance, float min, float step, int steps) {
         try {
             float v = ((Number) field.get(scriptInstance)).floatValue();
-            return (int) Math.max(0, Math.min(300, Math.round(v * 100f)));
+            return Math.max(0, Math.min(steps, Math.round((v - min) / step)));
         } catch (Exception e) {
-            return 100; // 1.0 default
+            return 0;
         }
     }
 
-    /** Formats the current hudScale value for the slider's live label. */
-    private static String hudScaleSliderValue(Field field, ScriptObject scriptInstance) {
+    /** Formats a float field's current value for a slider's live label. */
+    private static String formatSliderValue(Field field, ScriptObject scriptInstance) {
         try {
             float v = ((Number) field.get(scriptInstance)).floatValue();
             return String.format("%.2f", v);
         } catch (Exception e) {
-            return "1.00";
+            return "";
         }
     }
 

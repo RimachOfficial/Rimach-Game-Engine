@@ -33,15 +33,35 @@ public final class GameLoopRunner {
      */
     public static void tick(float dt, Camera camera, CollisionSystem collisionSystem,
                             Scene scene, InputManager inputManager) {
-        EngineContext.setDeltaSec(dt);
-        if (inputManager != null) {
-            InputManager.setCurrent(inputManager);
+        java.util.concurrent.locks.ReentrantLock lock = EngineContext.getSceneLock();
+        lock.lock();
+        try {
+            EngineContext.setDeltaSec(dt);
+            if (inputManager != null) {
+                InputManager.setCurrent(inputManager);
+            }
+            camera.update();
+            SceneUpdater.updateFrame(collisionSystem, scene);
+            TimerManager.update();
+            ScreenShake.update();
+            AudioManager.processPendingSFX();
+        } finally {
+            lock.unlock();
         }
-        camera.update();
-        SceneUpdater.updateFrame(collisionSystem, scene);
-        TimerManager.update();
-        ScreenShake.update();
-        AudioManager.processPendingSFX();
+    }
+
+    /**
+     * Pauses or resumes a running game: the loop stops ticking and the particle
+     * simulation freezes, while frames keep rendering.
+     *
+     * @param loop   the running loop (ignored if null)
+     * @param paused true to pause, false to resume
+     */
+    public static void setPaused(GameLoop loop, boolean paused) {
+        if (loop != null) {
+            loop.setPaused(paused);
+        }
+        engine.particles.ParticleSimulator.setPaused(paused);
     }
 
     /**
@@ -103,6 +123,7 @@ public final class GameLoopRunner {
         if (loop != null) {
             loop.stop();
         }
+        engine.particles.ParticleSimulator.setPaused(false);
         ParticleEmitter.clear();
         AudioManager.stopMusic();
         AudioManager.stopAllSFX();

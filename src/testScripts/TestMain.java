@@ -73,29 +73,29 @@ public class TestMain {
     }
 
     private void testSettingsManager_AudioDirDefault() {
-        assertEqual("SettingsManager: default audioDir", "assets/audio/", SettingsManager.audioDir);
+        assertEqual("SettingsManager: default audioDir", "assets/audio/", engine.EngineSettings.audioDir);
     }
 
     private void testSettingsManager_ConfigureForStandalone() {
-        String originalAudioDir = SettingsManager.audioDir;
-        String originalTexturesDir = SettingsManager.texturesDir;
+        String originalAudioDir = engine.EngineSettings.audioDir;
+        String originalTexturesDir = engine.EngineSettings.texturesDir;
         try {
-            SettingsManager.configureForStandalone("exported_assets");
-            assertEqual("SettingsManager: audioDir after standalone", "exported_assets/audio/", SettingsManager.audioDir);
-            assertEqual("SettingsManager: texturesDir after standalone", "exported_assets/textures/", SettingsManager.texturesDir);
+            engine.EngineSettings.configureForStandalone("exported_assets");
+            assertEqual("SettingsManager: audioDir after standalone", "exported_assets/audio/", engine.EngineSettings.audioDir);
+            assertEqual("SettingsManager: texturesDir after standalone", "exported_assets/textures/", engine.EngineSettings.texturesDir);
         } finally {
-            SettingsManager.audioDir = originalAudioDir;
-            SettingsManager.texturesDir = originalTexturesDir;
+            engine.EngineSettings.audioDir = originalAudioDir;
+            engine.EngineSettings.texturesDir = originalTexturesDir;
         }
     }
 
     private void testSettingsManager_ConfigureForStandaloneTrailingSlash() {
-        String originalAudioDir = SettingsManager.audioDir;
+        String originalAudioDir = engine.EngineSettings.audioDir;
         try {
-            SettingsManager.configureForStandalone("exported_assets/");
-            assertEqual("SettingsManager: trailing slash stripped", "exported_assets/audio/", SettingsManager.audioDir);
+            engine.EngineSettings.configureForStandalone("exported_assets/");
+            assertEqual("SettingsManager: trailing slash stripped", "exported_assets/audio/", engine.EngineSettings.audioDir);
         } finally {
-            SettingsManager.audioDir = originalAudioDir;
+            engine.EngineSettings.audioDir = originalAudioDir;
         }
     }
 

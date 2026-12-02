@@ -79,8 +79,8 @@ public class TilemapEditorDialog extends JDialog {
     private static final int PALETTE_TILE_SIZE = 48;
     private static final int DEFAULT_MAP_W = 20;
     private static final int DEFAULT_MAP_H = 15;
-    private static final String TEXTURES_DIR = SettingsManager.texturesDir;
-    private static final String TILEMAP_CONFIGS_DIR = SettingsManager.tilemapConfigsDir;
+    private static final String TEXTURES_DIR = engine.EngineSettings.texturesDir;
+    private static final String TILEMAP_CONFIGS_DIR = engine.EngineSettings.tilemapConfigsDir;
 
     // ==========================================
     // LAYER DATA CLASS
@@ -1190,7 +1190,7 @@ public class TilemapEditorDialog extends JDialog {
         }
 
         // Ensure tilemaps directory exists
-        new File(SettingsManager.tilemapsDir).mkdirs();
+        new File(engine.EngineSettings.tilemapsDir).mkdirs();
 
         JFileChooser chooser = new JFileChooser(TILEMAP_CONFIGS_DIR);
         chooser.setDialogTitle("Save Layered Tilemap");
@@ -1339,13 +1339,13 @@ public class TilemapEditorDialog extends JDialog {
         EditorLayer layer = getActiveLayer();
         if (layer == null) return;
 
-        JFileChooser chooser = new JFileChooser(SettingsManager.tilemapsDir);
+        JFileChooser chooser = new JFileChooser(engine.EngineSettings.tilemapsDir);
         chooser.setDialogTitle("Select Tileset for Active Layer");
         chooser.setFileFilter(new FileNameExtensionFilter(
                 "Image Files (PNG, JPG)", "png", "jpg", "jpeg"));
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
             File selected = chooser.getSelectedFile();
-            String absTilemapsPath = new File(SettingsManager.tilemapsDir).getAbsolutePath();
+            String absTilemapsPath = new File(engine.EngineSettings.tilemapsDir).getAbsolutePath();
             String absFilePath = selected.getAbsolutePath();
             String relativePath;
             if (absFilePath.startsWith(absTilemapsPath)) {
@@ -1713,7 +1713,7 @@ public class TilemapEditorDialog extends JDialog {
         }
 
         // Fallback: tilemaps dir + path
-        File tilemapsFile = new File(SettingsManager.tilemapsDir + path);
+        File tilemapsFile = new File(engine.EngineSettings.tilemapsDir + path);
         if (tilemapsFile.exists()) {
             try {
                 return ImageIO.read(tilemapsFile);

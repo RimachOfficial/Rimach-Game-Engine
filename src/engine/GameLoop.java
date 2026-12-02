@@ -42,6 +42,7 @@ public class GameLoop {
 
     private final TickCallback updateCallback;
     private volatile boolean running = false;
+    private volatile boolean paused = false;
     private Thread thread;
 
     // FPS tracking
@@ -120,6 +121,22 @@ public class GameLoop {
      * Stops the game loop and cancels all pending timers.
      * Safe to call multiple times.
      */
+    /**
+     * Pauses or resumes the game. While paused no ticks run (scripts, timers and
+     * physics are frozen) but frames keep rendering. Resuming continues from the
+     * same state without replaying the paused time.
+     *
+     * @param paused true to pause, false to resume
+     */
+    public void setPaused(boolean paused) {
+        this.paused = paused;
+    }
+
+    /** True while the game is paused. */
+    public boolean isPaused() {
+        return paused;
+    }
+
     public void stop() {
         running = false;
         TimerManager.cancelAll();
@@ -162,12 +179,28 @@ public class GameLoop {
 
             boolean shouldRender = false;
 
+            if (paused) {
+                // Frozen: drop the elapsed time so resuming doesn't replay it,
+                // but keep drawing frames at the tick rate (HUDs, overlays).
+                if (delta >= 1.0) {
+                    delta = 0;
+                    shouldRender = true;
+                }
+            }
+
             // Fixed-timestep updates
-            while (delta >= 1.0) {
+            while (!paused && delta >= 1.0) {
                 long tickStartNanos = profilingEnabled ? System.nanoTime() : 0;
 
                 float deltaSec = (float) (NS_PER_TICK / 1000000000.0);
-                updateCallback.onTick(deltaSec);
+                // Each tick holds the scene lock so rendering never sees it half-updated
+                java.util.concurrent.locks.ReentrantLock sceneLock = EngineContext.getSceneLock();
+                sceneLock.lock();
+                try {
+                    updateCallback.onTick(deltaSec);
+                } finally {
+                    sceneLock.unlock();
+                }
                 delta -= 1.0;
                 shouldRender = true;
 

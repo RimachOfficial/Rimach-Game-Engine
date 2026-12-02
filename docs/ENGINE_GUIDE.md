@@ -51,12 +51,16 @@ src/
 │   ├── AudioManager.java    # Music/SFX playback + volume controls
 │   ├── Camera.java          # View transform, zoom, camera follow
 │   ├── ParticleEmitter.java # High-performance particle bursts
-│   ├── SpriteBatcher.java   # Texture batch rendering (used by PerformanceBenchmark)
+│   ├── SpriteBatcher.java   # Per-thread sprite batching for drawQuad
 │   ├── TextureManager.java  # Texture loading/caching
 │   ├── SceneRenderer.java   # Layered render pipeline
 │   ├── SceneUpdater.java    # Ordered update pipeline
 │   ├── SceneListener.java   # Observer interface for hierarchy changes
-│   ├── ParallelDispatcher.java / ParallelRenderer.java  # Multi-threaded update/render (used by PerformanceBenchmark)
+│   ├── ParallelRenderer.java   # Multi-threaded scene drawing (up to 4 threads)
+│   ├── ParallelDispatcher.java # Multi-threaded update phases (opt-in)
+│   ├── EngineLog.java       # Log lines (editor console or standard output)
+│   ├── EngineSettings.java  # Volumes and asset folders
+│   ├── EditorHooks.java     # Lets runtime code ask about the editor
 │   ├── math/                # BoundingBox, ColorUtils, GeometryUtils
 │   ├── collision/           # SpatialGrid, MovementResolver, TilemapCollider, ColliderEntry
 │   ├── pathfinding/         # AStarSolver, FlowField, Dir
@@ -375,6 +379,8 @@ ConsolePanel.clear();                        // Clear all text
 
 The console auto-clears each time Play Mode is entered.
 
+Engine and component code logs through `EngineLog.info("...")` instead. In the editor those lines appear in the console; in a standalone game or on a server they go to standard output. Use `EngineLog` in scripts that should also log outside the editor.
+
 ---
 
 ## 4. Native UI & Physics Components
@@ -482,7 +488,7 @@ Renders a textured sprite at the GameObject's position.
 | `offsetY` | `int` | 0 | Vertical offset |
 | `opacity` | `float` | 1.0 | Alpha (0.0–1.0) |
 
-Rendering routes through `ScriptObject.drawQuad(...)`, which draws the image directly with `Graphics2D.drawImage`. (It queues into the `SpriteBatcher` only while a batch is open, which `PerformanceBenchmark` uses.)
+Rendering routes through `ScriptObject.drawQuad(...)`. During a frame, the renderer opens a sprite batch around each script's `Render`, so the quad is queued in that thread's `SpriteBatcher` and drawn, in the order it was queued, when the script's `Render` returns. Outside a batch, `drawQuad` draws the image directly.
 
 ### AnimationComponent
 
@@ -631,6 +637,28 @@ Mark fields as `transient` to exclude them from both serialization and the inspe
 ```java
 public transient boolean isJumping = false;  // Runtime only — hidden from inspector
 ```
+
+Two annotations from the `engine` package change how a field is edited:
+
+```java
+@InspectorOptions({"TOP_LEFT", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_RIGHT"})
+public String anchor = "TOP_LEFT";      // Dropdown of these values
+
+@InspectorRange(min = 0f, max = 3f, step = 0.01f)
+public float hudScale = 1f;             // Slider from 0 to 3
+```
+
+### Optional Script Interfaces
+
+A script can implement these `engine` interfaces to hook into the engine without the editor or server knowing about it:
+
+| Interface | What it does |
+|---|---|
+| `ScreenSpaceRenderer` | `renderScreenSpace(scene, g2, viewX, viewY, viewW, viewH)` draws in screen space after the scene and lighting, for a HUD. It runs for scripts on active objects, in the editor and standalone. |
+| `PlayStopListener` | `onPlayStopped()` runs when Stop is pressed in the editor, so a script can clear static state. |
+| `engine.net.ServerReplicated` | Marker. The server copies scripts with it from the scene's player template onto each player that joins. |
+
+A script can also override `debugState()` to return a short text, such as `"Health[current=80/100]"`, that the server prints for entities with debug logging on.
 
 ### Real-World Reference: CoinCollector
 
@@ -817,7 +845,7 @@ Press the **▶ Play** button in the toolbar:
 
 1. **Check for unsaved changes** — prompts to save if dirty
 2. **Create backup** — auto-saves the current scene to `play_backup_scene.json`
-3. **Compile all scripts** — runs `javac` on every `.java` file in `src/userScripts/`
+3. **Compile all scripts** — runs `javac` on every `.java` file in `src/userScripts/` and `src/playerScripts/`
 4. **Reload the scene** — deserializes the backup, injecting freshly compiled classes
 5. **Discard old classloaders** — prevents Metaspace leaks (both `URLClassLoader` and `ScriptObjectAdapter.ScriptClassLoader` are refreshed)
 6. **Switch to Game Preview tab** — viewport shows the runtime rendering
@@ -847,7 +875,7 @@ During each tick, the engine:
 
 ### Pausing & Stopping
 
- - ⏸ Pause — ends the game loop and leaves the last frame on screen. Stop is disabled while paused. Pressing **Play** again runs the full Play sequence above on the current state: it is saved as the backup, scripts are recompiled, and the scene is reloaded. Values in public fields carry over; private script state, timers and particles start fresh. Pressing Stop after that reloads the saved scene file.
+ - ⏸ Pause — freezes the game: no updates run, timers and particles hold, and the last frame stays on screen. The button changes to **▶ Resume** and the toolbar turns yellow. Resume continues exactly where the game stopped, with all script state intact. Stop works while paused.
  - ⏹ Stop — stops the game loop and **reloads the original scene** from disk, discarding any runtime changes
 
 ### Hot-Reloading
@@ -957,7 +985,7 @@ for (GameObject other : Main.activeScene.GetGameObjects()) {
    ```
 3. **Use render layers wisely** — objects are sorted by layer each frame when any layer changes. Changing layers frequently triggers re-sorts
 4. **Transient for runtime state** — mark fields `transient` to reduce JSON file size and prevent serialization of derived values
-5. **Directory-specific scripts** — the `ScriptClassLoader` loads packages starting with `userScripts.` or `playerScripts.` from `bin/`, but `ScriptCompiler.compileAll()` only compiles `src/userScripts/`. Keep hot-reloadable code in `userScripts`
+5. **Directory-specific scripts** — `ScriptCompiler.compileAll()` compiles `src/userScripts/` and `src/playerScripts/`, and the `ScriptClassLoader` loads both packages fresh from `bin/`, so scripts in either folder hot-reload
 
 ### Script Organization
 

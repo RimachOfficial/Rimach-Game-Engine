@@ -136,7 +136,8 @@ public class GamePanel extends JPanel {
         editorToolbar.setBackground(Color.DARK_GRAY);
 
         javax.swing.JButton playBtn = new javax.swing.JButton("\u25B6 Play");
-        javax.swing.JButton pauseBtn = new javax.swing.JButton("\u23F8 Pause");
+        javax.swing.JButton pauseBtn = new javax.swing.JButton(PAUSE_LABEL);
+        pauseButton = pauseBtn;
         javax.swing.JButton stopBtn = new javax.swing.JButton("\u23F9 Stop");
 
         pauseBtn.setEnabled(false);
@@ -196,16 +197,14 @@ public class GamePanel extends JPanel {
         });
 
         pauseBtn.addActionListener(e -> {
-            boolean wasNetworkSession = restoreSceneOnStop;
-            stopGame();
-            playBtn.setEnabled(true);
-            pauseBtn.setEnabled(false);
-            stopBtn.setEnabled(false);
-            editorToolbar.setBackground(new Color(100, 100, 40));
-            // Network sessions were restored to the on-disk scene — return to the editor tab.
-            if (wasNetworkSession && Main.getViewportTabs() != null) {
-                Main.getViewportTabs().setSelectedIndex(0);
-            }
+            if (gameLoop == null || !gameLoop.isRunning()) return;
+            // Freeze or continue the running game in place: scripts, timers,
+            // physics and particles keep their state; the last frame stays drawn.
+            boolean pause = !gameLoop.isPaused();
+            GameLoopRunner.setPaused(gameLoop, pause);
+            pauseBtn.setText(pause ? RESUME_LABEL : PAUSE_LABEL);
+            editorToolbar.setBackground(pause ? new Color(100, 100, 40) : new Color(100, 40, 40));
+            this.requestFocusInWindow();
         });
 
         stopBtn.addActionListener(e -> {
@@ -448,6 +447,12 @@ public class GamePanel extends JPanel {
         }
     }
 
+    private static final String PAUSE_LABEL = "\u23F8 Pause";
+    private static final String RESUME_LABEL = "\u25B6 Resume";
+
+    /** The toolbar's Pause/Resume button (its label is reset when play stops). */
+    private javax.swing.JButton pauseButton;
+
     public void startGame() {
         if (gameLoop != null && gameLoop.isRunning())
             return;
@@ -582,6 +587,9 @@ public class GamePanel extends JPanel {
 
     public void stopGame() {
         fpsTracker.reset();
+        if (pauseButton != null) {
+            pauseButton.setText(PAUSE_LABEL);
+        }
         GameLoopRunner.stop(gameLoop, () -> {
             gameLoop = null;
             // Disconnect any in-editor networked client
@@ -607,16 +615,8 @@ public class GamePanel extends JPanel {
                 }
             }
 
-            // Use reflection to call clearAll() on any class named "EnemyAI"
-            // in the classpath, avoiding a compile-time dependency on any
-            // specific user script package.
-            try {
-                Class<?> enemyClass = Class.forName("userScripts.EnemyAI");
-                java.lang.reflect.Method clearMethod = enemyClass.getMethod("clearAll");
-                clearMethod.invoke(null);
-            } catch (Exception ignored) {
-                // No EnemyAI class found on the classpath — nothing to clear
-            }
+            // Let scripts clean up shared state (e.g. static lists) before the next run
+            engine.ScriptHooks.notifyPlayStopped(main.Main.activeScene);
         });
     }
 
@@ -628,7 +628,7 @@ public class GamePanel extends JPanel {
     }
 
     public void AddLabelToScreen(String t, components.UILabelComponent targetScript) {
-        new TextDisplay(t, targetScript);
+        engine.TypewriterEffect.start(t, shown -> targetScript.text = shown);
     }
 
     private void compileAllScripts() {
@@ -813,13 +813,13 @@ public class GamePanel extends JPanel {
             engine.DebugOverlay.render(g2, fpsTracker, gameLoop);
         }
 
-        // Survival HUD — same post-blit panel-space system as DebugOverlay:
+        // Screen-space HUDs (ScreenSpaceRenderer scripts) — same post-blit system as DebugOverlay:
         // crisp at every window resolution, anchored/clamped inside the
         // letterboxed camera-view rect. The scene is passed explicitly (the
         // same one being drawn) so the HUD instance the inspector edits is
         // exactly the one rendered — a hidden EngineContext lookup can point
         // at a stale scene instance.
-        userScripts.SurvivalHUDScript.renderScreenSpace(
+        engine.ScriptHooks.renderScreenSpace(
                 main.Main.activeScene, g2, drawX, drawY, drawW, drawH);
     }
 }

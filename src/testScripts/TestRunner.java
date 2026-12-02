@@ -139,6 +139,13 @@ public class TestRunner {
         }
 
         try {
+            runTest("TestEngineDesign", TestEngineDesign.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestEngineDesign failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
+        try {
             runTest("PerformanceBenchmark", PerformanceBenchmark.class, filter);
         } catch (Exception e) {
             System.err.println("ERROR: PerformanceBenchmark failed to run: " + e.getMessage());

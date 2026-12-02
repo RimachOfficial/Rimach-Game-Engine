@@ -64,7 +64,7 @@ public class ExportValidator {
         System.out.println("");
 
         // Configure asset paths like StandalonePlayer
-        SettingsManager.configureForStandalone(assetsRoot);
+        engine.EngineSettings.configureForStandalone(assetsRoot);
 
         // === 1. Load scene ===
         System.out.print("[1/4] Loading scene... ");

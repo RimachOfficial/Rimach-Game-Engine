@@ -135,6 +135,15 @@ public final class ParticleSimulator {
     }
 
     public static boolean isRunning() { return running.get(); }
+
+    /** While paused, particles keep their positions and lifetimes. */
+    private static volatile boolean paused = false;
+
+    /** Pauses or resumes the particle simulation. */
+    public static void setPaused(boolean value) { paused = value; }
+
+    /** True while the particle simulation is paused. */
+    public static boolean isPaused() { return paused; }
     public static ParticleSnapshot getCurrentSnapshot() { return currentSnapshot; }
     public static void setCurrentSnapshot(ParticleSnapshot snap) { currentSnapshot = snap; }
     public static Random getRng() { return rng; }
@@ -144,7 +153,7 @@ public final class ParticleSimulator {
     // ==========================================
 
     private static void tick() {
-        if (!running.get()) return;
+        if (!running.get() || paused) return;
 
         // Drain spawn queue into SoA
         float[] spawn;

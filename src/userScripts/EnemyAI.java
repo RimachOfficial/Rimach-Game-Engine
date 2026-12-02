@@ -5,6 +5,7 @@ import engine.GameObject;
 import engine.MathUtils;
 import engine.Pathfinding;
 import engine.ScriptObject;
+import engine.PlayStopListener;
 import engine.pathfinding.FlowField;
 import engine.pathfinding.FlowField.Dir;
 import java.awt.Color;
@@ -27,7 +28,7 @@ import engine.EngineContext;
  * consistent across both client (60 Hz) and server (20 Hz) ticks.
  * </p>
  */
-public class EnemyAI implements ScriptObject {
+public class EnemyAI implements ScriptObject, PlayStopListener {
 
     // ==========================================
     // INSPECTOR VARIABLES
@@ -156,6 +157,17 @@ public class EnemyAI implements ScriptObject {
      * without this they leak into separation logic and the chase field becomes
      * stale for the new scene's tilemap).
      */
+    /** Clears the shared enemy state when play stops in the editor. */
+    @Override
+    public void onPlayStopped() {
+        clearAll();
+    }
+
+    @Override
+    public String debugState() {
+        return "EnemyAI[aiState=" + aiState + "]";
+    }
+
     public static void clearAll() {
         allZombies.clear();
         chaseField = null;

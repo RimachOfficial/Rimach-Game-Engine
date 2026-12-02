@@ -44,7 +44,20 @@ public final class EngineContext {
      */
     private static Consumer<GameObject> serverSideComponentFactory;
 
+    /**
+     * Held while the scene is updated and while it is drawn, so a frame never
+     * sees a half-finished update (for example an object list that is being
+     * added to). Game loop ticks, the server tick and scene rendering take it.
+     */
+    private static final java.util.concurrent.locks.ReentrantLock sceneLock =
+        new java.util.concurrent.locks.ReentrantLock();
+
     private EngineContext() {}
+
+    /** The lock shared by scene updates and scene rendering. */
+    public static java.util.concurrent.locks.ReentrantLock getSceneLock() {
+        return sceneLock;
+    }
 
     /**
      * Initialises the engine context with the given collision system and

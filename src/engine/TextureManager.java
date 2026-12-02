@@ -1,7 +1,5 @@
 package engine;
 
-import main.ConsolePanel;
-import main.SettingsManager;
 
 import javax.imageio.ImageIO;
 import java.awt.image.BufferedImage;
@@ -57,7 +55,7 @@ public final class TextureManager {
                     } else if (val instanceof TextureEntry) {
                         ((TextureEntry) val).dispose();
                     }
-                    ConsolePanel.writeLine("TextureManager: LRU evicted '" + eldest.getKey()
+                    EngineLog.info("TextureManager: LRU evicted '" + eldest.getKey()
                         + "' (cache size: " + size() + ")");
                     return true;
                 }
@@ -80,7 +78,7 @@ public final class TextureManager {
      * @param path relative path to the texture file (e.g. "player/idle.png")
      * @return the loaded BufferedImage, or null if the file could not be loaded
      */
-    public static BufferedImage loadTexture(String path) {
+    public static synchronized BufferedImage loadTexture(String path) {
         return loadTexture(path, false);
     }
 
@@ -96,7 +94,7 @@ public final class TextureManager {
      * @param generateMipmaps if true, generate a scaled-down mip chain
      * @return the loaded BufferedImage (full resolution), or null on failure
      */
-    public static BufferedImage loadTexture(String path, boolean generateMipmaps) {
+    public static synchronized BufferedImage loadTexture(String path, boolean generateMipmaps) {
         if (path == null || path.isEmpty()) return null;
 
         // Return cached version if exists
@@ -112,11 +110,11 @@ public final class TextureManager {
         }
 
         // Build absolute path from the configured textures directory
-        String fullPath = SettingsManager.texturesDir + path;
+        String fullPath = engine.EngineSettings.texturesDir + path;
         File file = new File(fullPath);
 
         if (!file.exists()) {
-            ConsolePanel.writeLine("TextureManager: File not found: " + fullPath);
+            EngineLog.info("TextureManager: File not found: " + fullPath);
             textureCache.put(path, null); // Cache null to avoid repeated failed lookups
             return null;
         }
@@ -124,7 +122,7 @@ public final class TextureManager {
         try {
             BufferedImage image = ImageIO.read(file);
             if (image == null) {
-                ConsolePanel.writeLine("TextureManager: Failed to decode image (unsupported format?): " + fullPath);
+                EngineLog.info("TextureManager: Failed to decode image (unsupported format?): " + fullPath);
                 textureCache.put(path, null);
                 return null;
             }
@@ -137,7 +135,7 @@ public final class TextureManager {
             }
             return image;
         } catch (IOException e) {
-            ConsolePanel.writeLine("TextureManager: IO error loading " + fullPath + ": " + e.getMessage());
+            EngineLog.info("TextureManager: IO error loading " + fullPath + ": " + e.getMessage());
             textureCache.put(path, null);
             return null;
         }
@@ -157,7 +155,7 @@ public final class TextureManager {
      * @param path the relative texture path used during loading
      * @return the cached BufferedImage (full resolution), or null
      */
-    public static BufferedImage getTexture(String path) {
+    public static synchronized BufferedImage getTexture(String path) {
         if (path == null || path.isEmpty()) return null;
         Object cached = textureCache.get(path);
         if (cached instanceof BufferedImage) {
@@ -177,7 +175,7 @@ public final class TextureManager {
      * @param path relative path to the texture file
      * @return the BufferedImage (full resolution), or null if loading failed
      */
-    public static BufferedImage getOrLoadTexture(String path) {
+    public static synchronized BufferedImage getOrLoadTexture(String path) {
         BufferedImage img = getTexture(path);
         if (img != null) return img;
         return loadTexture(path, false);
@@ -196,7 +194,7 @@ public final class TextureManager {
      * @return a BufferedImage at the nearest mip level, or the full image if
      *         no mipmaps are available
      */
-    public static BufferedImage getOrLoadTexture(String path, float requestedScale) {
+    public static synchronized BufferedImage getOrLoadTexture(String path, float requestedScale) {
         if (path == null || path.isEmpty()) return null;
 
         Object cached = textureCache.get(path);
@@ -232,7 +230,7 @@ public final class TextureManager {
      *
      * @param relativeDirPath subdirectory relative to {@link SettingsManager#texturesDir}
      */
-    public static void preloadDirectory(String relativeDirPath) {
+    public static synchronized void preloadDirectory(String relativeDirPath) {
         preloadDirectory(relativeDirPath, false);
     }
 
@@ -242,11 +240,11 @@ public final class TextureManager {
      * @param relativeDirPath subdirectory relative to {@link SettingsManager#texturesDir}
      * @param generateMipmaps if true, generate mip chains for each loaded texture
      */
-    public static void preloadDirectory(String relativeDirPath, boolean generateMipmaps) {
-        String dirPath = SettingsManager.texturesDir + relativeDirPath;
+    public static synchronized void preloadDirectory(String relativeDirPath, boolean generateMipmaps) {
+        String dirPath = engine.EngineSettings.texturesDir + relativeDirPath;
         File dir = new File(dirPath);
         if (!dir.isDirectory()) {
-            ConsolePanel.writeLine("TextureManager: Directory not found: " + dirPath);
+            EngineLog.info("TextureManager: Directory not found: " + dirPath);
             return;
         }
 
@@ -264,7 +262,7 @@ public final class TextureManager {
                     : relativeDirPath + "/" + file.getName();
             if (loadTexture(relativePath, generateMipmaps) != null) count++;
         }
-        ConsolePanel.writeLine("TextureManager: Preloaded " + count + " textures from " + relativeDirPath);
+        EngineLog.info("TextureManager: Preloaded " + count + " textures from " + relativeDirPath);
     }
 
     // ==========================================
@@ -276,7 +274,7 @@ public final class TextureManager {
      *
      * @param path the relative path of the texture to remove
      */
-    public static void unloadTexture(String path) {
+    public static synchronized void unloadTexture(String path) {
         if (path == null) return;
         Object removed = textureCache.remove(path);
         if (removed instanceof BufferedImage) {
@@ -290,7 +288,7 @@ public final class TextureManager {
      * Clears the entire texture cache. All textures will be reloaded from disk on next access.
      * Call this if textures on disk have changed and need to be refreshed.
      */
-    public static void clearCache() {
+    public static synchronized void clearCache() {
         for (Object val : textureCache.values()) {
             if (val instanceof BufferedImage) {
                 ((BufferedImage) val).flush();
@@ -304,7 +302,7 @@ public final class TextureManager {
     /**
      * Returns the number of textures currently cached.
      */
-    public static int getCacheSize() {
+    public static synchronized int getCacheSize() {
         return textureCache.size();
     }
 

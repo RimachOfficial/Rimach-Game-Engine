@@ -9,10 +9,10 @@ import java.util.List;
  * A simple sprite batching utility that collects draw calls per frame and
  * flushes them in a single {@link Graphics2D} pass.
  * <p>
- * Scripts that render many quads with the same texture can push them to this
- * batcher instead of calling {@code g2.drawImage} directly. The batcher groups
- * draw calls by texture to minimise state changes, then draws each group
- * sequentially during {@link #flush(Graphics2D)}.
+ * Scripts that render many quads can push them to this batcher instead of
+ * calling {@code g2.drawImage} directly; {@link #flush(Graphics2D)} then draws
+ * them in the order they were queued. Each thread has its own batcher, so the
+ * render threads of {@link ParallelRenderer} never share a queue.
  * </p>
  *
  * <p>Usage:
@@ -27,8 +27,9 @@ import java.util.List;
  *
  * <p>The batcher respects the order in which quads are submitted. To use it
  * from a {@link ScriptObject#Render(Graphics2D, GameObject)} implementation,
- * get the batcher via {@link #getInstance()}, call {@link #begin()} once per
- * frame (called from {@link ParallelRenderer}), then push quads with
+ * get the batcher via {@link #getInstance()} (or call
+ * {@link ScriptObject#drawQuad}); {@link ParallelRenderer} begins a batch before
+ * each script's Render and flushes it right after, then push quads with
  * {@link #draw(BufferedImage, int, int, int, int, int, int, int, int)} and
  * optionally {@link #draw(BufferedImage, int, int, float)}.
  * </p>
@@ -41,7 +42,8 @@ import java.util.List;
  */
 public final class SpriteBatcher {
 
-    private static final SpriteBatcher INSTANCE = new SpriteBatcher();
+    /** One batcher per thread, so render threads never share a queue. */
+    private static final ThreadLocal<SpriteBatcher> INSTANCE = ThreadLocal.withInitial(SpriteBatcher::new);
 
     /** Whether a batch is currently being collected. */
     private boolean batching = false;
@@ -52,10 +54,10 @@ public final class SpriteBatcher {
     private SpriteBatcher() {}
 
     /**
-     * Returns the singleton batcher instance.
+     * Returns this thread's batcher.
      */
     public static SpriteBatcher getInstance() {
-        return INSTANCE;
+        return INSTANCE.get();
     }
 
     // ==========================================
@@ -96,13 +98,7 @@ public final class SpriteBatcher {
     public void flush(Graphics2D g2) {
         if (!batching || commands.isEmpty()) return;
 
-        // Sort by texture identity hash to batch consecutive same-texture draws
-        // (identityHashCode, not equals(), since we want same-object batching)
-        commands.sort((a, b) -> Integer.compare(
-            System.identityHashCode(a.texture),
-            System.identityHashCode(b.texture)));
-
-        // Draw — same-texture commands are now adjacent, reducing state changes
+        // Draw in the order queued, so overlapping sprites keep their layering
         for (DrawCommand cmd : commands) {
             g2.drawImage(
                 cmd.texture,

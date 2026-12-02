@@ -27,6 +27,18 @@ public class TestAssetDatabase {
     public void run() {
         results.add("=== TestAssetDatabase ===");
 
+        createFixtures();
+        try {
+            runChecks();
+        } finally {
+            removeFixtures();
+            AssetDatabase.forceRefresh();
+        }
+
+        results.add("Passed: " + passed + "/" + (passed + failed));
+    }
+
+    private void runChecks() {
         AssetDatabase.forceRefresh();
 
         testTexturesContainPlayerSheet();
@@ -37,8 +49,60 @@ public class TestAssetDatabase {
         testMusicFolderCreated();
         testImportAndRemoveRoundTrip();
         testNoneItemSentinel();
+    }
 
-        results.add("Passed: " + passed + "/" + (passed + failed));
+    // ==========================================
+    // FIXTURES
+    // ==========================================
+
+    /** Fixture files this run created (only these are deleted afterwards). */
+    private final List<File> createdFixtures = new ArrayList<>();
+    /** Folders this run created (deleted afterwards if left empty). */
+    private final List<File> createdDirs = new ArrayList<>();
+
+    /**
+     * Creates small placeholder files for the demo assets the checks look for.
+     * The scan only matches file extensions, so the contents don't matter.
+     * Files that already exist are left alone, so the suite passes on a fresh
+     * clone and never changes real project assets.
+     */
+    private void createFixtures() {
+        createFixture(Category.TEXTURES, "playerSpriteSheet.png");
+        createFixture(Category.SFX, "mixkit-fairy-arcade-sparkle-866.wav");
+        createFixture(Category.TILEMAPS, "Texture/TX Tileset Grass.png");
+        createFixture(Category.TILEMAP_CONFIGS, "layered_tilemap_20x15.json");
+        createFixture(Category.SLICING_CONFIGS, "playerSpriteSheet_slicing.json");
+    }
+
+    private void createFixture(Category cat, String relativePath) {
+        File file = new File(cat.getBaseDir(), relativePath);
+        if (file.exists()) return;
+        for (File d = file.getParentFile(); d != null && !d.exists(); d = d.getParentFile()) {
+            if (!createdDirs.contains(d)) createdDirs.add(d);
+        }
+        try {
+            file.getParentFile().mkdirs();
+            try (FileWriter w = new FileWriter(file)) {
+                w.write(relativePath.endsWith(".json") ? "{}" : "test fixture");
+            }
+            createdFixtures.add(file);
+        } catch (IOException e) {
+            results.add("  NOTE: could not create fixture " + file + ": " + e.getMessage());
+        }
+    }
+
+    private void removeFixtures() {
+        for (File f : createdFixtures) {
+            f.delete();
+        }
+        createdFixtures.clear();
+        // Deepest folders first, so a parent is only checked once its children are gone
+        createdDirs.sort((a, b) -> b.getPath().length() - a.getPath().length());
+        for (File d : createdDirs) {
+            String[] left = d.list();
+            if (left != null && left.length == 0) d.delete();
+        }
+        createdDirs.clear();
     }
 
     public List<String> getResults() { return results; }

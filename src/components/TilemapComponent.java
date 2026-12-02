@@ -15,7 +15,6 @@ import java.io.FileReader;
 import java.io.IOException;
 import java.util.List;
 import javax.imageio.ImageIO;
-import main.SettingsManager;
 
 /**
  * Renders a tiled map from grid data loaded from an external JSON file.
@@ -115,7 +114,7 @@ public class TilemapComponent implements ScriptObject {
      * Resolves a tilemap file path against multiple possible base directories.
      * Tries, in order:
      *  1. The path as-is (absolute or relative to CWD)
-     *  2. Just the filename against SettingsManager.tilemapConfigsDir
+     *  2. Just the filename against engine.EngineSettings.tilemapConfigsDir
      *  3. The stripped path (without "assets/tilemap_configs/" prefix) against configsDir
      *  4. Relative to hardcoded "assets/tilemap_configs/"
      *
@@ -132,7 +131,7 @@ public class TilemapComponent implements ScriptObject {
         File f = new File(path);
         if (f.exists()) return f;
 
-        String configsDir = main.SettingsManager.tilemapConfigsDir;
+        String configsDir = engine.EngineSettings.tilemapConfigsDir;
         String justName = new java.io.File(path).getName();
 
         // 2. Try just the filename against the configured tilemap configs dir.
@@ -198,13 +197,13 @@ public class TilemapComponent implements ScriptObject {
             TilemapData data = gson.fromJson(reader, TilemapData.class);
             if (data != null && data.isValid()) {
                 this.tilemapData = data;
-                main.ConsolePanel.writeLine("TilemapComponent: Loaded single-layer tilemap from " + resolvedPath
+                engine.EngineLog.info("TilemapComponent: Loaded single-layer tilemap from " + resolvedPath
                     + " (" + data.mapWidth + "x" + data.mapHeight + " tiles, "
                     + data.tileWidth + "x" + data.tileHeight + "px)");
                 return;
             }
         } catch (IOException e) {
-            main.ConsolePanel.writeLine("TilemapComponent: Failed to load tilemap file: " + resolvedPath
+            engine.EngineLog.info("TilemapComponent: Failed to load tilemap file: " + resolvedPath
                 + " — " + e.getMessage());
             this.tilemapData = null;
             return;
@@ -222,15 +221,15 @@ public class TilemapComponent implements ScriptObject {
                         layerTilesetImages[i] = loadTilesetImage(layeredData.layers.get(i).tileSetTexturePath);
                     }
                 }
-                main.ConsolePanel.writeLine("TilemapComponent: Loaded layered tilemap from " + resolvedPath
+                engine.EngineLog.info("TilemapComponent: Loaded layered tilemap from " + resolvedPath
                     + " (" + layeredData.layers.size() + " layers, "
                     + layeredData.mapWidth + "x" + layeredData.mapHeight + " tiles)");
                 return;
             } else {
-                main.ConsolePanel.writeLine("TilemapComponent: Invalid or empty layered tilemap data in " + resolvedPath);
+                engine.EngineLog.info("TilemapComponent: Invalid or empty layered tilemap data in " + resolvedPath);
             }
         } catch (IOException e) {
-            main.ConsolePanel.writeLine("TilemapComponent: Failed to load layered tilemap file: " + resolvedPath
+            engine.EngineLog.info("TilemapComponent: Failed to load layered tilemap file: " + resolvedPath
                 + " — " + e.getMessage());
         }
 
@@ -294,19 +293,19 @@ public class TilemapComponent implements ScriptObject {
                 try {
                     return ImageIO.read(file);
                 } catch (IOException e) {
-                    main.ConsolePanel.writeLine("TilemapComponent: Failed to load tileset (abs): " + path);
+                    engine.EngineLog.info("TilemapComponent: Failed to load tileset (abs): " + path);
                 }
             }
             return null;
         }
 
         // Relative path — try tilemaps dir first (textures live alongside the tilemap config)
-        File tilemapsFile = new File(SettingsManager.tilemapsDir + path);
+        File tilemapsFile = new File(engine.EngineSettings.tilemapsDir + path);
         if (tilemapsFile.exists()) {
             try {
                 return ImageIO.read(tilemapsFile);
             } catch (IOException e) {
-                main.ConsolePanel.writeLine("TilemapComponent: Failed to load tileset (tilemaps): " + path);
+                engine.EngineLog.info("TilemapComponent: Failed to load tileset (tilemaps): " + path);
             }
         }
 

@@ -1,5 +1,6 @@
 package userScripts;
 
+import engine.EditorHooks;
 import components.UIColliderComponent;
 import engine.GameObject;
 import engine.Scene;
@@ -7,7 +8,6 @@ import engine.ScriptObject;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import main.ConsolePanel;
-import main.EditorHooks;
 import main.Main;
 import engine.EngineContext;
 

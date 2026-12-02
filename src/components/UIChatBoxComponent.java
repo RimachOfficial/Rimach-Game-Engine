@@ -8,9 +8,8 @@ import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
-import main.EditorHooks;
-import main.Main;
-import main.TextDisplay;
+import engine.EditorHooks;
+import engine.TypewriterEffect;
 
 public class UIChatBoxComponent implements ScriptObject {
     
@@ -41,9 +40,8 @@ public class UIChatBoxComponent implements ScriptObject {
             // Guard with EditorHooks so a standalone JVM never initializes
             // main.Main (which deadlocks against Swing's AWTTreeLock on the
             // first render of a networked client window).
-            if (EditorHooks.isEditorActive() && Main.getViewportTabs() != null
-                    && Main.getViewportTabs().getSelectedIndex() == 1) {
-                new TextDisplay(fullText, this);
+            if (EditorHooks.isGamePreviewVisible()) {
+                TypewriterEffect.start(fullText, shown -> currentText = shown);
             } else {
                 currentText = fullText; // Show full text immediately in standalone
             }
@@ -53,8 +51,7 @@ public class UIChatBoxComponent implements ScriptObject {
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
         // Reset lifecycle in Editor view. Standalone never touches main.Main.
-        if (EditorHooks.isEditorActive() && Main.getViewportTabs() != null
-                && Main.getViewportTabs().getSelectedIndex() == 0) {
+        if (EditorHooks.isSceneEditorVisible()) {
             effectStarted = false;
             currentText = fullText;
         } else if (!EditorHooks.isEditorActive()) {

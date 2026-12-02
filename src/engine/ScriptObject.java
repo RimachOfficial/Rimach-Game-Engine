@@ -98,6 +98,17 @@ public interface ScriptObject {
     default int getRenderOrder() { return 0; }
 
     // ==========================================
+    // DIAGNOSTICS
+    // ==========================================
+
+    /**
+     * A short description of this script's state for server debug logs, or
+     * {@code null} to log nothing. Printed each tick for networked objects
+     * whose {@code NetworkIdentity.showDebug} is on.
+     */
+    default String debugState() { return null; }
+
+    // ==========================================
     // NETWORK SYNCHRONIZATION
     // ==========================================
 

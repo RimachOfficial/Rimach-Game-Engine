@@ -3,7 +3,6 @@ package engine.scene;
 import engine.GameObject;
 import engine.Scene;
 import engine.ScriptObject;
-import main.ConsolePanel;
 
 /**
  * Centralized scene query utilities.
@@ -31,12 +30,12 @@ public final class SceneQuery {
      */
     public static GameObject find(Scene scene, String name) {
         if (scene == null) {
-            ConsolePanel.writeLine("SceneQuery.find: No active scene.");
+            engine.EngineLog.info("SceneQuery.find: No active scene.");
             return null;
         }
         GameObject obj = scene.findGameObject(name);
         if (obj == null) {
-            ConsolePanel.writeLine("SceneQuery.find: Object '" + name + "' not found in scene.");
+            engine.EngineLog.info("SceneQuery.find: Object '" + name + "' not found in scene.");
         }
         return obj;
     }
@@ -56,7 +55,7 @@ public final class SceneQuery {
         if (obj == null) return null;
         T component = obj.GetComponent(componentType);
         if (component == null) {
-            ConsolePanel.writeLine("SceneQuery.findComponent: Component '"
+            engine.EngineLog.info("SceneQuery.findComponent: Component '"
                 + componentType.getSimpleName() + "' not found on '" + objectName + "'.");
         }
         return component;
@@ -75,7 +74,7 @@ public final class SceneQuery {
         try {
             Class<?> clazz = Class.forName(className);
             if (!ScriptObject.class.isAssignableFrom(clazz)) {
-                ConsolePanel.writeLine("SceneQuery.findComponent: Class '"
+                engine.EngineLog.info("SceneQuery.findComponent: Class '"
                     + className + "' does not implement ScriptObject.");
                 return null;
             }
@@ -83,7 +82,7 @@ public final class SceneQuery {
             Class<? extends ScriptObject> scriptClass = (Class<? extends ScriptObject>) clazz;
             return findComponent(scene, objectName, scriptClass);
         } catch (ClassNotFoundException e) {
-            ConsolePanel.writeLine("SceneQuery.findComponent: Class '"
+            engine.EngineLog.info("SceneQuery.findComponent: Class '"
                 + className + "' not found.");
             return null;
         }

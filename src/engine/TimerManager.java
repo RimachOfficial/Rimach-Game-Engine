@@ -15,7 +15,7 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * <p>Usage in a script:
  * <pre>{@code
  * // One-shot delay:
- * TimerManager.delay(1.5f, () -> ConsolePanel.writeLine("Boom!"));
+ * TimerManager.delay(1.5f, () -> EngineLog.info("Boom!"));
  * 
  * // Repeating timer:
  * int handle = TimerManager.repeat(0.5f, () -> enemy.respawn());

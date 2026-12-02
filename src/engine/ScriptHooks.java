@@ -1,0 +1,55 @@
+package engine;
+
+import java.awt.Graphics2D;
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * Calls the optional script interfaces ({@link ScreenSpaceRenderer},
+ * {@link PlayStopListener}) on every script in a scene, so launchers and the
+ * editor never need to know about a particular game's scripts.
+ */
+public final class ScriptHooks {
+
+    private ScriptHooks() {}
+
+    /**
+     * Draws every screen-space HUD on an active object, in scene order.
+     */
+    public static void renderScreenSpace(Scene scene, Graphics2D g2,
+                                         int viewX, int viewY, int viewW, int viewH) {
+        if (scene == null || g2 == null || viewW <= 0 || viewH <= 0) return;
+        for (GameObject obj : snapshot(scene)) {
+            if (!obj.isActive()) continue;
+            for (ScriptObject script : new ArrayList<>(obj.getGameObjectScripts())) {
+                if (script instanceof ScreenSpaceRenderer) {
+                    ((ScreenSpaceRenderer) script).renderScreenSpace(scene, g2, viewX, viewY, viewW, viewH);
+                }
+            }
+        }
+    }
+
+    /**
+     * Tells every script that play has stopped, including scripts on inactive objects.
+     */
+    public static void notifyPlayStopped(Scene scene) {
+        if (scene == null) return;
+        for (GameObject obj : snapshot(scene)) {
+            for (ScriptObject script : new ArrayList<>(obj.getGameObjectScripts())) {
+                if (script instanceof PlayStopListener) {
+                    try {
+                        ((PlayStopListener) script).onPlayStopped();
+                    } catch (RuntimeException e) {
+                        EngineLog.info("ScriptHooks: " + script.getClass().getSimpleName()
+                            + ".onPlayStopped failed: " + e);
+                    }
+                }
+            }
+        }
+    }
+
+    private static List<GameObject> snapshot(Scene scene) {
+        List<GameObject> all = scene.getAllGameObjectsFlat();
+        return all != null ? new ArrayList<>(all) : new ArrayList<>();
+    }
+}

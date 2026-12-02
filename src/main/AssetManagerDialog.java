@@ -875,7 +875,7 @@ public class AssetManagerDialog extends JDialog {
         BufferedImage img = TextureManager.getOrLoadTexture(path);
         if (img != null) return img;
 
-        File texturesFile = new File(SettingsManager.texturesDir + path);
+        File texturesFile = new File(engine.EngineSettings.texturesDir + path);
         if (texturesFile.exists()) {
             try {
                 return ImageIO.read(texturesFile);
@@ -918,7 +918,7 @@ public class AssetManagerDialog extends JDialog {
         BufferedImage img = TextureManager.getOrLoadTexture(path);
         if (img != null) return img;
 
-        File texturesFile = new File(SettingsManager.texturesDir + path);
+        File texturesFile = new File(engine.EngineSettings.texturesDir + path);
         if (texturesFile.exists()) {
             try {
                 return ImageIO.read(texturesFile);
@@ -927,7 +927,7 @@ public class AssetManagerDialog extends JDialog {
             }
         }
 
-        File tilemapsFile = new File(SettingsManager.tilemapsDir + path);
+        File tilemapsFile = new File(engine.EngineSettings.tilemapsDir + path);
         if (tilemapsFile.exists()) {
             try {
                 return ImageIO.read(tilemapsFile);

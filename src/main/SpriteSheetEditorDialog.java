@@ -475,13 +475,13 @@ public class SpriteSheetEditorDialog extends JDialog {
     // ==========================================
 
     private void browseTexture() {
-        JFileChooser chooser = new JFileChooser(SettingsManager.texturesDir);
+        JFileChooser chooser = new JFileChooser(engine.EngineSettings.texturesDir);
         chooser.setDialogTitle("Select Sprite Sheet");
         chooser.setFileFilter(new FileNameExtensionFilter(
                 "Image Files (PNG, JPG)", "png", "jpg", "jpeg"));
         if (chooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
             File selected = chooser.getSelectedFile();
-            String absTexturesPath = new File(SettingsManager.texturesDir).getAbsolutePath();
+            String absTexturesPath = new File(engine.EngineSettings.texturesDir).getAbsolutePath();
             String absFilePath = selected.getAbsolutePath();
             String relativePath;
             if (absFilePath.startsWith(absTexturesPath)) {
@@ -512,7 +512,7 @@ public class SpriteSheetEditorDialog extends JDialog {
             ConsolePanel.writeLine("SpriteSheetEditor: Loaded texture: " + path);
         } else {
             // Fallback: try direct file path
-            String fullPath = SettingsManager.texturesDir + path;
+            String fullPath = engine.EngineSettings.texturesDir + path;
             File file = new File(fullPath);
             if (file.exists()) {
                 try {
@@ -864,7 +864,7 @@ public class SpriteSheetEditorDialog extends JDialog {
         config.frames = new ArrayList<>(frames);
 
         // Ensure the config directory exists
-        new File(SettingsManager.slicingConfigsDir).mkdirs();
+        new File(engine.EngineSettings.slicingConfigsDir).mkdirs();
 
         // Default filename: texture name without extension + "_slicing.json" in configs dir
         String defaultName = texturePath;
@@ -873,7 +873,7 @@ public class SpriteSheetEditorDialog extends JDialog {
         }
         defaultName += "_slicing.json";
 
-        JFileChooser chooser = new JFileChooser(SettingsManager.slicingConfigsDir);
+        JFileChooser chooser = new JFileChooser(engine.EngineSettings.slicingConfigsDir);
         chooser.setDialogTitle("Save Slicing Configuration");
         chooser.setSelectedFile(new File(defaultName));
         chooser.setFileFilter(new FileNameExtensionFilter("JSON Files (*.json)", "json"));
@@ -913,9 +913,9 @@ public class SpriteSheetEditorDialog extends JDialog {
             baseName = baseName.substring(0, baseName.lastIndexOf('.'));
         }
         // Ensure the config directory exists
-        new File(SettingsManager.slicingConfigsDir).mkdirs();
+        new File(engine.EngineSettings.slicingConfigsDir).mkdirs();
 
-        String configPath = SettingsManager.slicingConfigsDir + baseName + "_slicing.json";
+        String configPath = engine.EngineSettings.slicingConfigsDir + baseName + "_slicing.json";
         File configFile = new File(configPath);
 
         if (!configFile.exists()) return;

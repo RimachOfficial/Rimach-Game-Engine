@@ -15,9 +15,6 @@ import javax.swing.UIManager;
 
 public class SettingsManager {
     // Default Global Settings
-    public static float masterVolume = 1.0f;
-    public static float sfxVolume = 1.0f;
-    public static float musicVolume = 1.0f;
     public static int windowWidth = 1280;
     public static int windowHeight = 720;
     public static float globalScale = 1.0f;
@@ -29,20 +26,8 @@ public class SettingsManager {
     public static int gameResWidth  = 768;
     public static int gameResHeight = 432;
 
-    /** Base directory for texture files (relative to project root). */
-    public static String texturesDir = "assets/textures/";
-
-    /** Directory for sprite sheet slicing configuration JSON files. */
-    public static String slicingConfigsDir = "assets/slicing_configs/";
-
-    /** Directory for tilemap JSON data files. */
-    public static String tilemapsDir = "assets/tilemaps/";
-
-    /** Directory for tilemap configuration JSON files. */
-    public static String tilemapConfigsDir = "assets/tilemap_configs/";
-
-    /** Directory for audio WAV files. */
-    public static String audioDir = "assets/audio/";
+    // Asset folders and audio volumes live in engine.EngineSettings, so the runtime
+    // can use them without the editor. This class loads and saves the volumes.
 
     /**
      * Reconfigures all asset directories to point at a given base assets folder.
@@ -56,16 +41,7 @@ public class SettingsManager {
      *                   (e.g. {@code "./assets"} or {@code "/opt/myGame/assets"})
      */
     public static void configureForStandalone(String assetsRoot) {
-        // Normalise: strip trailing slash so we can append subdirs cleanly
-        String base = assetsRoot;
-        if (base.endsWith("/") || base.endsWith("\\")) {
-            base = base.substring(0, base.length() - 1);
-        }
-        texturesDir       = base + "/textures/";
-        slicingConfigsDir = base + "/slicing_configs/";
-        tilemapsDir       = base + "/tilemaps/";
-        tilemapConfigsDir = base + "/tilemap_configs/";
-        audioDir          = base + "/audio/";
+        engine.EngineSettings.configureForStandalone(assetsRoot);
     }
 
     private static final String SETTINGS_FILE = "settings.properties";
@@ -87,9 +63,9 @@ public class SettingsManager {
         Properties props = new Properties();
         try (FileInputStream in = new FileInputStream(SETTINGS_FILE)) {
             props.load(in);
-            masterVolume = Float.parseFloat(props.getProperty("masterVolume", "1.0"));
-            sfxVolume = Float.parseFloat(props.getProperty("sfxVolume", "1.0"));
-            musicVolume = Float.parseFloat(props.getProperty("musicVolume", "1.0"));
+            engine.EngineSettings.masterVolume = Float.parseFloat(props.getProperty("masterVolume", "1.0"));
+            engine.EngineSettings.sfxVolume = Float.parseFloat(props.getProperty("sfxVolume", "1.0"));
+            engine.EngineSettings.musicVolume = Float.parseFloat(props.getProperty("musicVolume", "1.0"));
             windowWidth = Integer.parseInt(props.getProperty("windowWidth", "1280"));
             windowHeight = Integer.parseInt(props.getProperty("windowHeight", "720"));
             globalScale = Float.parseFloat(props.getProperty("globalScale", "1.0"));
@@ -107,9 +83,9 @@ public class SettingsManager {
     // Save settings to file (Call this on app close or apply)
     public static void saveSettings() {
         Properties props = new Properties();
-        props.setProperty("masterVolume", String.valueOf(masterVolume));
-        props.setProperty("sfxVolume", String.valueOf(sfxVolume));
-        props.setProperty("musicVolume", String.valueOf(musicVolume));
+        props.setProperty("masterVolume", String.valueOf(engine.EngineSettings.masterVolume));
+        props.setProperty("sfxVolume", String.valueOf(engine.EngineSettings.sfxVolume));
+        props.setProperty("musicVolume", String.valueOf(engine.EngineSettings.musicVolume));
         props.setProperty("windowWidth", String.valueOf(windowWidth));
         props.setProperty("windowHeight", String.valueOf(windowHeight));
         props.setProperty("globalScale", String.valueOf(globalScale));

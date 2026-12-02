@@ -25,6 +25,25 @@ public final class GameConfig {
     /** Maximum number of client ticks without a packet before disconnection (timeout). */
     public static final int CLIENT_TIMEOUT_TICKS = 50;
 
+    /**
+     * Fastest a player may move, in pixels per second, as checked by the server.
+     * The bundled PlayerController sprints at 8 px per 60 Hz tick (480 px/s).
+     */
+    public static float MAX_PLAYER_SPEED = 480f;
+
+    /** Extra allowance on {@link #MAX_PLAYER_SPEED} for network jitter and bunched packets. */
+    public static float PLAYER_SPEED_TOLERANCE = 1.5f;
+
+    /**
+     * Largest distance the server accepts a player moving in {@code dtSec} seconds.
+     *
+     * @param dtSec time since the player's last accepted position
+     * @return the distance limit in pixels
+     */
+    public static float maxPlayerStep(float dtSec) {
+        return MAX_PLAYER_SPEED * PLAYER_SPEED_TOLERANCE * dtSec;
+    }
+
     private GameConfig() {
         // Prevent instantiation
     }

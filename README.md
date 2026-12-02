@@ -89,11 +89,12 @@ src/
 │   ├── Camera.java           # View transform, zoom, follow
 │   ├── ParticleEmitter.java  # High-performance particle bursts
 │   ├── Pathfinding.java      # Grid-based A* pathfinding
-│   ├── SpriteBatcher.java    # Texture batching (used by PerformanceBenchmark)
+│   ├── SpriteBatcher.java    # Per-thread sprite batching for drawQuad
 │   ├── TextureManager.java   # Texture loading/caching
 │   ├── SceneRenderer.java    # Layered render pipeline
 │   ├── SceneUpdater.java     # Ordered update pipeline
-│   ├── ParallelDispatcher.java / ParallelRenderer.java  # Multi-threaded update/render (used by PerformanceBenchmark)
+│   ├── ParallelRenderer.java # Multi-threaded scene drawing (up to 4 threads)
+│   ├── ParallelDispatcher.java # Multi-threaded update phases (opt-in)
 │   ├── math/                 # BoundingBox, ColorUtils, GeometryUtils
 │   ├── collision/            # SpatialGrid, MovementResolver, TilemapCollider
 │   ├── pathfinding/          # AStarSolver, FlowField
@@ -134,7 +135,7 @@ src/
 
 ### Design Philosophy
 
-> **Editor shell around a shared runtime** — The runtime (`engine/`, `components/`) and the Swing editor (`main/`) are compiled together. Both the editor (`main.Main`) and the standalone launcher (`main.StandalonePlayer`) resolve runtime singletons through `EngineContext`, so the same scripts run in the editor, standalone, or networked. The repository also contains the survival demo game in `userScripts/`, and the editor's game view draws its HUD (`SurvivalHUDScript`).
+> **Modular editor shell** — The engine's runtime (`engine/`, `components/`) does not depend on the Swing editor (`main/`). The editor plugs into it through small hooks: `EngineLog` for console output, `EngineSettings` for asset folders and volumes, and `EditorHooks` for the selected viewport tab. Both the editor (`main.Main`) and the standalone launcher (`main.StandalonePlayer`) resolve runtime singletons through `EngineContext`, so the same scripts run in the editor, standalone, or networked. Game scripts extend the engine through interfaces (`ScreenSpaceRenderer`, `PlayStopListener`, `ServerReplicated`) and inspector annotations, so the editor and server never refer to a particular game.
 
 For a map of every system, the key files, and the main flows (game loop, save/load, hot-reload, Play mode, network sync), read **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
@@ -196,7 +197,7 @@ UILabelComponent label = GameObject.FindComponent("Score Display", UILabelCompon
 The engine ships with a **client-server networking layer** over raw UDP with a fixed 20 Hz tick:
 
  - Authoritative server — `ServerNetworkManager` runs physics/AI/scripts, collects networked entities, and broadcasts world snapshots
- - Trusted-client movement — clients send `CLIENT_INPUT` packets (position + input state) that the server applies directly
+ - Validated client movement — clients send `CLIENT_INPUT` packets (position + input state); the server limits each move to the maximum player speed and keeps exact sub-pixel positions
  - Field-level state sync — `SyncSerializer` auto-syncs public non-transient fields of primitive/String/Color types
  - Custom sync overrides — scripts override `writeSyncData()` / `readSyncData()` for complex fields
  - Remote proxies — server-authoritative components are kept on clients (skipped for logic) so visuals still work
@@ -231,13 +232,14 @@ The engine ships with a **client-server networking layer** over raw UDP with a f
 | **LightSystem** | 2D lighting with point lights and shadow polygons (`LightComponent`) |
 | **Particles** | CPU-friendly `ParticleEmitter` / `ParticleSimulator` with configurable shapes, colors, and snapshots |
 | **Pathfinding** | Grid-based A* (`Pathfinding`) plus high-performance `AStarSolver` and `FlowField` |
-| **SpriteBatcher** | Texture batch rendering used by `PerformanceBenchmark`. Play mode draws sprites directly through `ScriptObject.drawQuad` |
+| **SpriteBatcher** | Per-thread sprite batching; quads queued with `ScriptObject.drawQuad` are drawn in order right after each script renders |
 | **TimerManager** | `delay()` and `repeat()` callbacks with cancel support |
 | **ObjectPool** | Generic pool for reusing GameObjects (`request()` / `returnObject()`) |
 | **EasingFunctions** | 25+ easing curves (quad, cubic, bounce, elastic, back, etc.) |
 | **ScreenShake** | Decaying camera shake with `shake(intensity, duration)` |
 | **AudioManager** | Background music + SFX with volume clamping (`MusicPlayerComponent`, `SFXPlayerComponent`) |
-| **ParallelDispatcher / ParallelRenderer** | Multi-threaded update/render used by `PerformanceBenchmark`. Play mode uses the single-threaded `SceneUpdater` and `SceneRenderer` |
+| **ParallelRenderer** | Draws large scenes on up to 4 threads (one per CPU core), keeping exact layer order; small scenes draw on one thread |
+| **ParallelDispatcher** | Multi-threaded update phases for scripts written to run in parallel (opt-in; play mode updates on one thread) |
 | **GameLoop** | Fixed 60 Hz loop with FPS tracking and rolling tick profiling (min/max/avg, slow-tick warnings) |
 | **DebugOverlay / FpsTracker** | Runtime diagnostics |
 
@@ -271,9 +273,9 @@ Contributions are welcome! Before contributing, please read:
 
 **Testing requirements:**
 ```bash
-./test.sh   # Build + run the full test suite (15 test classes)
+./test.sh   # Build + run the full test suite (16 test classes)
 ```
-Some checks use sample assets (for example `assets/textures/playerSpriteSheet.png` and `assets/tilemap_configs/layered_tilemap_20x15.json`) and a `scenes/` folder. These are not in the repository, so on a fresh clone those 7 checks fail.
+The tests create any sample files they need and remove them afterwards, so the full suite passes on a fresh clone.
 Engine changes require test coverage in `src/testScripts/`; engine performance changes should add benchmarks to `PerformanceBenchmark.java`.
 
 ---

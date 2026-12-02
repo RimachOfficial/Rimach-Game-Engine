@@ -26,7 +26,7 @@ There are two entry points:
 - **`main.Main`** opens the Swing editor.
 - **`main.StandalonePlayer`** runs a scene without the editor. It can run as a single player, as a dedicated server (`--server`), or as a networked client (`--connect`).
 
-The core runtime lives in `src/engine`, built-in components in `src/components`, and the editor in `src/main`. Some engine and component classes use editor helpers directly, such as `main.SettingsManager` for settings and `main.ConsolePanel` for log lines, so the engine is built together with the editor.
+The core runtime lives in `src/engine`, built-in components in `src/components`, and the editor in `src/main`. The engine and components never refer to editor classes. The editor plugs in through small hooks instead: it sends `EngineLog` lines to its console, keeps volumes and asset folders in `EngineSettings`, and reports the selected viewport tab through `EditorHooks`. Without the editor, `EngineLog` prints to standard output and `EditorHooks.isEditorActive()` is false.
 
 Both entry points use the same runtime. `GameLoopRunner` ticks `SceneUpdater` at 60 Hz, and `SceneRenderer` draws the scene. Scripts reach shared systems such as collision, the active scene and networking through the static `EngineContext`, so they behave the same in the editor and in an exported game.
 
@@ -103,6 +103,8 @@ EarlyUpdate → FixedUpdate → Update → LateUpdate → Render(g2)
 - `getExecutionOrder()` sorts the scripts on one object for update, and `getRenderOrder()` sorts them for drawing.
 - Across objects, the render layer decides draw order.
 - Public fields serve three systems at once. They become inspector controls (`DynamicFieldPanel`), they are written to scene JSON (Gson), and they are sent over the network (`SyncSerializer`). A field marked `transient` or `static` is skipped by all three.
+- Two annotations shape a field's inspector control. `@InspectorOptions({"A", "B"})` on a `String` field shows a dropdown, and `@InspectorRange(min, max, step)` on a number shows a slider.
+- A script can override `debugState()` to return a short text that the server prints for debug-enabled entities.
 
 Scripts find each other with `GetComponent(Class)`, `GameObject.Find(name)`, `GameObject.FindComponent(name, type)` and `SendMessage(method, args)`. `SendMessage` calls the named method by reflection.
 
@@ -116,7 +118,7 @@ All paths are under `src/`.
 |---|---|---|
 | Loop | Fixed 60 Hz timestep that catches up on missed ticks, paces frames by sleeping and then spinning, and can profile tick times. | `engine/GameLoop`, `engine/GameLoopRunner`, `engine/FpsTracker` |
 | Update | Clears collision and finds the tilemap. Then it runs `EarlyUpdate` on every object, followed by one combined pass for the other three phases. | `engine/SceneUpdater`, `GameObject.runCombinedPhases` |
-| Rendering | Applies the camera and screen shake, sorts objects by render layer and calls each script's `Render`. Particles and lighting are drawn on top in screen space. | `engine/SceneRenderer`, `engine/Camera`, `engine/TextureManager`, `main/GamePanel.paintComponent` |
+| Rendering | Applies the camera and screen shake, sorts objects by render layer and calls each script's `Render`, on several threads when the frame is large enough. Particles and lighting are drawn on top in screen space. | `engine/SceneRenderer`, `engine/ParallelRenderer`, `engine/SpriteBatcher`, `engine/Camera`, `engine/TextureManager`, `main/GamePanel.paintComponent` |
 | Collision | AABB colliders on a spatial hash grid. The grid is rebuilt every frame from colliders that register in `EarlyUpdate`. Handles tilemaps, triggers and move-and-slide. | `engine/CollisionSystem`, `engine/collision/*`, `components/UIColliderComponent` |
 | Lighting | Point lights with flicker and shadow casting over an ambient darkness level. The day/night cycle drives that level. | `engine/LightSystem`, `components/LightComponent`, `engine/ITimeProvider` |
 | Particles | Simulated on a background thread into snapshots, then drawn as one pixel buffer per frame. | `engine/ParticleEmitter`, `engine/particles/*`, `components/ParticleEffectComponent` |
@@ -128,9 +130,16 @@ All paths are under `src/`.
 | Persistence | Saves scenes as JSON through Gson. Each script is stored with its class name, and references between components are reconnected after loading. | `engine/scene/SceneSerializer`, `engine/ScriptObjectAdapter`, `engine/scene/CrossReferenceResolver`, `engine/assets/AssetDatabase` |
 | Editor | Hierarchy, inspector, scene view with gizmos, file browser, console, undo/redo and export. | `main/Main`, `main/EditorPanel`, `main/ObjectPanel`, `main/PropertiesWindowPanel`, `main/inspector/*`, `engine/commands/*`, `main/ExportDialog` |
 | Networking | UDP client and server with 20 Hz snapshots, field-level component sync and interpolated remote players. | `engine/net/*` |
-| Testing | A hand-written test runner (about 1,060 checks in 15 test classes) and a performance benchmark. | `testScripts/TestRunner`, `testScripts/PerformanceBenchmark` |
+| Testing | A hand-written test runner (about 1,250 checks in 16 test classes) and a performance benchmark. | `testScripts/TestRunner`, `testScripts/PerformanceBenchmark` |
 
-Updates and rendering during play are single-threaded: `SceneUpdater` runs on the game loop thread and `SceneRenderer` runs on the Swing thread. `ParallelDispatcher`, `ParallelRenderer` and `SpriteBatcher` are multi-threaded and batched alternatives that `PerformanceBenchmark` uses to measure throughput. Because play mode never starts a sprite batch, `ScriptObject.drawQuad` draws each image directly.
+Updates run on the game loop thread. Rendering runs on the Swing thread and uses `ParallelRenderer`:
+
+- The objects, already sorted by render layer, are split in order into one consecutive chunk per thread. Each thread draws its chunk into its own transparent image with the same camera transform, and the images are then stacked in chunk order. The result is the same picture a single thread would draw, and each script's `Render` runs once per frame.
+- The thread count defaults to the number of CPU cores, capped at 4, which matches the four fast cores of a typical phone or handheld. `ParallelRenderer.setThreadCount(n)` changes it, and 0 or 1 draws on one thread. Frames with fewer than 50 objects always use one thread.
+- Every script's `Render` is wrapped in a sprite batch from the current thread's `SpriteBatcher`, so `ScriptObject.drawQuad` calls are batched and drawn in the order they were queued.
+- Because scripts on different threads can draw at the same time, code they share while drawing must be thread-safe. `TextureManager`, `SpriteBatcher` and `LightSystem` are.
+
+`ParallelDispatcher` runs the update phases on several threads. It is opt-in, and `PerformanceBenchmark` uses it to measure throughput.
 
 ---
 
@@ -146,6 +155,7 @@ sequenceDiagram
   participant S as Swing EDT (GamePanel)
   loop while delta >= 1 tick
     L->>R: onTick(1/60 s)
+    R->>R: take the scene lock
     R->>R: EngineContext.setDeltaSec, InputManager.setCurrent, camera.update
     R->>U: updateFrame(collision, scene)
     U->>U: collision.clear, find TilemapComponent
@@ -159,7 +169,7 @@ sequenceDiagram
   L->>L: sleep, then spin until the next tick
 ```
 
-Rendering runs on the Swing thread, so a frame can be drawn while the next update is running on the loop thread.
+Ticks and frames share one lock, `EngineContext.getSceneLock()`. `GameLoopRunner.tick` and `SceneRenderer.renderScene` each hold it, as does the server's tick, so a frame never sees a half-updated scene and scripts never change the scene while it is being drawn.
 
 ---
 
@@ -190,7 +200,7 @@ flowchart LR
   D --> F["Reload play_backup_scene.json<br/>objects rebuilt with new classes"]
 ```
 
-Press Play compiles every `.java` file in `src/userScripts`. Two class loaders are involved:
+Press Play compiles every `.java` file in `src/userScripts` and `src/playerScripts`. Two class loaders are involved:
 
 - `ScriptCompiler` keeps a `URLClassLoader` over `bin/`. The inspector's "Add script" action uses it.
 - `ScriptObjectAdapter.ScriptClassLoader` overrides `loadClass`, so classes in `userScripts.*` and `playerScripts.*` always come from disk instead of the parent loader.
@@ -203,9 +213,9 @@ Only one instance of each loader exists at a time, which keeps Metaspace from le
 
 1. **Play** (the `GamePanel` button handler). If the scene has unsaved changes, the editor asks whether to save. It then saves a backup to `play_backup_scene.json`, compiles the scripts, loads the backup as the active scene and reattaches the hierarchy listener.
 2. `GamePanel.startGame` calls `GameLoopRunner.start`. That starts the particle thread and the loop, switches to the Game Preview tab and turns the toolbar red.
-3. **During play**, `GamePanel` draws the scene, then the lighting, then the screen-space HUD from `userScripts.SurvivalHUDScript`.
-4. **Stop** calls `GamePanel.stopGame` and then reloads the scene file from disk. Runtime changes are discarded, and the editor returns to the Scene Editor tab. `stopGame` also disconnects any in-editor network client and, if a `userScripts.EnemyAI` class exists, calls its `clearAll()` by reflection.
-5. **Pause** calls the same `stopGame` as Stop, so the game loop ends and the frame stays on screen. Stop is disabled while paused. Pressing **Play** again runs the full Play sequence on the current state: it saves it as the backup, recompiles and reloads. Values in public fields carry over, while private script state, timers and particles start fresh. Pressing Stop after that reloads the saved scene file.
+3. **During play**, `GamePanel` draws the scene, then the lighting, then every active script that implements `ScreenSpaceRenderer` (through `ScriptHooks.renderScreenSpace`), such as a HUD.
+4. **Stop** calls `GamePanel.stopGame` and then reloads the scene file from disk. Runtime changes are discarded, and the editor returns to the Scene Editor tab. `stopGame` also disconnects any in-editor network client and calls `onPlayStopped()` on every script in the scene that implements `PlayStopListener`, so scripts can clear static state.
+5. **Pause** freezes the game in place: no ticks run, particles stop and timers hold, while frames keep drawing. The button changes to **Resume** and the toolbar turns yellow. Resume continues from exactly where the game stopped, with all script state intact and no catch-up ticks. Stop works while paused and reloads the saved scene file as usual.
 
 ---
 
@@ -223,8 +233,8 @@ sequenceDiagram
     C->>S: CLIENT_INPUT (netId, x, y, keys, mouse)
   end
   loop every server tick
-    S->>S: drop timed-out clients, spawn new players
-    S->>S: applyClientInputs (sets x, y as sent)
+    S->>S: drop timed-out clients, spawn new players from the template
+    S->>S: applyInputs (moves each player, limited to its maximum speed)
     S->>S: run scripts (SceneUpdater)
     S-->>C: WORLD_SNAPSHOT (netId, x, y per entity, with tick seq)
     S-->>C: COMPONENT_STATE_BATCH (public fields per synced script)
@@ -239,5 +249,6 @@ sequenceDiagram
   - **Client-local**, such as UI and effects: the server removes the script when it loads the scene, and again every 200 ticks.
 - **Field sync.** `SyncSerializer` writes each eligible public field as its type, name and value, so field order can change without breaking the stream. Scripts with complex fields override `writeSyncData` and `readSyncData`.
 - **New players.** When a snapshot contains an unknown netId, the client asks `RemotePlayerFactory` to build a proxy object for it.
-- **Player movement.** Clients own their player's movement. The server sets each player's position to the x and y that client sends, rounded to whole pixels, since `GameObject` positions are integers.
-- **Debug logging.** For entities whose `NetworkIdentity.showDebug` is on, the server logs the position each tick, plus `EnemyAI.aiState` and `HealthSystem` health when those scripts are attached.
+- **Spawning players.** When the server loads the scene, it keeps the object whose `NetworkIdentity` has `isLocalPlayer` set as the player template. Each new client gets a player built from it: the template's scripts that implement `ServerReplicated` (such as a collider or health) are copied onto the new player. If those copies include no collider, the player gets a 50 by 50 one so server-side logic can still detect it. A factory set with `EngineContext.setServerSideComponentFactory` runs last and can add more.
+- **Player movement.** Clients send the position they want. `MovementValidator` limits each move to the distance the player can cover at `GameConfig.MAX_PLAYER_SPEED`, with a margin from `PLAYER_SPEED_TOLERANCE`, so a client cannot teleport. The server keeps each player's exact position as floats and sends those in snapshots. The `GameObject` gets the rounded value, since its positions are integers.
+- **Debug logging.** For entities whose `NetworkIdentity.showDebug` is on, the server logs the position each tick, plus the `debugState()` text of each attached script.

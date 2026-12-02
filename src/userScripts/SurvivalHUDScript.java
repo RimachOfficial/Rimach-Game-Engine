@@ -1,9 +1,11 @@
 package userScripts;
 
-import engine.EngineContext;
 import engine.GameObject;
+import engine.InspectorOptions;
+import engine.InspectorRange;
 import engine.Scene;
 import engine.ScriptObject;
+import engine.ScreenSpaceRenderer;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.Graphics2D;
@@ -62,7 +64,7 @@ import java.util.List;
  * visible in every mode.
  * </p>
  */
-public class SurvivalHUDScript implements ScriptObject {
+public class SurvivalHUDScript implements ScriptObject, ScreenSpaceRenderer {
 
     // ==========================================
     // INSPECTOR FIELDS
@@ -79,6 +81,7 @@ public class SurvivalHUDScript implements ScriptObject {
      * BOTTOM_RIGHT, or CENTER. {@link #hudX} / {@link #hudY} are the margins
      * from the anchored edges (ignored for CENTER).
      */
+    @InspectorOptions({"TOP_LEFT", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_RIGHT", "CENTER"})
     public String anchor = "TOP_RIGHT";
 
     /** Base font size. */
@@ -98,6 +101,7 @@ public class SurvivalHUDScript implements ScriptObject {
      * larger, lower to shrink it — the only scale control, applied to the
      * fixed pixel sizes like {@code DebugOverlay}'s fixed font.
      */
+    @InspectorRange(min = 0f, max = 3f, step = 0.01f)
     public float hudScale = 1.0f;
 
     // ==========================================
@@ -136,36 +140,21 @@ public class SurvivalHUDScript implements ScriptObject {
     // ==========================================
 
     /**
-     * Draws the configured survival HUD (when present in the given scene) in
-     * panel-pixel space on the final panel Graphics2D — after the letterboxed
-     * buffer blit, using the same system as {@link engine.DebugOverlay}. Works
-     * at every window resolution because the buffer's pixel scale never
-     * touches the HUD.
+     * Draws this survival HUD in panel-pixel space on the final panel Graphics2D,
+     * after the letterboxed buffer blit, using the same system as
+     * {@link engine.DebugOverlay}. Works at every window resolution because the
+     * buffer's pixel scale never touches the HUD. Called once per frame by the
+     * render loop through {@link engine.ScreenSpaceRenderer}.
      *
-     * @param scene        the scene being rendered (must be the same scene the
-     *                     render loop draws so the inspector-edited HUD
-     *                     instance is always the one shown)
+     * @param scene        the scene being rendered
      * @param g2           the final panel Graphics2D
      * @param viewX/viewY  top-left of the letterboxed camera-view rect (panel px)
      * @param viewW/viewH  size of the letterboxed camera-view rect (panel px)
      */
-    public static void renderScreenSpace(Scene scene, Graphics2D g2, int viewX, int viewY, int viewW, int viewH) {
+    @Override
+    public void renderScreenSpace(Scene scene, Graphics2D g2, int viewX, int viewY, int viewW, int viewH) {
         if (scene == null || g2 == null || viewW <= 0 || viewH <= 0) return;
-        ScriptObject hud = findConfigured(scene);
-        if (hud == null) return;
-        draw(hud, scene, g2, viewX, viewY, viewW, viewH);
-    }
-
-    /**
-     * Convenience overload resolving the scene from {@link EngineContext}.
-     *
-     * @deprecated Prefer {@link #renderScreenSpace(Scene, Graphics2D, int, int, int, int)} —
-     *             passing the scene explicitly guarantees the HUD instance the render loop
-     *             is drawing is the one edited in the inspector.
-     */
-    @Deprecated
-    public static void renderScreenSpace(Graphics2D g2, int viewX, int viewY, int viewW, int viewH) {
-        renderScreenSpace(EngineContext.getActiveScene(), g2, viewX, viewY, viewW, viewH);
+        draw(this, scene, g2, viewX, viewY, viewW, viewH);
     }
 
     private static void draw(ScriptObject hud, Scene scene, Graphics2D g2,
