@@ -29,7 +29,7 @@ Rimach Engine is a **custom-built 2D game engine** written entirely in Java. It 
  - Component-Based Architecture — Attach behaviors (scripts), sprites, shapes, labels, buttons, colliders, particles, lights, audio to any GameObject
  - Client-Server Networking — Authoritative UDP server with client-side interpolation, field-level state sync, and remote proxies
  - Full Scene Serialization — Save/load entire scenes (including hierarchy and script state) as readable JSON
- - Layered 2D Rendering — Sprite batching, parallax/camera transforms, tilemaps, particles, lighting, and Z-index layers
+ - Layered 2D Rendering — Camera transforms, tilemaps, particles, lighting, and Z-index layers
 
 ---
 
@@ -75,7 +75,7 @@ cd Rimach-Game-Engine
 
 ```
 src/
-├── engine/               # Core logic — no GUI dependencies
+├── engine/               # Core logic (a few files still import main.*, see Known Issues)
 │   ├── GameObject.java       # Entity with position, hierarchy, scripts
 │   ├── Scene.java            # Scene graph + JSON serialization
 │   ├── ScriptObject.java     # Interface for all behaviors
@@ -89,11 +89,11 @@ src/
 │   ├── Camera.java           # View transform, zoom, follow
 │   ├── ParticleEmitter.java  # High-performance particle bursts
 │   ├── Pathfinding.java      # Grid-based A* pathfinding
-│   ├── SpriteBatcher.java    # Texture batching for draw calls
+│   ├── SpriteBatcher.java    # Texture batching (benchmark only, not used during play yet)
 │   ├── TextureManager.java   # Texture loading/caching
 │   ├── SceneRenderer.java    # Layered render pipeline
 │   ├── SceneUpdater.java     # Ordered update pipeline
-│   ├── ParallelDispatcher.java / ParallelRenderer.java  # Multi-threaded execution
+│   ├── ParallelDispatcher.java / ParallelRenderer.java  # Multi-threaded update/render (benchmark only)
 │   ├── math/                 # BoundingBox, ColorUtils, GeometryUtils
 │   ├── collision/            # SpatialGrid, MovementResolver, TilemapCollider
 │   ├── pathfinding/          # AStarSolver, FlowField
@@ -134,7 +134,9 @@ src/
 
 ### Design Philosophy
 
-> **Modular editor shell** — The engine's core mathematical and logical systems (`engine/`) are completely decoupled from the visual Swing user interface (`main/`). This means you can use the engine's features (networking, pathfinding, timers, easing, collisions, particles) from scripts without any GUI dependency. Both the editor (`main.Main`) and the standalone launcher (`main.StandalonePlayer`) resolve runtime singletons through `EngineContext`, so the same scripts run identically in-editor, standalone, or networked.
+> **Modular editor shell (goal)** — The engine's core systems (`engine/`) are meant to be decoupled from the Swing user interface (`main/`). Both the editor (`main.Main`) and the standalone launcher (`main.StandalonePlayer`) resolve runtime singletons through `EngineContext`, so the same scripts run in the editor, standalone, or networked. The split is not complete yet: some `engine/` and `components/` classes still import `main.*`, and the editor references the bundled survival game's scripts. See [Known Issues](#known-issues).
+
+For a map of every system, the key files, and the main flows (game loop, save/load, hot-reload, Play mode, network sync), read **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
 ---
 
@@ -207,8 +209,9 @@ The engine ships with a **client-server networking layer** over raw UDP with a f
 // 1. Add a NetworkIdentity to the GameObject
 // 2. In the scene JSON, list the script for sync:
 //    "syncOverrides": { "userScripts.MyComponent": true }
-// 3. server-authoritative=true → runs on server, stripped on clients
-//    server-authoritative=false → client-local, stripped on server
+// 3. true (default) → server-authoritative: runs on the server; clients keep
+//                     it as a remote proxy that renders but skips its updates
+//    false          → client-local: runs only on clients, stripped on the server
 ```
 
 **Run a networked game:**
@@ -228,21 +231,35 @@ The engine ships with a **client-server networking layer** over raw UDP with a f
 | **LightSystem** | 2D lighting with point lights and shadow polygons (`LightComponent`) |
 | **Particles** | CPU-friendly `ParticleEmitter` / `ParticleSimulator` with configurable shapes, colors, and snapshots |
 | **Pathfinding** | Grid-based A* (`Pathfinding`) plus high-performance `AStarSolver` and `FlowField` |
-| **SpriteBatcher** | Texture batch rendering to minimize draw calls; scripts transparently benefit via `ScriptObject.drawQuad` |
+| **SpriteBatcher** | Texture batch rendering. `ScriptObject.drawQuad` uses it when a batch is active; currently only `PerformanceBenchmark` starts one, so play mode draws directly |
 | **TimerManager** | `delay()` and `repeat()` callbacks with cancel support |
 | **ObjectPool** | Generic pool for reusing GameObjects (`request()` / `returnObject()`) |
 | **EasingFunctions** | 25+ easing curves (quad, cubic, bounce, elastic, back, etc.) |
 | **ScreenShake** | Decaying camera shake with `shake(intensity, duration)` |
 | **AudioManager** | Background music + SFX with volume clamping (`MusicPlayerComponent`, `SFXPlayerComponent`) |
-| **ParallelDispatcher / ParallelRenderer** | Multi-threaded update/render workloads with per-phase actions |
+| **ParallelDispatcher / ParallelRenderer** | Multi-threaded update/render with per-phase actions. Exercised by `PerformanceBenchmark`; the live loop uses the single-threaded `SceneUpdater` / `SceneRenderer` |
 | **GameLoop** | Fixed 60 Hz loop with FPS tracking and rolling tick profiling (min/max/avg, slow-tick warnings) |
 | **DebugOverlay / FpsTracker** | Runtime diagnostics |
 
 ---
 
+## Known Issues
+
+The code differs from the intended design in a few places. Full details are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#known-issues).
+
+ - `ParallelDispatcher`, `ParallelRenderer` and `SpriteBatcher` are only used by `PerformanceBenchmark`; play mode updates and renders on one thread each.
+ - Some `engine/` and `components/` classes import `main.*` (`SettingsManager`, `ConsolePanel`, `Main`, `EditorHooks`, `TextDisplay`).
+ - `GamePanel` calls `userScripts.SurvivalHUDScript` directly and clears `userScripts.EnemyAI` by reflection; `ServerNetworkManager` reads `aiState` by reflection.
+ - **Pause** currently stops the game loop like Stop does; pressing Play again rebuilds the scene from its current state, so non-public script state, timers and particles reset.
+ - Hot-reload compiles only `src/userScripts` (the class loader also accepts `playerScripts.*`).
+ - The server applies client-sent positions as-is and rounds them to integers (see [Network Analysis Report](NETWORK_ANALYSIS_REPORT.md)).
+ - 7 of ~1,064 test checks need local scenes/assets that `.gitignore` excludes, so they fail on a fresh clone.
+
+---
+
 ## Full Documentation
 
-See the **[Engine Guide](docs/ENGINE_GUIDE.md)** for comprehensive documentation covering:
+See **[Architecture](docs/ARCHITECTURE.md)** for how the systems fit together, and the **[Engine Guide](docs/ENGINE_GUIDE.md)** for comprehensive documentation covering:
 
 - GameObject & ScriptObject system
 - Editor workflow (hierarchy, inspector, scene editor)
@@ -268,7 +285,7 @@ Contributions are welcome! Before contributing, please read:
 
 **Testing requirements:**
 ```bash
-./test.sh   # Build + run the full test suite (14 test classes)
+./test.sh   # Build + run the full test suite (15 test classes)
 ```
 Engine changes require test coverage in `src/testScripts/`; engine performance changes should add benchmarks to `PerformanceBenchmark.java`.
 

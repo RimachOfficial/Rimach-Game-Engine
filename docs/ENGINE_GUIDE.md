@@ -2,6 +2,8 @@
 
 A comprehensive guide to building games with the **Rimach Game Engine** — a custom 2D game engine framework written in Java.
 
+For how the systems connect internally, the main flows, and the list of known issues, see **[ARCHITECTURE.md](ARCHITECTURE.md)**.
+
 ---
 
 ## Table of Contents
@@ -26,7 +28,7 @@ The engine follows a **modular editor shell** philosophy — core mathematical a
 
 ```
 src/
-├── engine/              # Core logic, data, and infrastructure (no GUI)
+├── engine/              # Core logic, data, and infrastructure (meant to be GUI-free; see ARCHITECTURE.md Known issues)
 │   ├── GameObject.java      # Entity with hierarchy, position, scripts
 │   ├── Scene.java           # Scene graph management & serialization
 │   ├── ScriptObject.java    # Interface contract for all behaviors
@@ -49,12 +51,12 @@ src/
 │   ├── AudioManager.java    # Music/SFX playback + volume controls
 │   ├── Camera.java          # View transform, zoom, camera follow
 │   ├── ParticleEmitter.java # High-performance particle bursts
-│   ├── SpriteBatcher.java   # Texture batch rendering (draw-call reduction)
+│   ├── SpriteBatcher.java   # Texture batch rendering (benchmark only, not active during play)
 │   ├── TextureManager.java  # Texture loading/caching
 │   ├── SceneRenderer.java   # Layered render pipeline
 │   ├── SceneUpdater.java    # Ordered update pipeline
 │   ├── SceneListener.java   # Observer interface for hierarchy changes
-│   ├── ParallelDispatcher.java / ParallelRenderer.java  # Multi-threaded execution
+│   ├── ParallelDispatcher.java / ParallelRenderer.java  # Multi-threaded update/render (benchmark only)
 │   ├── math/                # BoundingBox, ColorUtils, GeometryUtils
 │   ├── collision/           # SpatialGrid, MovementResolver, TilemapCollider, ColliderEntry
 │   ├── pathfinding/         # AStarSolver, FlowField, Dir
@@ -480,7 +482,7 @@ Renders a textured sprite at the GameObject's position.
 | `offsetY` | `int` | 0 | Vertical offset |
 | `opacity` | `float` | 1.0 | Alpha (0.0–1.0) |
 
-Rendering routes through `ScriptObject.drawQuad(...)`, so sprites automatically benefit from the `SpriteBatcher` when it is active.
+Rendering routes through `ScriptObject.drawQuad(...)`, which would queue into the `SpriteBatcher` if a batch were active. In play mode no batch is started (only `PerformanceBenchmark` starts one), so sprites are drawn directly with `Graphics2D.drawImage`.
 
 ### AnimationComponent
 
@@ -826,25 +828,26 @@ Press the **▶ Play** button in the toolbar:
 The game loop runs on a separate thread (not the EDT) using `System.nanoTime()` delta timing:
 
 ```
-while (isRunning) {
-    delta += (now - lastTime) / ns;      // Accumulate time
-    while (delta >= 1) {
-        updateEachObject();              // Run all lifecycle phases
+while (running) {                        // GameLoop.runLoop
+    delta += (now - lastTime) / NS_PER_TICK;
+    while (delta >= 1) {                 // catch up on owed 1/60 s ticks
+        GameLoopRunner.tick(dt, ...);    // SceneUpdater + timers + shake + SFX
         delta--;
     }
-    SwingUtilities.invokeLater(repaint); // Schedule render on EDT
-    Thread.sleep(2);                     // Yield CPU
+    repaint();                           // GamePanel draws on the Swing EDT
+    // sleep for most of the remaining budget, then spin for precision
 }
 ```
 
 During each tick, the engine:
-1. Recursively traverses the entire hierarchy (root objects → children → grandchildren)
-2. For each object, runs all scripts in order: EarlyUpdate → FixedUpdate → Update → LateUpdate
+1. Clears the collision system and finds the scene's `TilemapComponent`
+2. Runs `EarlyUpdate` on every object in the hierarchy (colliders register here)
+3. Runs `FixedUpdate → Update → LateUpdate` in one combined recursive pass
 3. During `Repaint`, scripts are sorted by render layer (Z-index) then by `getRenderOrder()`, and `Render()` is called on each
 
 ### Pausing & Stopping
 
- - ⏸ Pause — stops the game loop thread (scripts no longer update, but the scene remains loaded)
+ - ⏸ Pause — currently calls the same `stopGame()` as Stop: the loop thread ends, the scene stays on screen, and the Stop button is disabled. Pressing **Play** again goes through the full Play sequence above, saving the *current runtime state* as the backup and reloading it, so anything not stored in public fields (private script state, timers, particles) resets. This is a known issue; a true pause is not implemented yet.
  - ⏹ Stop — stops the game loop and **reloads the original scene** from disk, discarding any runtime changes
 
 ### Hot-Reloading
@@ -954,7 +957,7 @@ for (GameObject other : Main.activeScene.GetGameObjects()) {
    ```
 3. **Use render layers wisely** — objects are sorted by layer each frame when any layer changes. Changing layers frequently triggers re-sorts
 4. **Transient for runtime state** — mark fields `transient` to reduce JSON file size and prevent serialization of derived values
-5. **Directory-specific scripts** — the `ScriptClassLoader` only hot-reloads packages starting with `userScripts.` or `playerScripts.`. Keep custom code in these packages
+5. **Directory-specific scripts** — the `ScriptClassLoader` loads packages starting with `userScripts.` or `playerScripts.` from `bin/`, but `ScriptCompiler.compileAll()` only compiles `src/userScripts/`. Keep hot-reloadable code in `userScripts`
 
 ### Script Organization
 
