@@ -153,6 +153,13 @@ public class TestRunner {
         }
 
         try {
+            runTest("TestDemoGame", TestDemoGame.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestDemoGame failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
+        try {
             runTest("PerformanceBenchmark", PerformanceBenchmark.class, filter);
         } catch (Exception e) {
             System.err.println("ERROR: PerformanceBenchmark failed to run: " + e.getMessage());

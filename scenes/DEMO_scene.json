@@ -1,0 +1,2027 @@
+{
+  "name": "Ember Cave",
+  "gameObjects": [
+    {
+      "x": 0,
+      "y": 0,
+      "Name": "Game",
+      "renderLayer": 0,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoGame",
+          "data": {
+            "title": "EMBER CAVE",
+            "caveLight": 0.3,
+            "worldWidth": 2000,
+            "worldHeight": 1280
+          }
+        }
+      ]
+    },
+    {
+      "x": 0,
+      "y": 0,
+      "Name": "Floor",
+      "renderLayer": 0,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoFloor",
+          "data": {
+            "width": 2000,
+            "height": 1280,
+            "tile": 64,
+            "colorA": "#2B2A35",
+            "colorB": "#302E3B"
+          }
+        }
+      ]
+    },
+    {
+      "x": 0,
+      "y": 0,
+      "Name": "Wall",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoWall",
+          "data": {
+            "width": 2000,
+            "height": 32,
+            "color": "#3B3548"
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 2000,
+            "height": 32,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": false,
+            "shouldApplyForShadows": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 0,
+      "y": 1248,
+      "Name": "Wall[1]",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoWall",
+          "data": {
+            "width": 2000,
+            "height": 32,
+            "color": "#3B3548"
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 2000,
+            "height": 32,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": false,
+            "shouldApplyForShadows": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 0,
+      "y": 32,
+      "Name": "Wall[2]",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoWall",
+          "data": {
+            "width": 32,
+            "height": 1216,
+            "color": "#3B3548"
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 32,
+            "height": 1216,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": false,
+            "shouldApplyForShadows": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1968,
+      "y": 32,
+      "Name": "Wall[3]",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoWall",
+          "data": {
+            "width": 32,
+            "height": 1216,
+            "color": "#3B3548"
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 32,
+            "height": 1216,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": false,
+            "shouldApplyForShadows": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 400,
+      "y": 32,
+      "Name": "Wall[4]",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoWall",
+          "data": {
+            "width": 32,
+            "height": 360,
+            "color": "#3B3548"
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 32,
+            "height": 360,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": false,
+            "shouldApplyForShadows": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 400,
+      "y": 540,
+      "Name": "Wall[5]",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoWall",
+          "data": {
+            "width": 32,
+            "height": 340,
+            "color": "#3B3548"
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 32,
+            "height": 340,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": false,
+            "shouldApplyForShadows": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 32,
+      "y": 880,
+      "Name": "Wall[6]",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoWall",
+          "data": {
+            "width": 240,
+            "height": 32,
+            "color": "#3B3548"
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 240,
+            "height": 32,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": false,
+            "shouldApplyForShadows": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 660,
+      "y": 280,
+      "Name": "Wall[7]",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoWall",
+          "data": {
+            "width": 440,
+            "height": 32,
+            "color": "#3B3548"
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 440,
+            "height": 32,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": false,
+            "shouldApplyForShadows": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 660,
+      "y": 312,
+      "Name": "Wall[8]",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoWall",
+          "data": {
+            "width": 32,
+            "height": 240,
+            "color": "#3B3548"
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 32,
+            "height": 240,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": false,
+            "shouldApplyForShadows": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1100,
+      "y": 32,
+      "Name": "Wall[9]",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoWall",
+          "data": {
+            "width": 32,
+            "height": 150,
+            "color": "#3B3548"
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 32,
+            "height": 150,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": false,
+            "shouldApplyForShadows": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 660,
+      "y": 880,
+      "Name": "Wall[10]",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoWall",
+          "data": {
+            "width": 480,
+            "height": 32,
+            "color": "#3B3548"
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 480,
+            "height": 32,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": false,
+            "shouldApplyForShadows": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 900,
+      "y": 660,
+      "Name": "Wall[11]",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoWall",
+          "data": {
+            "width": 32,
+            "height": 220,
+            "color": "#3B3548"
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 32,
+            "height": 220,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": false,
+            "shouldApplyForShadows": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1380,
+      "y": 240,
+      "Name": "Wall[12]",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoWall",
+          "data": {
+            "width": 32,
+            "height": 520,
+            "color": "#3B3548"
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 32,
+            "height": 520,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": false,
+            "shouldApplyForShadows": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1380,
+      "y": 940,
+      "Name": "Wall[13]",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoWall",
+          "data": {
+            "width": 32,
+            "height": 308,
+            "color": "#3B3548"
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 32,
+            "height": 308,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": false,
+            "shouldApplyForShadows": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1580,
+      "y": 620,
+      "Name": "Wall[14]",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoWall",
+          "data": {
+            "width": 388,
+            "height": 32,
+            "color": "#3B3548"
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 388,
+            "height": 32,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": false,
+            "shouldApplyForShadows": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1100,
+      "y": 480,
+      "Name": "Wall[15]",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoWall",
+          "data": {
+            "width": 160,
+            "height": 32,
+            "color": "#3B3548"
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 160,
+            "height": 32,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": false,
+            "shouldApplyForShadows": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1640,
+      "y": 860,
+      "Name": "Wall[16]",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoWall",
+          "data": {
+            "width": 32,
+            "height": 180,
+            "color": "#3B3548"
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 32,
+            "height": 180,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": false,
+            "shouldApplyForShadows": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 150,
+      "y": 150,
+      "Name": "Player Spawn",
+      "renderLayer": 0,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "components.PlayerSpawner",
+          "data": {
+            "playerPrefab": "assets/prefabs/DemoHero.prefab.json",
+            "movePlacedPlayer": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 220,
+      "y": 560,
+      "Name": "Gem 1",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoGem",
+          "data": {
+            "color": "#7CF7FF",
+            "size": 20
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 20,
+            "height": 20,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": true,
+            "shouldApplyForShadows": false
+          }
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 70.0,
+            "intensity": 0.55,
+            "color": "#FF7CF7FF",
+            "flicker": false,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": false
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": false,
+            "particlesPerSecond": 20.0,
+            "burstCount": 18,
+            "shape": "DIAMOND",
+            "lifetimeMin": 0.3,
+            "lifetimeMax": 0.7,
+            "speedMin": 50.0,
+            "speedMax": 150.0,
+            "gravity": 0.0,
+            "startSize": 5.0,
+            "endSize": 1.0,
+            "startColor": "#FF7CF7FF",
+            "endColor": "#007CF7FF",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 560,
+      "y": 140,
+      "Name": "Gem 2",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoGem",
+          "data": {
+            "color": "#FFD54F",
+            "size": 20
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 20,
+            "height": 20,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": true,
+            "shouldApplyForShadows": false
+          }
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 70.0,
+            "intensity": 0.55,
+            "color": "#FFFFD54F",
+            "flicker": false,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": false
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": false,
+            "particlesPerSecond": 20.0,
+            "burstCount": 18,
+            "shape": "DIAMOND",
+            "lifetimeMin": 0.3,
+            "lifetimeMax": 0.7,
+            "speedMin": 50.0,
+            "speedMax": 150.0,
+            "gravity": 0.0,
+            "startSize": 5.0,
+            "endSize": 1.0,
+            "startColor": "#FFFFD54F",
+            "endColor": "#00FFD54F",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 540,
+      "y": 700,
+      "Name": "Gem 3",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoGem",
+          "data": {
+            "color": "#FF80AB",
+            "size": 20
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 20,
+            "height": 20,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": true,
+            "shouldApplyForShadows": false
+          }
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 70.0,
+            "intensity": 0.55,
+            "color": "#FFFF80AB",
+            "flicker": false,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": false
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": false,
+            "particlesPerSecond": 20.0,
+            "burstCount": 18,
+            "shape": "DIAMOND",
+            "lifetimeMin": 0.3,
+            "lifetimeMax": 0.7,
+            "speedMin": 50.0,
+            "speedMax": 150.0,
+            "gravity": 0.0,
+            "startSize": 5.0,
+            "endSize": 1.0,
+            "startColor": "#FFFF80AB",
+            "endColor": "#00FF80AB",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 150,
+      "y": 1120,
+      "Name": "Gem 4",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoGem",
+          "data": {
+            "color": "#B9F6CA",
+            "size": 20
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 20,
+            "height": 20,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": true,
+            "shouldApplyForShadows": false
+          }
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 70.0,
+            "intensity": 0.55,
+            "color": "#FFB9F6CA",
+            "flicker": false,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": false
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": false,
+            "particlesPerSecond": 20.0,
+            "burstCount": 18,
+            "shape": "DIAMOND",
+            "lifetimeMin": 0.3,
+            "lifetimeMax": 0.7,
+            "speedMin": 50.0,
+            "speedMax": 150.0,
+            "gravity": 0.0,
+            "startSize": 5.0,
+            "endSize": 1.0,
+            "startColor": "#FFB9F6CA",
+            "endColor": "#00B9F6CA",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 840,
+      "y": 420,
+      "Name": "Gem 5",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoGem",
+          "data": {
+            "color": "#7CF7FF",
+            "size": 20
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 20,
+            "height": 20,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": true,
+            "shouldApplyForShadows": false
+          }
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 70.0,
+            "intensity": 0.55,
+            "color": "#FF7CF7FF",
+            "flicker": false,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": false
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": false,
+            "particlesPerSecond": 20.0,
+            "burstCount": 18,
+            "shape": "DIAMOND",
+            "lifetimeMin": 0.3,
+            "lifetimeMax": 0.7,
+            "speedMin": 50.0,
+            "speedMax": 150.0,
+            "gravity": 0.0,
+            "startSize": 5.0,
+            "endSize": 1.0,
+            "startColor": "#FF7CF7FF",
+            "endColor": "#007CF7FF",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1000,
+      "y": 1110,
+      "Name": "Gem 6",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoGem",
+          "data": {
+            "color": "#FFD54F",
+            "size": 20
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 20,
+            "height": 20,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": true,
+            "shouldApplyForShadows": false
+          }
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 70.0,
+            "intensity": 0.55,
+            "color": "#FFFFD54F",
+            "flicker": false,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": false
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": false,
+            "particlesPerSecond": 20.0,
+            "burstCount": 18,
+            "shape": "DIAMOND",
+            "lifetimeMin": 0.3,
+            "lifetimeMax": 0.7,
+            "speedMin": 50.0,
+            "speedMax": 150.0,
+            "gravity": 0.0,
+            "startSize": 5.0,
+            "endSize": 1.0,
+            "startColor": "#FFFFD54F",
+            "endColor": "#00FFD54F",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1240,
+      "y": 150,
+      "Name": "Gem 7",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoGem",
+          "data": {
+            "color": "#FF80AB",
+            "size": 20
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 20,
+            "height": 20,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": true,
+            "shouldApplyForShadows": false
+          }
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 70.0,
+            "intensity": 0.55,
+            "color": "#FFFF80AB",
+            "flicker": false,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": false
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": false,
+            "particlesPerSecond": 20.0,
+            "burstCount": 18,
+            "shape": "DIAMOND",
+            "lifetimeMin": 0.3,
+            "lifetimeMax": 0.7,
+            "speedMin": 50.0,
+            "speedMax": 150.0,
+            "gravity": 0.0,
+            "startSize": 5.0,
+            "endSize": 1.0,
+            "startColor": "#FFFF80AB",
+            "endColor": "#00FF80AB",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1220,
+      "y": 700,
+      "Name": "Gem 8",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoGem",
+          "data": {
+            "color": "#B9F6CA",
+            "size": 20
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 20,
+            "height": 20,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": true,
+            "shouldApplyForShadows": false
+          }
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 70.0,
+            "intensity": 0.55,
+            "color": "#FFB9F6CA",
+            "flicker": false,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": false
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": false,
+            "particlesPerSecond": 20.0,
+            "burstCount": 18,
+            "shape": "DIAMOND",
+            "lifetimeMin": 0.3,
+            "lifetimeMax": 0.7,
+            "speedMin": 50.0,
+            "speedMax": 150.0,
+            "gravity": 0.0,
+            "startSize": 5.0,
+            "endSize": 1.0,
+            "startColor": "#FFB9F6CA",
+            "endColor": "#00B9F6CA",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1760,
+      "y": 320,
+      "Name": "Gem 9",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoGem",
+          "data": {
+            "color": "#7CF7FF",
+            "size": 20
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 20,
+            "height": 20,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": true,
+            "shouldApplyForShadows": false
+          }
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 70.0,
+            "intensity": 0.55,
+            "color": "#FF7CF7FF",
+            "flicker": false,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": false
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": false,
+            "particlesPerSecond": 20.0,
+            "burstCount": 18,
+            "shape": "DIAMOND",
+            "lifetimeMin": 0.3,
+            "lifetimeMax": 0.7,
+            "speedMin": 50.0,
+            "speedMax": 150.0,
+            "gravity": 0.0,
+            "startSize": 5.0,
+            "endSize": 1.0,
+            "startColor": "#FF7CF7FF",
+            "endColor": "#007CF7FF",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1800,
+      "y": 760,
+      "Name": "Gem 10",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoGem",
+          "data": {
+            "color": "#FFD54F",
+            "size": 20
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 20,
+            "height": 20,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": true,
+            "shouldApplyForShadows": false
+          }
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 70.0,
+            "intensity": 0.55,
+            "color": "#FFFFD54F",
+            "flicker": false,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": false
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": false,
+            "particlesPerSecond": 20.0,
+            "burstCount": 18,
+            "shape": "DIAMOND",
+            "lifetimeMin": 0.3,
+            "lifetimeMax": 0.7,
+            "speedMin": 50.0,
+            "speedMax": 150.0,
+            "gravity": 0.0,
+            "startSize": 5.0,
+            "endSize": 1.0,
+            "startColor": "#FFFFD54F",
+            "endColor": "#00FFD54F",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 300,
+      "y": 1000,
+      "Name": "Slime 1",
+      "renderLayer": 4,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoSlime",
+          "data": {
+            "speed": 1.0,
+            "chaseSpeed": 2.1,
+            "sightRange": 190.0,
+            "leashRange": 340.0,
+            "wanderRadius": 80.0,
+            "color": "#7CD957",
+            "width": 30,
+            "height": 24
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 30,
+            "height": 24,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": true,
+            "shouldApplyForShadows": false
+          }
+        }
+      ]
+    },
+    {
+      "x": 860,
+      "y": 1040,
+      "Name": "Slime 2",
+      "renderLayer": 4,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoSlime",
+          "data": {
+            "speed": 1.0,
+            "chaseSpeed": 2.1,
+            "sightRange": 190.0,
+            "leashRange": 340.0,
+            "wanderRadius": 80.0,
+            "color": "#7CD957",
+            "width": 30,
+            "height": 24
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 30,
+            "height": 24,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": true,
+            "shouldApplyForShadows": false
+          }
+        }
+      ]
+    },
+    {
+      "x": 1200,
+      "y": 360,
+      "Name": "Slime 3",
+      "renderLayer": 4,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoSlime",
+          "data": {
+            "speed": 1.0,
+            "chaseSpeed": 2.1,
+            "sightRange": 190.0,
+            "leashRange": 340.0,
+            "wanderRadius": 80.0,
+            "color": "#4DD0E1",
+            "width": 30,
+            "height": 24
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 30,
+            "height": 24,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": true,
+            "shouldApplyForShadows": false
+          }
+        }
+      ]
+    },
+    {
+      "x": 1700,
+      "y": 180,
+      "Name": "Slime 4",
+      "renderLayer": 4,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoSlime",
+          "data": {
+            "speed": 1.0,
+            "chaseSpeed": 2.1,
+            "sightRange": 190.0,
+            "leashRange": 340.0,
+            "wanderRadius": 80.0,
+            "color": "#7CD957",
+            "width": 30,
+            "height": 24
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 30,
+            "height": 24,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": true,
+            "shouldApplyForShadows": false
+          }
+        }
+      ]
+    },
+    {
+      "x": 1560,
+      "y": 1060,
+      "Name": "Slime 5",
+      "renderLayer": 4,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoSlime",
+          "data": {
+            "speed": 1.0,
+            "chaseSpeed": 2.1,
+            "sightRange": 190.0,
+            "leashRange": 340.0,
+            "wanderRadius": 80.0,
+            "color": "#4DD0E1",
+            "width": 30,
+            "height": 24
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 30,
+            "height": 24,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": true,
+            "shouldApplyForShadows": false
+          }
+        }
+      ]
+    },
+    {
+      "x": 560,
+      "y": 560,
+      "Name": "Slime 6",
+      "renderLayer": 4,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoSlime",
+          "data": {
+            "speed": 1.0,
+            "chaseSpeed": 2.1,
+            "sightRange": 190.0,
+            "leashRange": 340.0,
+            "wanderRadius": 80.0,
+            "color": "#7CD957",
+            "width": 30,
+            "height": 24
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 30,
+            "height": 24,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": true,
+            "shouldApplyForShadows": false
+          }
+        }
+      ]
+    },
+    {
+      "x": 1100,
+      "y": 760,
+      "Name": "Slime 7",
+      "renderLayer": 4,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoSlime",
+          "data": {
+            "speed": 1.0,
+            "chaseSpeed": 2.1,
+            "sightRange": 190.0,
+            "leashRange": 340.0,
+            "wanderRadius": 80.0,
+            "color": "#BA68C8",
+            "width": 30,
+            "height": 24
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 30,
+            "height": 24,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": true,
+            "shouldApplyForShadows": false
+          }
+        }
+      ]
+    },
+    {
+      "x": 1800,
+      "y": 1100,
+      "Name": "Portal",
+      "renderLayer": 3,
+      "active": true,
+      "children": [
+        {
+          "x": 1828,
+          "y": 1128,
+          "Name": "Portal Core",
+          "renderLayer": 0,
+          "active": true,
+          "children": [],
+          "scripts": [
+            {
+              "className": "components.LightComponent",
+              "data": {
+                "radius": 70.0,
+                "intensity": 0.25,
+                "color": "#FFBE8CFF",
+                "flicker": true,
+                "flickerSpeed": 7.0,
+                "flickerAmount": 0.12,
+                "castShadows": false
+              }
+            },
+            {
+              "className": "components.ParticleEffectComponent",
+              "data": {
+                "emitOnUpdate": false,
+                "particlesPerSecond": 30.0,
+                "burstCount": 2,
+                "shape": "CIRCLE",
+                "lifetimeMin": 0.5,
+                "lifetimeMax": 1.1,
+                "speedMin": 20.0,
+                "speedMax": 70.0,
+                "gravity": -20.0,
+                "startSize": 4.0,
+                "endSize": 1.0,
+                "startColor": "#FFC8A0FF",
+                "endColor": "#00C8A0FF",
+                "fadeOut": true
+              }
+            }
+          ]
+        }
+      ],
+      "scripts": [
+        {
+          "className": "demo.DemoPortal",
+          "data": {
+            "size": 56,
+            "color": "#B388FF"
+          }
+        },
+        {
+          "className": "components.UIColliderComponent",
+          "data": {
+            "width": 56,
+            "height": 56,
+            "offsetX": 0,
+            "offsetY": 0,
+            "showDebug": false,
+            "isTrigger": true,
+            "shouldApplyForShadows": false
+          }
+        }
+      ]
+    },
+    {
+      "x": 240,
+      "y": 40,
+      "Name": "Torch 1",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoTorch",
+          "data": {}
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 220.0,
+            "intensity": 0.8,
+            "color": "#FFFF8C3C",
+            "flicker": true,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": true
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": true,
+            "particlesPerSecond": 7.0,
+            "burstCount": 1,
+            "shape": "CIRCLE",
+            "lifetimeMin": 0.6,
+            "lifetimeMax": 1.3,
+            "speedMin": 8.0,
+            "speedMax": 28.0,
+            "gravity": -45.0,
+            "startSize": 3.0,
+            "endSize": 1.0,
+            "startColor": "#FFFFA03C",
+            "endColor": "#00FFA03C",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 560,
+      "y": 40,
+      "Name": "Torch 2",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoTorch",
+          "data": {}
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 220.0,
+            "intensity": 0.8,
+            "color": "#FFFF8C3C",
+            "flicker": true,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": true
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": true,
+            "particlesPerSecond": 7.0,
+            "burstCount": 1,
+            "shape": "CIRCLE",
+            "lifetimeMin": 0.6,
+            "lifetimeMax": 1.3,
+            "speedMin": 8.0,
+            "speedMax": 28.0,
+            "gravity": -45.0,
+            "startSize": 3.0,
+            "endSize": 1.0,
+            "startColor": "#FFFFA03C",
+            "endColor": "#00FFA03C",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 880,
+      "y": 320,
+      "Name": "Torch 3",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoTorch",
+          "data": {}
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 220.0,
+            "intensity": 0.8,
+            "color": "#FFFF8C3C",
+            "flicker": true,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": true
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": true,
+            "particlesPerSecond": 7.0,
+            "burstCount": 1,
+            "shape": "CIRCLE",
+            "lifetimeMin": 0.6,
+            "lifetimeMax": 1.3,
+            "speedMin": 8.0,
+            "speedMax": 28.0,
+            "gravity": -45.0,
+            "startSize": 3.0,
+            "endSize": 1.0,
+            "startColor": "#FFFFA03C",
+            "endColor": "#00FFA03C",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1250,
+      "y": 40,
+      "Name": "Torch 4",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoTorch",
+          "data": {}
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 220.0,
+            "intensity": 0.8,
+            "color": "#FFFF8C3C",
+            "flicker": true,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": true
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": true,
+            "particlesPerSecond": 7.0,
+            "burstCount": 1,
+            "shape": "CIRCLE",
+            "lifetimeMin": 0.6,
+            "lifetimeMax": 1.3,
+            "speedMin": 8.0,
+            "speedMax": 28.0,
+            "gravity": -45.0,
+            "startSize": 3.0,
+            "endSize": 1.0,
+            "startColor": "#FFFFA03C",
+            "endColor": "#00FFA03C",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1650,
+      "y": 40,
+      "Name": "Torch 5",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoTorch",
+          "data": {}
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 220.0,
+            "intensity": 0.8,
+            "color": "#FFFF8C3C",
+            "flicker": true,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": true
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": true,
+            "particlesPerSecond": 7.0,
+            "burstCount": 1,
+            "shape": "CIRCLE",
+            "lifetimeMin": 0.6,
+            "lifetimeMax": 1.3,
+            "speedMin": 8.0,
+            "speedMax": 28.0,
+            "gravity": -45.0,
+            "startSize": 3.0,
+            "endSize": 1.0,
+            "startColor": "#FFFFA03C",
+            "endColor": "#00FFA03C",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 60,
+      "y": 600,
+      "Name": "Torch 6",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoTorch",
+          "data": {}
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 220.0,
+            "intensity": 0.8,
+            "color": "#FFFF8C3C",
+            "flicker": true,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": true
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": true,
+            "particlesPerSecond": 7.0,
+            "burstCount": 1,
+            "shape": "CIRCLE",
+            "lifetimeMin": 0.6,
+            "lifetimeMax": 1.3,
+            "speedMin": 8.0,
+            "speedMax": 28.0,
+            "gravity": -45.0,
+            "startSize": 3.0,
+            "endSize": 1.0,
+            "startColor": "#FFFFA03C",
+            "endColor": "#00FFA03C",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 800,
+      "y": 920,
+      "Name": "Torch 7",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoTorch",
+          "data": {}
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 220.0,
+            "intensity": 0.8,
+            "color": "#FFFF8C3C",
+            "flicker": true,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": true
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": true,
+            "particlesPerSecond": 7.0,
+            "burstCount": 1,
+            "shape": "CIRCLE",
+            "lifetimeMin": 0.6,
+            "lifetimeMax": 1.3,
+            "speedMin": 8.0,
+            "speedMax": 28.0,
+            "gravity": -45.0,
+            "startSize": 3.0,
+            "endSize": 1.0,
+            "startColor": "#FFFFA03C",
+            "endColor": "#00FFA03C",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1460,
+      "y": 920,
+      "Name": "Torch 8",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoTorch",
+          "data": {}
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 220.0,
+            "intensity": 0.8,
+            "color": "#FFFF8C3C",
+            "flicker": true,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": true
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": true,
+            "particlesPerSecond": 7.0,
+            "burstCount": 1,
+            "shape": "CIRCLE",
+            "lifetimeMin": 0.6,
+            "lifetimeMax": 1.3,
+            "speedMin": 8.0,
+            "speedMax": 28.0,
+            "gravity": -45.0,
+            "startSize": 3.0,
+            "endSize": 1.0,
+            "startColor": "#FFFFA03C",
+            "endColor": "#00FFA03C",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1900,
+      "y": 660,
+      "Name": "Torch 9",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoTorch",
+          "data": {}
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 220.0,
+            "intensity": 0.8,
+            "color": "#FFFF8C3C",
+            "flicker": true,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": true
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": true,
+            "particlesPerSecond": 7.0,
+            "burstCount": 1,
+            "shape": "CIRCLE",
+            "lifetimeMin": 0.6,
+            "lifetimeMax": 1.3,
+            "speedMin": 8.0,
+            "speedMax": 28.0,
+            "gravity": -45.0,
+            "startSize": 3.0,
+            "endSize": 1.0,
+            "startColor": "#FFFFA03C",
+            "endColor": "#00FFA03C",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1180,
+      "y": 520,
+      "Name": "Torch 10",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoTorch",
+          "data": {}
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 220.0,
+            "intensity": 0.8,
+            "color": "#FFFF8C3C",
+            "flicker": true,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": true
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": true,
+            "particlesPerSecond": 7.0,
+            "burstCount": 1,
+            "shape": "CIRCLE",
+            "lifetimeMin": 0.6,
+            "lifetimeMax": 1.3,
+            "speedMin": 8.0,
+            "speedMax": 28.0,
+            "gravity": -45.0,
+            "startSize": 3.0,
+            "endSize": 1.0,
+            "startColor": "#FFFFA03C",
+            "endColor": "#00FFA03C",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 450,
+      "y": 920,
+      "Name": "Torch 11",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoTorch",
+          "data": {}
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 220.0,
+            "intensity": 0.8,
+            "color": "#FFFF8C3C",
+            "flicker": true,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": true
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": true,
+            "particlesPerSecond": 7.0,
+            "burstCount": 1,
+            "shape": "CIRCLE",
+            "lifetimeMin": 0.6,
+            "lifetimeMax": 1.3,
+            "speedMin": 8.0,
+            "speedMax": 28.0,
+            "gravity": -45.0,
+            "startSize": 3.0,
+            "endSize": 1.0,
+            "startColor": "#FFFFA03C",
+            "endColor": "#00FFA03C",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1760,
+      "y": 1050,
+      "Name": "Torch 12",
+      "renderLayer": 3,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "demo.DemoTorch",
+          "data": {}
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 220.0,
+            "intensity": 0.8,
+            "color": "#FFFF8C3C",
+            "flicker": true,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.12,
+            "castShadows": true
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": true,
+            "particlesPerSecond": 7.0,
+            "burstCount": 1,
+            "shape": "CIRCLE",
+            "lifetimeMin": 0.6,
+            "lifetimeMax": 1.3,
+            "speedMin": 8.0,
+            "speedMax": 28.0,
+            "gravity": -45.0,
+            "startSize": 3.0,
+            "endSize": 1.0,
+            "startColor": "#FFFFA03C",
+            "endColor": "#00FFA03C",
+            "fadeOut": true
+          }
+        }
+      ]
+    }
+  ]
+}

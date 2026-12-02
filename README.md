@@ -64,10 +64,26 @@ cd Rimach-Game-Engine
 | **Validate scene JSON** | `./build.sh --validate` |
 | **Clean build** | `./build.sh --clean --run-tests` |
 | **Run the editor** | `java -cp "build/classes:lib/gson-2.14.0.jar" main.Main` |
+| **Play the demo** | `./run_demo.sh` |
 | **Run a dedicated server** | `./run_server.sh scenes/your_scene.json` |
 | **Run a networked client** | `./run_client.sh scenes/your_scene.json [server_address]` |
 
 > **Windows users:** Use `;` instead of `:` in classpath separators.
+
+### Try the demo
+
+**Ember Cave** is a small single-player game that ships with the engine. Collect all 10 gems in a dark cave while slimes chase you, then escape through the portal that opens once the last gem is found.
+
+ - Play it on its own with `./run_demo.sh`, or open `scenes/DEMO_scene.json` in the editor and press **Play**.
+ - Controls: **WASD / arrow keys** move, **Space** dashes (the meter refills), **R** restarts.
+ - It shows the engine's main systems working together:
+   - A `PlayerSpawner` creates the player from `assets/prefabs/DemoHero.prefab.json`.
+   - Collisions use move-and-slide against walls, and triggers handle gems, slimes and the portal.
+   - Lighting: a dark ambient level, flickering torches, and the walls casting shadows.
+   - Particles and screen shake on pickups and hits.
+   - A camera that follows the player and stays inside the level.
+   - A screen-space HUD with hearts, gems, a timer and a dash meter.
+ - The game's scripts are in `src/demo`, and `testScripts/TestDemoGame` checks its rules.
 
 ---
 

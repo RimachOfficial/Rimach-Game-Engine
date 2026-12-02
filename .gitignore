@@ -6,6 +6,8 @@ assets/**/*.jpg
 assets/**/*.jpeg
 assets/**/*.wav
 *_scene.json
+# The demo scene ships with the engine
+!scenes/DEMO_scene.json
 *.txt
 play_backup_scene.json
 

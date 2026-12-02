@@ -28,6 +28,7 @@ SRC_DIRS=(
     "src/components"
     "src/main"
     "src/userScripts"
+    "src/demo"
     "src/testScripts"
     "src/engine/net"
 )
