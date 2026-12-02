@@ -182,8 +182,10 @@ public class GameLoop {
             if (paused) {
                 // Frozen: drop the elapsed time so resuming doesn't replay it,
                 // but keep drawing frames at the tick rate (HUDs, overlays).
+                // Only whole ticks are dropped; the fraction carries over, as it does
+                // while playing, so frames keep coming every tick.
                 if (delta >= 1.0) {
-                    delta = 0;
+                    delta -= Math.floor(delta);
                     shouldRender = true;
                 }
             }

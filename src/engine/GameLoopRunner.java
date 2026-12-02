@@ -82,6 +82,7 @@ public final class GameLoopRunner {
                                  Runnable renderRequest, Consumer<Integer> fpsConsumer,
                                  Runnable editorPanel) {
         ParticleEmitter.startBackgroundThread();
+        ParallelRenderer.playStarted(camera, scene);
 
         GameLoop loop = new GameLoop(
             dt -> tick(dt, camera, collisionSystem, scene, inputManager));
@@ -123,6 +124,7 @@ public final class GameLoopRunner {
         if (loop != null) {
             loop.stop();
         }
+        ParallelRenderer.playStopped();
         engine.particles.ParticleSimulator.setPaused(false);
         ParticleEmitter.clear();
         AudioManager.stopMusic();

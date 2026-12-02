@@ -67,6 +67,8 @@ public final class EngineContext {
         collisionSystem = cs;
         activeScene = scene;
         initialized = true;
+        // During play, a newly loaded scene gets its render thread count picked once
+        ParallelRenderer.sceneLoaded(scene);
     }
 
     /** Returns the current collision system, or {@code null} if not initialised. */

@@ -497,6 +497,7 @@ public class StandalonePlayer {
      */
     private GameLoop startClientLoop(Runnable renderRequest) {
         engine.ParticleEmitter.startBackgroundThread();
+        engine.ParallelRenderer.playStarted(camera, activeScene);
 
         // Track last ping time for the periodic ping sender
         final long[] lastPingTimeMs = { 0L };
@@ -693,7 +694,8 @@ public class StandalonePlayer {
 
                 camera.setViewportSize(GAME_WIDTH, GAME_HEIGHT);
 
-                SceneRenderer.renderScene(bg, camera, activeScene, flatList, true);
+                SceneRenderer.renderScene(bg, camera, activeScene, flatList, true,
+                                          GAME_WIDTH, GAME_HEIGHT);
 
                 LightSystem.render(bg, GAME_WIDTH, GAME_HEIGHT, camera);
             } finally {

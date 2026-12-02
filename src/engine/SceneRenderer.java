@@ -39,6 +39,31 @@ public final class SceneRenderer {
      */
     public static void renderScene(Graphics2D g2, Camera camera, Scene scene,
                                    List<GameObject> flatList, boolean applyGameplayEffects) {
+        // Only an on-screen target reports its real size; an image's graphics
+        // report an unbounded device, so they draw on one thread here.
+        java.awt.Rectangle device = g2.getDeviceConfiguration().getBounds();
+        int targetW = device.width <= MAX_TARGET_SIZE ? device.width : 0;
+        int targetH = device.height <= MAX_TARGET_SIZE ? device.height : 0;
+        renderScene(g2, camera, scene, flatList, applyGameplayEffects, targetW, targetH);
+    }
+
+    /**
+     * Same as {@link #renderScene(Graphics2D, Camera, Scene, List, boolean)}, for a
+     * target of known size, such as the game's off-screen buffer. Knowing the size
+     * lets large frames be drawn on several threads (see {@link ParallelRenderer}).
+     *
+     * @param g2                    the graphics context
+     * @param camera                the active camera
+     * @param scene                 the scene containing GameObjects to render
+     * @param flatList              a reusable working list (cleared and populated each frame)
+     * @param applyGameplayEffects  {@code true} to apply camera transform, screen shake
+     *                              and particle rendering; {@code false} for the editor view
+     * @param targetW               width of the target in device pixels (0 = draw on one thread)
+     * @param targetH               height of the target in device pixels (0 = draw on one thread)
+     */
+    public static void renderScene(Graphics2D g2, Camera camera, Scene scene,
+                                   List<GameObject> flatList, boolean applyGameplayEffects,
+                                   int targetW, int targetH) {
         java.util.concurrent.locks.ReentrantLock lock = EngineContext.getSceneLock();
         lock.lock();
         try {
@@ -53,13 +78,12 @@ public final class SceneRenderer {
             flatList.addAll(scene.getCachedFlatList());
             flatList.sort(Comparator.comparingInt(GameObject::getRenderLayer));
 
-            // Draw each object's scripts in render order, on several threads for big scenes
-            // Threads draw into images the size of the target; for targets without a
-            // sensible pixel size, ParallelRenderer stays on this thread.
-            java.awt.Rectangle device = g2.getDeviceConfiguration().getBounds();
-            int viewW = device.width <= MAX_TARGET_SIZE ? device.width : 0;
-            int viewH = device.height <= MAX_TARGET_SIZE ? device.height : 0;
-            ParallelRenderer.render(g2, flatList, viewW, viewH);
+            // Draw each object's scripts in render order, on several threads for big scenes.
+            // Threads draw into images the size of the target; without a sensible
+            // size, ParallelRenderer stays on this thread.
+            boolean sized = targetW > 0 && targetH > 0
+                && targetW <= MAX_TARGET_SIZE && targetH <= MAX_TARGET_SIZE;
+            ParallelRenderer.render(g2, flatList, sized ? targetW : 0, sized ? targetH : 0);
 
             if (applyGameplayEffects) {
                 // Undo screen shake first, then restore camera transform

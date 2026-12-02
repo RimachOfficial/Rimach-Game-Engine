@@ -60,6 +60,7 @@ public class TestEngineDesign {
         testEngineSettingsStandalone();
         testScriptSourcesIncludePlayerScripts();
         testPauseFreezesTicks();
+        testPausedLoopKeepsFrameRate();
         testScriptHooks();
         testDebugStateDefault();
         testSceneLockBlocksTick();
@@ -69,9 +70,19 @@ public class TestEngineDesign {
         testServerClampsTeleports();
         testServerPlayerUsesTemplate();
         testRenderThreadDefaults();
+        testAutoThreadsIsDefault();
+        testCalibrationChoosesFaster();
+        testCalibrationIsShortAndBounded();
+        testCalibrationKeepsSingleThreadWhenFaster();
+        testNoMeasuringDuringFrames();
+        testCalibratesOncePerPlay();
+        testCalibratesWhenSceneLoadsDuringPlay();
+        testRecalibrateIsExplicit();
+        testFixedThreadCountSkipsCalibration();
         testParallelRenderKeepsLayerOrder();
         testParallelRenderCallsEachScriptOnce();
         testLargeObjectsAreNotCulled();
+        testGameViewsRenderOnSeveralThreads();
         testBatcherKeepsDrawOrder();
         testInspectorAnnotations();
 
@@ -229,6 +240,31 @@ public class TestEngineDesign {
     // ==========================================
     // PAUSE / RESUME
     // ==========================================
+
+    /** The frame rate (and the FPS counter that counts it) stays at the tick rate while paused. */
+    private void testPausedLoopKeepsFrameRate() {
+        GameLoop loop = new GameLoop(dt -> {});
+        loop.setProfilingEnabled(false);
+        AtomicInteger renders = new AtomicInteger();
+        loop.start(renders::incrementAndGet);
+        try {
+            sleep(300);
+            int playingStart = renders.get();
+            sleep(1000);
+            int playing = renders.get() - playingStart;
+            GameLoopRunner.setPaused(loop, true);
+            sleep(300);
+            int pausedStart = renders.get();
+            sleep(1000);
+            int paused = renders.get() - pausedStart;
+            check(playing >= 50, "Loop draws about 60 frames a second while playing (" + playing + ")");
+            check(paused >= 50, "Loop still draws about 60 frames a second while paused (" + paused + ")");
+            check(loop.getFps() >= 50, "GameLoop.getFps() reports about 60 while paused (" + loop.getFps() + ")");
+        } finally {
+            loop.stop();
+            ParticleSimulator.setPaused(false);
+        }
+    }
 
     private void testPauseFreezesTicks() {
         AtomicInteger ticks = new AtomicInteger();
@@ -470,6 +506,183 @@ public class TestEngineDesign {
     // THREADED RENDERING DURING PLAY
     // ==========================================
 
+    private void testAutoThreadsIsDefault() {
+        boolean wasAuto = engine.ParallelRenderer.isAutoThreads();
+        int oldThreads = engine.ParallelRenderer.getThreadCount();
+        try {
+            check(wasAuto, "Render threads are chosen automatically by default");
+            engine.ParallelRenderer.setThreadCount(2);
+            check(!engine.ParallelRenderer.isAutoThreads() && engine.ParallelRenderer.getThreadCount() == 2,
+                "setThreadCount fixes the thread count and turns automatic choice off");
+            engine.ParallelRenderer.setAutoThreads(true);
+            check(engine.ParallelRenderer.isAutoThreads(), "setAutoThreads(true) turns automatic choice back on");
+        } finally {
+            engine.ParallelRenderer.setThreadCount(oldThreads);
+            engine.ParallelRenderer.setAutoThreads(wasAuto);
+        }
+    }
+
+    private static final long MS = 1_000_000L;
+
+    private static long[] times(long... ms) {
+        long[] out = new long[ms.length];
+        for (int i = 0; i < ms.length; i++) out[i] = ms[i] * MS;
+        return out;
+    }
+
+    private void testCalibrationChoosesFaster() {
+        check(engine.ParallelRenderer.chooseThreads(times(8, 8, 9, 30), times(4, 4, 5, 4), 4) == 4,
+            "Calibration picks 4 threads when their median frame time is clearly lower");
+        check(engine.ParallelRenderer.chooseThreads(times(3, 3, 3, 3), times(5, 5, 4, 5), 4) == 1,
+            "Calibration picks one thread when that is faster");
+        check(engine.ParallelRenderer.chooseThreads(times(10, 10, 10, 10), times(9, 10, 10, 9), 4) == 1,
+            "Calibration stays on one thread unless threads win by more than "
+                + Math.round(engine.ParallelRenderer.CALIBRATION_MARGIN * 100) + "%");
+    }
+
+    private void testCalibrationIsShortAndBounded() {
+        boolean wasAuto = engine.ParallelRenderer.isAutoThreads();
+        int oldThreads = engine.ParallelRenderer.getThreadCount();
+        engine.ParallelRenderer.setThreadCount(4);
+        engine.ParallelRenderer.setAutoThreads(true);
+        try {
+            java.util.Map<Integer, Integer> calls = new java.util.HashMap<>();
+            int chosen = engine.ParallelRenderer.calibrate(threads -> {
+                calls.merge(threads, 1, Integer::sum);
+                sleep(threads == 1 ? 3 : 1);
+            });
+            int perSide = engine.ParallelRenderer.CALIBRATION_WARMUP_FRAMES + engine.ParallelRenderer.CALIBRATION_FRAMES;
+            check(calls.getOrDefault(1, 0) == perSide && calls.getOrDefault(4, 0) == perSide && calls.size() == 2,
+                "Calibration draws a fixed " + perSide + " frames with one thread and with 4 (" + calls + ")");
+            check(chosen == 4 && engine.ParallelRenderer.getAutoThreadCount() == 4,
+                "Calibration keeps 4 threads when they are faster");
+
+            long start = System.nanoTime();
+            engine.ParallelRenderer.calibrate(threads -> sleep(100));
+            long tookMs = (System.nanoTime() - start) / 1_000_000;
+            check(tookMs <= engine.ParallelRenderer.CALIBRATION_TIME_LIMIT_MS + 250,
+                "Calibration stops at its time limit even when frames are very slow (" + tookMs + " ms)");
+        } finally {
+            engine.ParallelRenderer.setThreadCount(oldThreads);
+            engine.ParallelRenderer.setAutoThreads(wasAuto);
+        }
+    }
+
+    private void testCalibrationKeepsSingleThreadWhenFaster() {
+        boolean wasAuto = engine.ParallelRenderer.isAutoThreads();
+        int oldThreads = engine.ParallelRenderer.getThreadCount();
+        engine.ParallelRenderer.setThreadCount(4);
+        engine.ParallelRenderer.setAutoThreads(true);
+        try {
+            int chosen = engine.ParallelRenderer.calibrate(threads -> sleep(threads == 1 ? 1 : 3));
+            check(chosen == 1 && engine.ParallelRenderer.getAutoThreadCount() == 1,
+                "Calibration keeps one thread when that is faster");
+        } finally {
+            engine.ParallelRenderer.setThreadCount(oldThreads);
+            engine.ParallelRenderer.setAutoThreads(wasAuto);
+        }
+    }
+
+    private void testNoMeasuringDuringFrames() {
+        boolean wasAuto = engine.ParallelRenderer.isAutoThreads();
+        int oldThreads = engine.ParallelRenderer.getThreadCount();
+        engine.ParallelRenderer.setThreadCount(4);
+        engine.ParallelRenderer.setAutoThreads(true);
+        try {
+            Scene scene = layeredScene(new ArrayList<>(), 0, 1);
+            engine.ParallelRenderer.calibrate(threads -> sleep(threads == 1 ? 3 : 1));
+            int calibrations = engine.ParallelRenderer.getCalibrationCount();
+            boolean steady = true;
+            for (int i = 0; i < 300; i++) {
+                renderAuto(scene);
+                if (engine.ParallelRenderer.getLastThreadsUsed() != 4) steady = false;
+            }
+            Scene other = layeredScene(new ArrayList<>(), 0, 1);
+            for (int i = 0; i < 50; i++) renderAuto(other);
+            check(engine.ParallelRenderer.getCalibrationCount() == calibrations,
+                "Drawing frames never calibrates, even when a different scene is drawn");
+            check(steady, "Every frame uses the calibrated thread count");
+        } finally {
+            engine.ParallelRenderer.setThreadCount(oldThreads);
+            engine.ParallelRenderer.setAutoThreads(wasAuto);
+        }
+    }
+
+    private void testCalibratesOncePerPlay() {
+        Scene scene = layeredScene(new ArrayList<>(), 0, 1);
+        engine.Camera camera = new engine.Camera(200, 200);
+        engine.CollisionSystem cs = new engine.CollisionSystem();
+        EngineContext.initialize(cs, scene);
+        int before = engine.ParallelRenderer.getCalibrationCount();
+        GameLoop loop = GameLoopRunner.start(camera, cs, scene, null, () -> {}, null, null);
+        try {
+            check(engine.ParallelRenderer.getCalibrationCount() == before + 1, "Starting play calibrates once");
+            EngineContext.initialize(cs, scene);
+            sleep(300);
+            check(engine.ParallelRenderer.getCalibrationCount() == before + 1,
+                "Playing (and re-announcing the same scene) doesn't calibrate again");
+        } finally {
+            GameLoopRunner.stop(loop, null);
+        }
+        Scene later = layeredScene(new ArrayList<>(), 0, 1);
+        EngineContext.initialize(cs, later);
+        check(engine.ParallelRenderer.getCalibrationCount() == before + 1,
+            "Loading a scene while not playing (editing) doesn't calibrate");
+    }
+
+    private void testCalibratesWhenSceneLoadsDuringPlay() {
+        Scene scene = layeredScene(new ArrayList<>(), 0, 1);
+        engine.Camera camera = new engine.Camera(200, 200);
+        engine.CollisionSystem cs = new engine.CollisionSystem();
+        EngineContext.initialize(cs, scene);
+        GameLoop loop = GameLoopRunner.start(camera, cs, scene, null, () -> {}, null, null);
+        try {
+            int before = engine.ParallelRenderer.getCalibrationCount();
+            EngineContext.initialize(cs, layeredScene(new ArrayList<>(), 0, 1));
+            check(engine.ParallelRenderer.getCalibrationCount() == before + 1,
+                "Loading another scene during play (e.g. a scene switch) calibrates once");
+        } finally {
+            GameLoopRunner.stop(loop, null);
+        }
+    }
+
+    private void testRecalibrateIsExplicit() {
+        Scene scene = layeredScene(new ArrayList<>(), 0, 1);
+        engine.Camera camera = new engine.Camera(200, 200);
+        engine.CollisionSystem cs = new engine.CollisionSystem();
+        EngineContext.initialize(cs, scene);
+        GameLoop loop = GameLoopRunner.start(camera, cs, scene, null, () -> {}, null, null);
+        try {
+            int before = engine.ParallelRenderer.getCalibrationCount();
+            engine.ParallelRenderer.recalibrate();
+            check(engine.ParallelRenderer.getCalibrationCount() == before + 1,
+                "ParallelRenderer.recalibrate() lets a game calibrate again when it chooses");
+        } finally {
+            GameLoopRunner.stop(loop, null);
+        }
+    }
+
+    private void testFixedThreadCountSkipsCalibration() {
+        boolean wasAuto = engine.ParallelRenderer.isAutoThreads();
+        int oldThreads = engine.ParallelRenderer.getThreadCount();
+        engine.ParallelRenderer.setThreadCount(2);
+        try {
+            AtomicInteger calls = new AtomicInteger();
+            int chosen = engine.ParallelRenderer.calibrate(threads -> calls.incrementAndGet());
+            check(calls.get() == 0 && chosen == 2, "With a fixed thread count, calibration draws nothing and keeps it");
+        } finally {
+            engine.ParallelRenderer.setThreadCount(oldThreads);
+            engine.ParallelRenderer.setAutoThreads(wasAuto);
+        }
+    }
+
+    private void renderAuto(Scene scene) {
+        BufferedImage img = new BufferedImage(200, 200, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g2 = img.createGraphics();
+        engine.SceneRenderer.renderScene(g2, new engine.Camera(200, 200), scene, new ArrayList<>(), false, 200, 200);
+        g2.dispose();
+    }
+
     private void testRenderThreadDefaults() {
         int expected = Math.max(1, Math.min(Runtime.getRuntime().availableProcessors(), 4));
         check(engine.ParallelRenderer.getDefaultThreadCount() == expected,
@@ -502,16 +715,18 @@ public class TestEngineDesign {
     /** Renders a scene through SceneRenderer with threading forced on, returns the image. */
     private BufferedImage renderThreaded(Scene scene, int threads) {
         int oldThreads = engine.ParallelRenderer.getThreadCount();
+        boolean wasAuto = engine.ParallelRenderer.isAutoThreads();
         engine.ParallelRenderer.setThreadCount(threads);
         try {
             engine.Camera camera = new engine.Camera(200, 200);
             BufferedImage img = new BufferedImage(200, 200, BufferedImage.TYPE_INT_ARGB);
             Graphics2D g2 = img.createGraphics();
-            engine.SceneRenderer.renderScene(g2, camera, scene, new ArrayList<>(), false);
+            engine.SceneRenderer.renderScene(g2, camera, scene, new ArrayList<>(), false, 200, 200);
             g2.dispose();
             return img;
         } finally {
             engine.ParallelRenderer.setThreadCount(oldThreads);
+            engine.ParallelRenderer.setAutoThreads(wasAuto);
         }
     }
 
@@ -538,6 +753,9 @@ public class TestEngineDesign {
     private void testParallelRenderKeepsLayerOrder() {
         List<Square> squares = new ArrayList<>();
         BufferedImage img = renderThreaded(layeredScene(squares, 0, 1), 4);
+        check(engine.ParallelRenderer.getLastThreadsUsed() == 4,
+            "A large frame drawn into an image really uses 4 threads (used "
+                + engine.ParallelRenderer.getLastThreadsUsed() + ")");
         check((img.getRGB(100, 100) & 0xFFFFFF) == 0x0000FF,
             "Threaded rendering draws higher layers on top (got #"
                 + Integer.toHexString(img.getRGB(100, 100) & 0xFFFFFF) + ")");
@@ -567,6 +785,28 @@ public class TestEngineDesign {
             if (sq.renders.get() != 1) { allOnce = false; break; }
         }
         check(allOnce, "Threaded rendering calls each script's Render exactly once per frame");
+    }
+
+    /** The editor's Game Preview and the standalone player draw into an image buffer of known size. */
+    private void testGameViewsRenderOnSeveralThreads() {
+        java.util.regex.Pattern call = java.util.regex.Pattern.compile("SceneRenderer\\.renderScene\\(([^;]*)\\);");
+        for (String path : new String[] {"src/main/GamePanel.java", "src/main/StandalonePlayer.java"}) {
+            String src;
+            try {
+                src = new String(Files.readAllBytes(new File(path).toPath()));
+            } catch (java.io.IOException e) {
+                check(false, "Could not read " + path);
+                continue;
+            }
+            java.util.regex.Matcher m = call.matcher(src);
+            boolean found = false, allSized = true;
+            while (m.find()) {
+                found = true;
+                if (m.group(1).split(",").length != 7) allSized = false;
+            }
+            check(found && allSized,
+                path + " passes its buffer size to SceneRenderer so big frames can use several threads");
+        }
     }
 
     private void testLargeObjectsAreNotCulled() {

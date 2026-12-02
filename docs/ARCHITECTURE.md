@@ -130,12 +130,13 @@ All paths are under `src/`.
 | Persistence | Saves scenes as JSON through Gson. Each script is stored with its class name, and references between components are reconnected after loading. | `engine/scene/SceneSerializer`, `engine/ScriptObjectAdapter`, `engine/scene/CrossReferenceResolver`, `engine/assets/AssetDatabase` |
 | Editor | Hierarchy, inspector, scene view with gizmos, file browser, console, undo/redo and export. | `main/Main`, `main/EditorPanel`, `main/ObjectPanel`, `main/PropertiesWindowPanel`, `main/inspector/*`, `engine/commands/*`, `main/ExportDialog` |
 | Networking | UDP client and server with 20 Hz snapshots, field-level component sync and interpolated remote players. | `engine/net/*` |
-| Testing | A hand-written test runner (about 1,250 checks in 16 test classes) and a performance benchmark. | `testScripts/TestRunner`, `testScripts/PerformanceBenchmark` |
+| Testing | A hand-written test runner (about 1,280 checks in 16 test classes) and a performance benchmark. | `testScripts/TestRunner`, `testScripts/PerformanceBenchmark` |
 
 Updates run on the game loop thread. Rendering runs on the Swing thread and uses `ParallelRenderer`:
 
 - The objects, already sorted by render layer, are split in order into one consecutive chunk per thread. Each thread draws its chunk into its own transparent image with the same camera transform, and the images are then stacked in chunk order. The result is the same picture a single thread would draw, and each script's `Render` runs once per frame.
-- The thread count defaults to the number of CPU cores, capped at 4, which matches the four fast cores of a typical phone or handheld. `ParallelRenderer.setThreadCount(n)` changes it, and 0 or 1 draws on one thread. Frames with fewer than 50 objects always use one thread.
+- The most threads used is the number of CPU cores, capped at 4, which matches the four fast cores of a typical phone or handheld. Frames with fewer than 50 objects always use one thread.
+- Threads only pay off when scripts do real drawing work per object; for cheap objects, clearing and stacking the chunk images costs more than it saves. So when play starts, and when another scene is loaded during play, `ParallelRenderer` calibrates once: it draws the scene off screen 6 times with one thread and 6 times with the maximum (after 2 warm-up frames each, and within 300 ms), and keeps the faster. Threads must win by more than 10%. Nothing is measured while frames are drawn. A game can call `ParallelRenderer.recalibrate()` to calibrate again, for example after spawning many objects. `ParallelRenderer.setThreadCount(n)` fixes the count instead and skips calibration (0 or 1 draws on one thread).
 - Every script's `Render` is wrapped in a sprite batch from the current thread's `SpriteBatcher`, so `ScriptObject.drawQuad` calls are batched and drawn in the order they were queued.
 - Because scripts on different threads can draw at the same time, code they share while drawing must be thread-safe. `TextureManager`, `SpriteBatcher` and `LightSystem` are.
 

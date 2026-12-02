@@ -356,8 +356,8 @@ public class PerformanceBenchmark {
         Graphics2D g2 = tgt.createGraphics();
         ArrayList<GameObject> flatList = new ArrayList<>();
         Camera cam = new Camera(800, 600); Camera.setCurrent(cam);
-        for (int i = 0; i < 100; i++) SceneRenderer.renderScene(g2, cam, scene, flatList, false);
-        long s = System.nanoTime(); for (int i = 0; i < 500; i++) SceneRenderer.renderScene(g2, cam, scene, flatList, false); long e = System.nanoTime();
+        for (int i = 0; i < 100; i++) SceneRenderer.renderScene(g2, cam, scene, flatList, false, 800, 600);
+        long s = System.nanoTime(); for (int i = 0; i < 500; i++) SceneRenderer.renderScene(g2, cam, scene, flatList, false, 800, 600); long e = System.nanoTime();
         g2.dispose(); report("SceneRenderer.renderScene (50 objs, editor)", 500, s, e); passed++;
     }
 

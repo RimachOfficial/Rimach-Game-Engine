@@ -539,6 +539,7 @@ public class GamePanel extends JPanel {
     /** Starts the game loop as a networked client, draining snapshots + component states each tick. */
     private GameLoop startNetworkClientLoop(Runnable renderRequest) {
         engine.ParticleEmitter.startBackgroundThread();
+        engine.ParallelRenderer.playStarted(camera, main.Main.activeScene);
 
         final long[] lastPingTimeMs = { 0L };
         final long PING_INTERVAL_MS = 500L;
@@ -780,7 +781,8 @@ public class GamePanel extends JPanel {
             camera.setViewportSize(screenWidth, screenHeight);
 
             boolean isGameplay = gameLoop != null && gameLoop.isRunning();
-            SceneRenderer.renderScene(bg, camera, main.Main.activeScene, flatList, isGameplay);
+            SceneRenderer.renderScene(bg, camera, main.Main.activeScene, flatList, isGameplay,
+                                      screenWidth, screenHeight);
 
             if (isGameplay) {
                 LightSystem.render(bg, screenWidth, screenHeight, camera);
