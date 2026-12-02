@@ -14,4 +14,11 @@ public interface SceneListener {
 	 * (e.g. object added, removed, renamed, or parent changed).
 	 */
 	void onHierarchyChanged();
+
+	/**
+	 * Called when something in the scene changed that a view may need to show,
+	 * such as an edited property or a new selection. Views repaint here instead
+	 * of on a timer.
+	 */
+	default void onSceneChanged() {}
 }

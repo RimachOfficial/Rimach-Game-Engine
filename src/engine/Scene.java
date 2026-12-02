@@ -108,6 +108,7 @@ public class Scene {
      */
     public void markDirty() {
         isDirty = true;
+        notifySceneChanged();
     }
 
     /**
@@ -241,7 +242,9 @@ public class Scene {
     }
 
     public void setSelectedObject(GameObject obj) {
+        if (this.selectedObject == obj) return;
         this.selectedObject = obj;
+        notifySceneChanged();
     }
 
     public boolean isNameTaken(String nameToCheck) {
@@ -308,6 +311,15 @@ public class Scene {
     public void clearListeners() {
         if (listeners != null) {
             listeners.clear();
+        }
+    }
+
+    /** Tells listeners that the scene changed in a way a view may need to show. */
+    public void notifySceneChanged() {
+        if (listeners != null) {
+            for (SceneListener l : new java.util.ArrayList<>(listeners)) {
+                l.onSceneChanged();
+            }
         }
     }
 

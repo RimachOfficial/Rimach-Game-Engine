@@ -58,34 +58,39 @@ public class SettingsManager {
         return Math.max(1, (int) (base * globalScale));
     }
 
-    // Load settings from file (Call this on app startup)
+    /** Loads the project's settings.properties (call on startup). */
     public static void loadSettings() {
         Properties props = new Properties();
         try (FileInputStream in = new FileInputStream(SETTINGS_FILE)) {
             props.load(in);
-            engine.EngineSettings.masterVolume = Float.parseFloat(props.getProperty("masterVolume", "1.0"));
-            engine.EngineSettings.sfxVolume = Float.parseFloat(props.getProperty("sfxVolume", "1.0"));
-            engine.EngineSettings.musicVolume = Float.parseFloat(props.getProperty("musicVolume", "1.0"));
-            windowWidth = Integer.parseInt(props.getProperty("windowWidth", "1280"));
-            windowHeight = Integer.parseInt(props.getProperty("windowHeight", "720"));
-            globalScale = Float.parseFloat(props.getProperty("globalScale", "1.0"));
-            baseFontSize = Integer.parseInt(props.getProperty("baseFontSize", "12"));
-            isMaximized = Boolean.parseBoolean(props.getProperty("isMaximized", "false"));
-            gameResWidth  = Integer.parseInt(props.getProperty("gameResWidth", "768"));
-            gameResHeight = Integer.parseInt(props.getProperty("gameResHeight", "432"));
-            
-            uiFont = new Font("SansSerif", Font.PLAIN, baseFontSize);
+            applyFrom(props);
         } catch (IOException | NumberFormatException e) {
             System.out.println("No existing settings found or file unreadable. Using defaults.");
         }
     }
 
-    // Save settings to file (Call this on app close or apply)
+    /**
+     * Applies loaded settings: the engine's (volumes, frame pacing) and the
+     * editor's (window, UI scale, game resolution).
+     *
+     * @param props the loaded settings
+     */
+    public static void applyFrom(Properties props) {
+        engine.EngineSettings.readFrom(props);
+        windowWidth = Integer.parseInt(props.getProperty("windowWidth", "1280"));
+        windowHeight = Integer.parseInt(props.getProperty("windowHeight", "720"));
+        globalScale = Float.parseFloat(props.getProperty("globalScale", "1.0"));
+        baseFontSize = Integer.parseInt(props.getProperty("baseFontSize", "12"));
+        isMaximized = Boolean.parseBoolean(props.getProperty("isMaximized", "false"));
+        gameResWidth  = Integer.parseInt(props.getProperty("gameResWidth", "768"));
+        gameResHeight = Integer.parseInt(props.getProperty("gameResHeight", "432"));
+        uiFont = new Font("SansSerif", Font.PLAIN, baseFontSize);
+    }
+
+    /** Saves the project's settings.properties (call on apply or close). */
     public static void saveSettings() {
         Properties props = new Properties();
-        props.setProperty("masterVolume", String.valueOf(engine.EngineSettings.masterVolume));
-        props.setProperty("sfxVolume", String.valueOf(engine.EngineSettings.sfxVolume));
-        props.setProperty("musicVolume", String.valueOf(engine.EngineSettings.musicVolume));
+        engine.EngineSettings.writeTo(props);
         props.setProperty("windowWidth", String.valueOf(windowWidth));
         props.setProperty("windowHeight", String.valueOf(windowHeight));
         props.setProperty("globalScale", String.valueOf(globalScale));

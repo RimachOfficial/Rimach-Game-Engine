@@ -128,6 +128,12 @@ public class ParticleEffectComponent implements ScriptObject {
         float px = parent.getGameObject_XPos();
         float py = parent.getGameObject_YPos();
 
+        // An emitter whose particles can't reach the view doesn't emit.
+        if (!canReachView(px, py)) {
+            emitAccumulator = 0f;
+            return;
+        }
+
         // Accumulate time for framerate-independent auto-emission
         float dt = 1f / 60f; // GameLoop runs at fixed 60 Hz, so this matches deltaSec
         emitAccumulator += particlesPerSecond * dt;
@@ -164,6 +170,26 @@ public class ParticleEffectComponent implements ScriptObject {
      * A new config is created each call — the cost is negligible since it's
      * just copying primitives and object references.
      */
+    /**
+     * True if particles emitted at (x, y) could appear on screen: the point is
+     * within the camera view grown by how far a particle can travel.
+     * With no camera, everything counts as visible.
+     */
+    private boolean canReachView(float x, float y) {
+        engine.Camera cam = engine.Camera.getCurrent();
+        if (cam == null) return true;
+        float zoom = cam.getZoom() > 0 ? cam.getZoom() : 1f;
+        float life = Math.max(lifetimeMin, lifetimeMax);
+        float reach = Math.max(speedMin, speedMax) * life
+            + 0.5f * Math.abs(gravity) * life * life
+            + Math.max(startSize, endSize);
+        float left = cam.getX() - reach;
+        float top = cam.getY() - reach;
+        float right = cam.getX() + cam.getViewportWidth() / zoom + reach;
+        float bottom = cam.getY() + cam.getViewportHeight() / zoom + reach;
+        return x >= left && x <= right && y >= top && y <= bottom;
+    }
+
     private ParticleConfig buildConfig() {
         ParticleConfig cfg = new ParticleConfig();
         try {

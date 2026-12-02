@@ -63,8 +63,11 @@ public final class PacketBuffer {
     /** Size of a CLIENT_INPUT packet: header(1) + netId(4) + x(4) + y(4) + keyMask(4) + mouseMask(4) + mouseX(4) + mouseY(4). */
     public static final int CLIENT_INPUT_SIZE = 29;
 
-    /** Size of a JOIN_ACK packet: header(1) + netId(4). */
+    /** Size of a JOIN_ACK packet without a spawn point: header(1) + netId(4). */
     public static final int JOIN_ACK_SIZE = 5;
+
+    /** Size of a JOIN_ACK packet with a spawn point: header(1) + netId(4) + x(4) + y(4). */
+    public static final int JOIN_ACK_WITH_SPAWN_SIZE = 13;
 
     /** Size of a GLOBAL_STATE packet: header(1) + time(4). */
     public static final int GLOBAL_STATE_SIZE = 5;
@@ -173,12 +176,59 @@ public final class PacketBuffer {
 
     // ----- JOIN_ACK -----
 
-    /** Encodes a JOIN_ACK packet. */
+    /** Encodes a JOIN_ACK packet without a spawn point. */
     public static PacketBuffer encodeJoinAck(int netId) {
         PacketBuffer buf = new PacketBuffer(JOIN_ACK_SIZE);
         buf.writeByte(JOIN_ACK);
         buf.writeInt(netId);
         return buf;
+    }
+
+    /**
+     * Encodes a JOIN_ACK packet that also tells the client where its player spawns.
+     *
+     * @param netId  the client's network id
+     * @param spawnX the player's spawn x
+     * @param spawnY the player's spawn y
+     */
+    public static PacketBuffer encodeJoinAck(int netId, float spawnX, float spawnY) {
+        PacketBuffer buf = new PacketBuffer(JOIN_ACK_WITH_SPAWN_SIZE);
+        buf.writeByte(JOIN_ACK);
+        buf.writeInt(netId);
+        buf.writeFloat(spawnX);
+        buf.writeFloat(spawnY);
+        return buf;
+    }
+
+    /** A decoded JOIN_ACK. */
+    public static final class JoinAckData {
+        public final int netId;
+        /** True when the server sent a spawn point (older servers don't). */
+        public final boolean hasSpawn;
+        public final float spawnX;
+        public final float spawnY;
+
+        public JoinAckData(int netId, boolean hasSpawn, float spawnX, float spawnY) {
+            this.netId = netId;
+            this.hasSpawn = hasSpawn;
+            this.spawnX = spawnX;
+            this.spawnY = spawnY;
+        }
+    }
+
+    /**
+     * Decodes a JOIN_ACK packet (positioned at its type byte), with or without a spawn point.
+     *
+     * @return the decoded data, or {@code null} if the packet is too short
+     */
+    public static JoinAckData decodeJoinAck(PacketBuffer buf) {
+        if (buf.remaining() < JOIN_ACK_SIZE) return null;
+        buf.readByte(); // header
+        int netId = buf.readInt();
+        if (buf.remaining() >= 8) {
+            return new JoinAckData(netId, true, buf.readFloat(), buf.readFloat());
+        }
+        return new JoinAckData(netId, false, 0f, 0f);
     }
 
     // ----- WORLD_SNAPSHOT -----

@@ -538,6 +538,22 @@ Configurable particle effects driven by `ParticleEmitter` / `ParticleSimulator`.
 | `loop` | `boolean` | true | Loop emission |
 | `maxParticles` | `int` | 200 | Particle cap |
 
+The particle thread only runs while particles are waiting to spawn or live particles are inside the camera view; otherwise it sleeps and uses no CPU. With `emitOnUpdate`, an emitter whose particles couldn't reach the view (its speed × lifetime, plus gravity, around the camera) doesn't emit.
+
+### PlayerSpawner
+
+Marks where the player starts. Add it to an empty object and place that object in the scene.
+
+| Public Field | Type | Default | Description |
+|---|---|---|---|
+| `playerPrefab` | `String` | `""` | Prefab to create the player from when the scene has none, e.g. `assets/prefabs/Player.prefab.json` |
+| `movePlacedPlayer` | `boolean` | true | Move a player that is already placed in the scene to this spawner |
+
+- **Play (local).** If the scene has no player, one is created from `playerPrefab` at the spawner. A placed player is moved to the first spawner. Without any spawner, the scene plays as placed.
+- **Multiplayer.** The server gives joining players the spawners' positions in turn and sends each client its spawn point. Without spawners, players start where the scene's player was placed, or at `GameConfig.DEFAULT_SPAWN_X`/`Y`.
+- **Making the prefab.** Right-click the player in the hierarchy and choose **Save as Prefab...**. It is written to `assets/prefabs/<name>.prefab.json`, and export copies that folder into the game. For multiplayer, the player should have a `NetworkIdentity` with `isLocalPlayer` on (one is added if it's missing).
+- The spawner draws a small green marker in the Scene Editor only.
+
 ### CameraFollowComponent
 
 Smoothly tracks a target GameObject for the active camera.
@@ -822,15 +838,19 @@ The engine checks for unsaved changes when:
 
 ### Scene Listener
 
-Register a listener to react to hierarchy changes:
+Register a listener to react to changes. `onHierarchyChanged` fires when objects are added, removed or moved in the tree; `onSceneChanged` (optional) fires on `markDirty()` and when the selection changes. The editor uses `EditorSceneListener`, which refreshes the hierarchy and repaints the scene view. The scene view has no repaint timer, so it only redraws on these events, on input, and on game frames during play.
 
 ```java
 Main.activeScene.addListener(new SceneListener() {
     @Override
     public void onHierarchyChanged() {
         objpl.RefreshList();           // Update tree
-        editorPanel.markDirty();       // Rebuild flat list
-        editorPanel.repaint();         // Redraw
+        editorPanel.markDirty();       // Rebuild flat list and repaint
+    }
+
+    @Override
+    public void onSceneChanged() {
+        editorPanel.repaint();         // A property or the selection changed
     }
 });
 ```
@@ -849,7 +869,8 @@ Press the **▶ Play** button in the toolbar:
 4. **Reload the scene** — deserializes the backup, injecting freshly compiled classes
 5. **Discard old classloaders** — prevents Metaspace leaks (both `URLClassLoader` and `ScriptObjectAdapter.ScriptClassLoader` are refreshed)
 6. **Switch to Game Preview tab** — viewport shows the runtime rendering
-7. **Start the game loop** — a dedicated thread runs at ~60 FPS
+7. **Place the player** — a `PlayerSpawner` creates or moves the player (see PlayerSpawner)
+8. **Start the game loop** — a dedicated thread runs at ~60 FPS
 
 ### The Game Loop
 
@@ -863,9 +884,18 @@ while (running) {                        // GameLoop.runLoop
         delta--;
     }
     repaint();                           // GamePanel draws on the Swing EDT
-    // sleep for most of the remaining budget, then spin for precision
+    pacer.awaitNextFrame(lastTime, NS_PER_TICK);  // sleep until the next frame
 }
 ```
+
+**Frame pacing** is a project setting: **File → Preferences → Frame Pacing**. It is saved as `framePacing` in `settings.properties`, and export copies that file, so the exported game uses the same choice.
+
+| Choice | What it does |
+|---|---|
+| `parkNanos (tick rate)` (default) | Parks the loop thread with `LockSupport.parkNanos` until the next 60 Hz tick. Early wake-ups park again; it never spins. |
+| `VSync (display rate)` | Calls `Toolkit.sync()` and parks until the next display refresh, so frames match the screen's refresh rate (60 Hz if it can't be read). Game ticks stay at 60 Hz. Java2D can't wait for the display's vertical blank directly, so this follows the refresh rate rather than the exact blank. |
+
+The setting takes effect the next time Play starts.
 
 During each tick, the engine:
 1. Clears the collision system and finds the scene's `TilemapComponent`

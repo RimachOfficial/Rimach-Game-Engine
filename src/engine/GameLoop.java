@@ -45,6 +45,9 @@ public class GameLoop {
     private volatile boolean paused = false;
     private Thread thread;
 
+    /** Waits between frames; chosen from {@link EngineSettings#framePacing}. */
+    private volatile engine.timing.FramePacer pacer;
+
     // FPS tracking
     private volatile int currentFps = 0;
     private int frameCount = 0;
@@ -95,6 +98,22 @@ public class GameLoop {
             throw new IllegalArgumentException("onTick callback must not be null");
         }
         this.updateCallback = onTick;
+        this.pacer = EngineSettings.framePacing.createPacer();
+    }
+
+    /** The strategy that waits between frames. */
+    public engine.timing.FramePacer getPacer() {
+        return pacer;
+    }
+
+    /**
+     * Replaces the frame pacing strategy. Takes effect from the next frame.
+     *
+     * @param pacer the new strategy, not {@code null}
+     */
+    public void setPacer(engine.timing.FramePacer pacer) {
+        if (pacer == null) throw new IllegalArgumentException("pacer must not be null");
+        this.pacer = pacer;
     }
 
     // ==========================================
@@ -140,6 +159,8 @@ public class GameLoop {
     public void stop() {
         running = false;
         TimerManager.cancelAll();
+        Thread t = thread;
+        if (t != null) java.util.concurrent.locks.LockSupport.unpark(t);
         thread = null;
     }
 
@@ -233,36 +254,10 @@ public class GameLoop {
                 fpsTimer = nowMs;
             }
 
-            // --- Frame-pacing: cooperative yield + minimal spin ---
-            long elapsedNanos = System.nanoTime() - lastTime;
-            long remainingNanos = (long) NS_PER_TICK - elapsedNanos;
-
-            if (remainingNanos > 1_000_000) {
-                // Sleep for most of the remaining time
-                long sleepNs = remainingNanos - 200_000; // leave 200μs for yield+spin
-                long sleepMs = sleepNs / 1_000_000;
-                int sleepNsRem = (int) (sleepNs % 1_000_000);
-                if (sleepMs > 0 || sleepNsRem > 0) {
-                    try {
-                        // Use nanosecond-precision sleep where available
-                        Thread.sleep(Math.max(1, sleepMs), Math.max(0, sleepNsRem - 100_000));
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        running = false;
-                    }
-                }
-                // Cooperative yield for ~100μs
-                long yieldDeadline = System.nanoTime() + 100_000;
-                while (System.nanoTime() < yieldDeadline) {
-                    Thread.onSpinWait(); // hint to OS scheduler (JEP 285)
-                }
-                // Minimal spin for the final ~100μs for precision
-                long spinTarget = lastTime + (long) NS_PER_TICK - 100_000;
-                while (System.nanoTime() < spinTarget) {
-                    Thread.onSpinWait(); // still cooperative, but tighter
-                }
-            }
-            // If remainingNanos <= 1ms, we're already out of budget — skip pacing
+            // Frame pacing: the thread sleeps until the next frame is due.
+            // The strategy (parkNanos or VSync) is a project setting.
+            pacer.awaitNextFrame(lastTime, (long) NS_PER_TICK);
+            if (Thread.currentThread().isInterrupted()) running = false;
         }
     }
 

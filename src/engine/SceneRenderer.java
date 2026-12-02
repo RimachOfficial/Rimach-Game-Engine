@@ -94,9 +94,8 @@ public final class SceneRenderer {
                 // Render particles into pixel buffer (screen space) — single drawImage call
                 ParticleEmitter.render(g2);
 
-                // Toolkit.sync() removed — Swing double-buffering handles buffer swaps
-                // and sync() can block 1-8ms on Linux via X11 display flush.
-                // If VSYNC is needed later, implement at the JFrame level instead.
+                // No Toolkit.sync() here: display sync belongs to the frame pacer
+                // (engine.timing.VSyncPacer), chosen in Preferences.
             }
         } finally {
             lock.unlock();

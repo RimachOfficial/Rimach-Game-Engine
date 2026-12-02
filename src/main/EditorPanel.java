@@ -18,7 +18,6 @@ import java.awt.event.MouseWheelEvent;
 import java.awt.geom.AffineTransform;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
 
 @SuppressWarnings("this-escape")
 public class EditorPanel extends JPanel {
@@ -46,7 +45,6 @@ public class EditorPanel extends JPanel {
     private int objectSize()     { return SettingsManager.getScaledSize(BASE_OBJECT_SIZE); }
 
     /** Idle timer that repaints at ~2 FPS when no user interaction is happening. */
-    private Timer idleTimer;
     
     /** Tracks whether the user is currently interacting (panning, dragging, zooming). */
     @SuppressWarnings("unused")
@@ -80,13 +78,8 @@ public class EditorPanel extends JPanel {
         this.setDoubleBuffered(true);
 
         setupMouseListeners();
-        
-        // Idle timer: repaints at 2 FPS (500ms) when no interaction is happening.
-        // This ensures things like script-driven position changes or external updates
-        // are reflected in the editor without a full 60 FPS loop.
-        idleTimer = new Timer(500, e -> repaint());
-        idleTimer.setRepeats(true);
-        idleTimer.start();
+        // No repaint timer: the view repaints when the scene reports a change
+        // (see EditorSceneListener) or when the user interacts with it.
     }
     
     /**
@@ -95,19 +88,12 @@ public class EditorPanel extends JPanel {
      */
     public void markDirty() {
         needsSort = true;
+        repaint();
     }
     
-    /**
-     * Pauses the idle timer during active user interaction (pan, drag, zoom).
-     * Resumes it after the interaction ends.
-     */
+    /** Records whether the user is panning, dragging or zooming the view. */
     private void setInteracting(boolean interacting) {
         isInteracting = interacting;
-        if (interacting) {
-            idleTimer.stop();
-        } else {
-            idleTimer.start();
-        }
     }
 
     private Point screenToWorld(Point p) {
@@ -273,12 +259,7 @@ public class EditorPanel extends JPanel {
                 cameraX = e.getX() - (e.getX() - cameraX) * zoomMultiplier;
                 cameraY = e.getY() - (e.getY() - cameraY) * zoomMultiplier;
                 
-                setInteracting(true);
                 repaint();
-                // Restart idle timer after zoom finishes (mouse wheel is discrete events)
-                Timer restartTimer = new Timer(1000, ev -> setInteracting(false));
-                restartTimer.setRepeats(false);
-                restartTimer.start();
             }
         };
 

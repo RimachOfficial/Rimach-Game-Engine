@@ -1,12 +1,15 @@
 package engine.particles;
 
+import java.awt.Rectangle;
 import java.util.Arrays;
 import java.util.Random;
 import java.util.concurrent.ConcurrentLinkedQueue;
-import java.util.concurrent.Executors;
-import java.util.concurrent.ScheduledExecutorService;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.locks.Condition;
+import java.util.concurrent.locks.ReentrantLock;
+
+import engine.timing.FramePacer;
+import engine.timing.ParkNanosPacer;
 
 /**
  * Background simulation thread for the particle system.
@@ -16,7 +19,13 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * object overhead, garbage collection pressure, and pointer-chasing cache
  * misses. Access patterns are sequential and CPU-cache friendly.
  * </p>
- * Runs at 60 Hz on a dedicated single-threaded executor.
+ * <h3>When it runs</h3>
+ * The simulation thread ticks at 60 Hz only while there is work: particles
+ * waiting to spawn, or live particles that are inside the view. Otherwise it
+ * waits on a condition and uses no CPU. Emitting, moving the view
+ * ({@link #setViewBounds}) and resuming ({@link #setPaused}) wake it.
+ * Particles that are all outside the view keep their state until the view
+ * reaches them again.
  */
 public final class ParticleSimulator {
 
@@ -48,9 +57,29 @@ public final class ParticleSimulator {
     );
 
     private static final AtomicBoolean running = new AtomicBoolean(false);
-    private static ScheduledExecutorService executor = null;
+    private static Thread worker = null;
     private static final float PHYSICS_DT = 1f / 60f;
+    private static final long PHYSICS_DT_NANOS = 1_000_000_000L / 60;
     private static final Random rng = new Random();
+
+    /** Guards the wake-up condition below. */
+    private static final ReentrantLock workLock = new ReentrantLock();
+    /** Signalled when work may have appeared (a spawn, a view change, a resume). */
+    private static final Condition workAvailable = workLock.newCondition();
+
+    /** True while the thread is in its ticking phase; false while it waits. */
+    private static volatile boolean ticking = false;
+    /** Number of simulation steps run by the thread (for diagnostics and tests). */
+    private static volatile long tickCount = 0;
+
+    /** Extra room around the view, in pixels, so particles near the edge keep moving. */
+    private static final float VIEW_MARGIN = 64f;
+    /** The view in world space; {@code hasView == false} means "everything is visible". */
+    private static boolean hasView = false;
+    private static float viewX, viewY, viewW, viewH;
+
+    /** Bounding box of the live particles, updated by each step. */
+    private static float minX, minY, maxX, maxY;
 
     private ParticleSimulator() {}
 
@@ -88,30 +117,49 @@ public final class ParticleSimulator {
             startColor, endColor, fadeOut ? 1f : 0f,
             gravity, shapeOrdinal
         });
+        // The thread clears 'ticking' before it checks for work, so a spawn
+        // seen while it is still ticking is picked up without a signal.
+        if (!ticking) signalWork();
+    }
+
+    private static void signalWork() {
+        workLock.lock();
+        try {
+            workAvailable.signalAll();
+        } finally {
+            workLock.unlock();
+        }
     }
 
     // ==========================================
     // LIFECYCLE
     // ==========================================
 
+    /** Starts the simulation thread if it isn't running. It waits until there is work. */
     public static synchronized void ensureRunning() {
         if (running.get()) return;
         running.set(true);
-        executor = Executors.newSingleThreadScheduledExecutor(r -> {
-            Thread t = new Thread(r, "ParticleSimulator");
-            t.setDaemon(true);
-            return t;
-        });
-        executor.scheduleAtFixedRate(ParticleSimulator::tick, 0,
-            (long) (PHYSICS_DT * 1000), TimeUnit.MILLISECONDS);
+        worker = new Thread(ParticleSimulator::runWorker, "ParticleSimulator");
+        worker.setDaemon(true);
+        worker.start();
     }
 
-    public static void shutdown() {
+    /** Stops the simulation thread and clears every particle. */
+    public static synchronized void shutdown() {
         running.set(false);
-        if (executor != null) {
-            executor.shutdownNow();
-            executor = null;
+        Thread t = worker;
+        worker = null;
+        if (t != null) {
+            signalWork();
+            t.interrupt();
+            try {
+                t.join(1000);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
         }
+        ticking = false;
+        tickCount = 0;
         synchronized (ParticleSimulator.class) {
             particleCount = 0;
         }
@@ -140,7 +188,51 @@ public final class ParticleSimulator {
     private static volatile boolean paused = false;
 
     /** Pauses or resumes the particle simulation. */
-    public static void setPaused(boolean value) { paused = value; }
+    public static void setPaused(boolean value) {
+        paused = value;
+        if (!value) signalWork();
+    }
+
+    /** True while the thread is simulating; false while it waits for work. */
+    public static boolean isTicking() { return ticking; }
+
+    /** Number of simulation steps the thread has run since it started. */
+    public static long getTickCount() { return tickCount; }
+
+    /**
+     * Sets the visible area in world space. Particles outside it (plus a small
+     * margin) are not simulated. Does nothing if the area hasn't changed, so it
+     * is cheap to call every rendered frame.
+     *
+     * @param bounds the view, or {@code null} to treat everything as visible
+     */
+    public static void setViewBounds(Rectangle bounds) {
+        if (bounds == null) {
+            setView(false, 0, 0, 0, 0);
+        } else {
+            setView(true, bounds.x, bounds.y, bounds.width, bounds.height);
+        }
+    }
+
+    /** Same as {@link #setViewBounds(Rectangle)} without allocating. */
+    public static void setView(float x, float y, float w, float h) {
+        setView(true, x, y, w, h);
+    }
+
+    private static void setView(boolean has, float x, float y, float w, float h) {
+        workLock.lock();
+        try {
+            if (has == hasView && x == viewX && y == viewY && w == viewW && h == viewH) return;
+            hasView = has;
+            viewX = x;
+            viewY = y;
+            viewW = w;
+            viewH = h;
+            workAvailable.signalAll();
+        } finally {
+            workLock.unlock();
+        }
+    }
 
     /** True while the particle simulation is paused. */
     public static boolean isPaused() { return paused; }
@@ -149,13 +241,47 @@ public final class ParticleSimulator {
     public static Random getRng() { return rng; }
 
     // ==========================================
-    // TICK — Fixed 60 Hz simulation
+    // WORKER — ticks at 60 Hz only while there is work
     // ==========================================
 
-    private static void tick() {
-        if (!running.get() || paused) return;
+    private static void runWorker() {
+        FramePacer pacer = new ParkNanosPacer();
+        while (running.get()) {
+            workLock.lock();
+            try {
+                ticking = false;
+                while (running.get() && !hasWork()) {
+                    workAvailable.await();
+                }
+            } catch (InterruptedException e) {
+                break;
+            } finally {
+                workLock.unlock();
+            }
+            if (!running.get()) break;
 
-        // Drain spawn queue into SoA
+            ticking = true;
+            long stepStart = System.nanoTime();
+            step(PHYSICS_DT);
+            tickCount++;
+            pacer.awaitNextFrame(stepStart, PHYSICS_DT_NANOS);
+            if (Thread.currentThread().isInterrupted()) break;
+        }
+        ticking = false;
+    }
+
+    /** True when a step would change something the player can see. */
+    private static boolean hasWork() {
+        if (paused) return false;
+        if (!spawnQueue.isEmpty()) return true;
+        if (particleCount == 0) return false;
+        if (!hasView) return true;
+        return maxX >= viewX - VIEW_MARGIN && minX <= viewX + viewW + VIEW_MARGIN
+            && maxY >= viewY - VIEW_MARGIN && minY <= viewY + viewH + VIEW_MARGIN;
+    }
+
+    /** Adds queued spawns, moves every particle by {@code dt}, and publishes a snapshot. */
+    private static void step(float dt) {
         float[] spawn;
         while ((spawn = spawnQueue.poll()) != null) {
             int idx = particleCount;
@@ -177,11 +303,12 @@ public final class ParticleSimulator {
         }
 
         // Update all particles in-place (sequential memory access)
-        float dt = PHYSICS_DT;
+        float loX = Float.MAX_VALUE, loY = Float.MAX_VALUE;
+        float hiX = -Float.MAX_VALUE, hiY = -Float.MAX_VALUE;
         int writeIdx = 0;
         for (int i = 0; i < particleCount; i++) {
             float life = plife[i] - dt;
-            if (life <= 0) continue; // dead particle — skip (compacted later)
+            if (life <= 0) continue; // dead particle — skip (compacted below)
 
             plife[i] = life;
             px[i] += pvx[i] * dt;
@@ -204,11 +331,19 @@ public final class ParticleSimulator {
                 pgravity[writeIdx] = pgravity[i];
                 pshape[writeIdx] = pshape[i];
             }
+            float r = Math.max(pstartSize[writeIdx], pendSize[writeIdx]);
+            loX = Math.min(loX, px[writeIdx] - r);
+            hiX = Math.max(hiX, px[writeIdx] + r);
+            loY = Math.min(loY, py[writeIdx] - r);
+            hiY = Math.max(hiY, py[writeIdx] + r);
             writeIdx++;
         }
         particleCount = writeIdx;
+        minX = loX;
+        minY = loY;
+        maxX = hiX;
+        maxY = hiY;
 
-        // Build snapshot from compacted arrays
         currentSnapshot = buildSnapshot();
     }
 
@@ -273,58 +408,7 @@ public final class ParticleSimulator {
      * Synchronous update (used by tests and non-background mode).
      */
     public static void updateSync(float deltaSec) {
-        // Drain spawn queue
-        float[] spawn;
-        while ((spawn = spawnQueue.poll()) != null) {
-            int idx = particleCount;
-            ensureCapacity(idx + 1);
-            px[idx] = spawn[0];
-            py[idx] = spawn[1];
-            pvx[idx] = spawn[2];
-            pvy[idx] = spawn[3];
-            plife[idx] = spawn[4];
-            pmaxLife[idx] = spawn[4];
-            pstartSize[idx] = spawn[5];
-            pendSize[idx] = spawn[6];
-            pstartColor[idx] = (int) spawn[7];
-            pendColor[idx] = (int) spawn[8];
-            pfadeOut[idx] = spawn[9] > 0.5f;
-            pgravity[idx] = spawn[10];
-            pshape[idx] = (int) spawn[11];
-            particleCount++;
-        }
-
-        float dt = deltaSec;
-        int writeIdx = 0;
-        for (int i = 0; i < particleCount; i++) {
-            float life = plife[i] - dt;
-            if (life <= 0) continue;
-
-            plife[i] = life;
-            px[i] += pvx[i] * dt;
-            py[i] += pvy[i] * dt;
-            pvy[i] += pgravity[i] * dt;
-
-            if (writeIdx < i) {
-                px[writeIdx] = px[i];
-                py[writeIdx] = py[i];
-                pvx[writeIdx] = pvx[i];
-                pvy[writeIdx] = pvy[i];
-                plife[writeIdx] = plife[i];
-                pmaxLife[writeIdx] = pmaxLife[i];
-                pstartSize[writeIdx] = pstartSize[i];
-                pendSize[writeIdx] = pendSize[i];
-                pstartColor[writeIdx] = pstartColor[i];
-                pendColor[writeIdx] = pendColor[i];
-                pfadeOut[writeIdx] = pfadeOut[i];
-                pgravity[writeIdx] = pgravity[i];
-                pshape[writeIdx] = pshape[i];
-            }
-            writeIdx++;
-        }
-        particleCount = writeIdx;
-
-        currentSnapshot = buildSnapshot();
+        step(deltaSec);
     }
 
     public static void clearAll() {

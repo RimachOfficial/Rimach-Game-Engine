@@ -204,6 +204,8 @@ The engine ships with a **client-server networking layer** over raw UDP with a f
  - Snapshot interpolation — `NetworkTransform` lerps between buffered snapshots for smooth remote rendering
  - Batched component states — component state packets are batched into a single datagram per tick (O(N) → O(1))
  - Out-of-order rejection — snapshot tick sequences prevent stale overwrites over UDP
+ - Event-driven connect — `connect()` blocks until the server's `JOIN_ACK` arrives (resending the request up to 3 times over a 3 s timeout), with no polling
+ - Spawn points — the server places each joining player at the scene's `PlayerSpawner` objects in turn and sends the position in the `JOIN_ACK`
 
 **Attach a networked script:**
 ```java
@@ -230,7 +232,8 @@ The engine ships with a **client-server networking layer** over raw UDP with a f
 | **Networking** | UDP client/server, snapshot interpolation, field-level component sync, remote proxies |
 | **CollisionSystem** | AABB collisions with `SpatialGrid` spatial partitioning, `MovementResolver` sliding, `TilemapCollider` |
 | **LightSystem** | 2D lighting with point lights and shadow polygons (`LightComponent`) |
-| **Particles** | CPU-friendly `ParticleEmitter` / `ParticleSimulator` with configurable shapes, colors, and snapshots |
+| **Particles** | CPU-friendly `ParticleEmitter` / `ParticleSimulator` with configurable shapes, colors, and snapshots. The simulation thread runs only while particles exist and are in view; emitters outside the camera's reach don't emit |
+| **PlayerSpawner / Prefab** | A `PlayerSpawner` places the player on Play (creating it from a prefab if the scene has none); the server spawns joining players at spawners. Save any object with **Save as Prefab** in the hierarchy menu |
 | **Pathfinding** | Grid-based A* (`Pathfinding`) plus high-performance `AStarSolver` and `FlowField` |
 | **SpriteBatcher** | Per-thread sprite batching; quads queued with `ScriptObject.drawQuad` are drawn in order right after each script renders |
 | **TimerManager** | `delay()` and `repeat()` callbacks with cancel support |
@@ -240,7 +243,7 @@ The engine ships with a **client-server networking layer** over raw UDP with a f
 | **AudioManager** | Background music + SFX with volume clamping (`MusicPlayerComponent`, `SFXPlayerComponent`) |
 | **ParallelRenderer** | Draws large scenes on up to 4 threads (one per CPU core), keeping exact layer order; small scenes draw on one thread |
 | **ParallelDispatcher** | Multi-threaded update phases for scripts written to run in parallel (opt-in; play mode updates on one thread) |
-| **GameLoop** | Fixed 60 Hz loop with FPS tracking and rolling tick profiling (min/max/avg, slow-tick warnings) |
+| **GameLoop** | Fixed 60 Hz loop with FPS tracking and rolling tick profiling (min/max/avg, slow-tick warnings). Between frames the thread sleeps through a `FramePacer`: **parkNanos** (tick rate) or **VSync** (display rate), chosen in **File → Preferences → Frame Pacing** and exported with the game |
 | **DebugOverlay / FpsTracker** | Runtime diagnostics |
 
 ---

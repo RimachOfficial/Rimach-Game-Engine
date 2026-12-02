@@ -78,14 +78,7 @@ public final class EditorWindow {
         // Wire editor refresh callback
         Main.activeScene.setEditorRefreshCallback(() -> editorPanel.markDirty());
 
-        Main.activeScene.addListener(new engine.SceneListener() {
-            @Override
-            public void onHierarchyChanged() {
-                objpl.RefreshList();
-                editorPanel.markDirty();
-                editorPanel.repaint();
-            }
-        });
+        Main.activeScene.addListener(new EditorSceneListener(objpl, editorPanel));
 
         viewportTabs.addTab("Scene Editor", editorPanel);
         viewportTabs.addTab("Game Preview", gp);

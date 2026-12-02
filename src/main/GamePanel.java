@@ -428,13 +428,7 @@ public class GamePanel extends JPanel {
      */
     private void attachSceneListener(engine.Scene scene) {
         scene.clearListeners();
-        scene.addListener(new engine.SceneListener() {
-            @Override
-            public void onHierarchyChanged() {
-                main.Main.objpl.RefreshList();
-                main.Main.editorPanel.repaint();
-            }
-        });
+        scene.addListener(new EditorSceneListener(main.Main.objpl, main.Main.editorPanel));
     }
 
     public JPanel getEditorToolbar() {
@@ -518,15 +512,12 @@ public class GamePanel extends JPanel {
         //    pre-assigned entities so server-driven AI does not run locally.
         engine.net.ClientNetworkManager.markPreAssignedSyncedComponents(scene);
 
-        // 3. Assign the server-assigned netId to the local player.
-        for (engine.GameObject go : scene.GetGameObjects()) {
-            engine.net.NetworkIdentity ni = go.GetComponent(engine.net.NetworkIdentity.class);
-            if (ni != null && ni.isLocalPlayer) {
-                ni.netId = clientManager.getAssignedNetId();
-                System.out.println("[EditorNetwork] Local player '" + go.Get_GameObjectName()
-                    + "' assigned netId " + ni.netId);
-                break;
-            }
+        // 3. Place the local player (creating it from a spawner if the scene has
+        //    none), move it to the server's spawn point and give it its netId.
+        engine.GameObject local = clientManager.placeLocalPlayer(scene);
+        if (local != null) {
+            System.out.println("[EditorNetwork] Local player '" + local.Get_GameObjectName()
+                + "' assigned netId " + clientManager.getAssignedNetId());
         }
 
         engine.EngineContext.initialize(main.Main.getCollisionSystem(), scene);

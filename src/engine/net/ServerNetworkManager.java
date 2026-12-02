@@ -94,6 +94,15 @@ public class ServerNetworkManager {
     private final List<String> playerTemplateScripts = new ArrayList<>();
     private boolean hasPlayerTemplate = false;
 
+    /** Positions of the scene's player spawners, read once when the scene is prepared. */
+    private volatile List<float[]> spawnPoints = new ArrayList<>();
+
+    /** Where the scene's placed player stood, used when there are no spawners. */
+    private volatile float[] templatePosition = null;
+
+    /** True once the scene's spawn points have been read. */
+    private boolean spawnPointsCaptured = false;
+
     // ==========================================
     // CONSTRUCTION
     // ==========================================
@@ -243,8 +252,9 @@ public class ServerNetworkManager {
      * @return the new player object
      */
     public GameObject spawnPlayer(Scene scene, int netId) {
+        float[] spawn = getSpawnPoint(netId);
         GameObject playerObj = new GameObject(
-            GameConfig.DEFAULT_SPAWN_X, GameConfig.DEFAULT_SPAWN_Y,
+            Math.round(spawn[0]), Math.round(spawn[1]),
             "ClientPlayer_" + netId);
 
         // Network identity for snapshot matching
@@ -285,9 +295,51 @@ public class ServerNetworkManager {
         identity.stripClientLocalComponents(playerObj);
 
         scene.Add_GameObjects(playerObj);
+        playerPositions.put(netId, new float[] {spawn[0], spawn[1]});
         System.out.println("[Server] Spawned player for client netId " + netId
+            + " at (" + spawn[0] + ", " + spawn[1] + ")"
             + (hasPlayerTemplate ? " from the scene's player template" : ""));
         return playerObj;
+    }
+
+    /**
+     * Where the player with this netId starts.
+     * <ol>
+     *   <li>The scene's {@link engine.SpawnPoint} spawners, handed out in turn.</li>
+     *   <li>Otherwise, where the scene's player was placed.</li>
+     *   <li>Otherwise, {@link GameConfig#DEFAULT_SPAWN_X}/{@link GameConfig#DEFAULT_SPAWN_Y}.</li>
+     * </ol>
+     *
+     * @param netId the player's network id (1 or more)
+     * @return a new {x, y} array
+     */
+    public float[] getSpawnPoint(int netId) {
+        List<float[]> points = spawnPoints;
+        if (!points.isEmpty()) {
+            float[] p = points.get(Math.floorMod(netId - 1, points.size()));
+            return new float[] {p[0], p[1]};
+        }
+        float[] placed = templatePosition;
+        if (placed != null) return new float[] {placed[0], placed[1]};
+        return new float[] {GameConfig.DEFAULT_SPAWN_X, GameConfig.DEFAULT_SPAWN_Y};
+    }
+
+    /**
+     * Reads the scene's spawners once, and builds the player template from a
+     * spawner's prefab when no player is placed in the scene.
+     */
+    private void captureSpawnSetup(Scene scene) {
+        if (spawnPointsCaptured) return;
+        spawnPointsCaptured = true;
+        spawnPoints = new ArrayList<>(engine.PlayerSpawning.findSpawnPoints(scene));
+        if (!hasPlayerTemplate) {
+            String prefab = engine.PlayerSpawning.findPlayerPrefab(scene);
+            GameObject template = prefab != null ? engine.scene.Prefab.instantiate(prefab) : null;
+            if (template != null) {
+                setPlayerTemplate(template);
+                System.out.println("[Server] Player template taken from prefab " + prefab);
+            }
+        }
     }
 
     /**
@@ -319,6 +371,7 @@ public class ServerNetworkManager {
                 // Remember what joining players should copy before stripping it
                 if (!hasPlayerTemplate) {
                     setPlayerTemplate(go);
+                    templatePosition = new float[] {go.getGameObject_XPos(), go.getGameObject_YPos()};
                 }
                 // Player template — strip ALL components (including synced ones)
                 // since they require client infrastructure, then remove the object.
@@ -339,6 +392,8 @@ public class ServerNetworkManager {
                 identity.stripClientLocalComponents(go);
             }
         }
+        captureSpawnSetup(scene);
+
         // Remove client template objects from the scene
         for (GameObject go : toRemove) {
             System.out.println("[Server] Removing client template: " + go.Get_GameObjectName());
@@ -764,7 +819,8 @@ public class ServerNetworkManager {
     }
 
     private void sendJoinAck(InetSocketAddress recipient, int netId) {
-        byte[] payload = PacketBuffer.encodeJoinAck(netId).toByteArray();
+        float[] spawn = getSpawnPoint(netId);
+        byte[] payload = PacketBuffer.encodeJoinAck(netId, spawn[0], spawn[1]).toByteArray();
         sendUnsafe(payload, recipient);
     }
 

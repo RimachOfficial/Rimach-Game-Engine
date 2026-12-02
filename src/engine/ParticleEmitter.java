@@ -139,6 +139,10 @@ public final class ParticleEmitter {
     public static void render(Graphics2D g2) {
         Camera cam = Camera.getCurrent();
         if (cam == null) return;
+        // Tell the simulator what is visible; it ignores unchanged views.
+        float zoom = cam.getZoom() > 0 ? cam.getZoom() : 1f;
+        ParticleSimulator.setView(cam.getX(), cam.getY(),
+            cam.getViewportWidth() / zoom, cam.getViewportHeight() / zoom);
         ParticleSnapshot snap = ParticleSimulator.getCurrentSnapshot();
         if (snap == null || snap.count == 0) return;
 

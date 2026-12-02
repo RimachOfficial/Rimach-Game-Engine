@@ -146,6 +146,13 @@ public class TestRunner {
         }
 
         try {
+            runTest("TestEventDriven", TestEventDriven.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestEventDriven failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
+        try {
             runTest("PerformanceBenchmark", PerformanceBenchmark.class, filter);
         } catch (Exception e) {
             System.err.println("ERROR: PerformanceBenchmark failed to run: " + e.getMessage());

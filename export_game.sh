@@ -149,6 +149,7 @@ mkdir -p "$BUILD_DIR/assets/tilemaps"
 mkdir -p "$BUILD_DIR/assets/tilemap_configs"
 mkdir -p "$BUILD_DIR/assets/slicing_configs"
 mkdir -p "$BUILD_DIR/assets/audio"
+mkdir -p "$BUILD_DIR/assets/prefabs"
 mkdir -p "$BUILD_DIR/scenes"
 echo -e "${COLOR_GREEN}[OK] Build directories created${COLOR_RESET}"
 
@@ -190,6 +191,9 @@ if [ -d "assets/slicing_configs" ] && [ "$(ls -A assets/slicing_configs 2>/dev/n
 fi
 if [ -d "assets/audio" ] && [ "$(ls -A assets/audio 2>/dev/null)" ]; then
     cp -r assets/audio/* "$BUILD_DIR/assets/audio/" 2>/dev/null || true
+fi
+if [ -d "assets/prefabs" ] && [ "$(ls -A assets/prefabs 2>/dev/null)" ]; then
+    cp -r assets/prefabs/* "$BUILD_DIR/assets/prefabs/" 2>/dev/null || true
 fi
 
 # Copy the scene file renaming it to scene.json for the default lookup path
@@ -307,6 +311,7 @@ case "$PLATFORM" in
         mkdir -p "$OUTDIR/assets/tilemap_configs"
         mkdir -p "$OUTDIR/assets/slicing_configs"
         mkdir -p "$OUTDIR/assets/audio"
+        mkdir -p "$OUTDIR/assets/prefabs"
         mkdir -p "$OUTDIR/scenes"
 
         # Copy the fat JAR
@@ -327,6 +332,9 @@ case "$PLATFORM" in
         fi
         if [ -d "assets/audio" ] && [ "$(ls -A assets/audio 2>/dev/null)" ]; then
             cp -r assets/audio/* "$OUTDIR/assets/audio/" 2>/dev/null || true
+        fi
+        if [ -d "assets/prefabs" ] && [ "$(ls -A assets/prefabs 2>/dev/null)" ]; then
+            cp -r assets/prefabs/* "$OUTDIR/assets/prefabs/" 2>/dev/null || true
         fi
 
         # Copy user's settings.properties so exported game matches Preferences resolution

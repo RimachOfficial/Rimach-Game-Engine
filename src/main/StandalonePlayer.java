@@ -135,8 +135,8 @@ public class StandalonePlayer {
                 try (java.io.FileInputStream in = new java.io.FileInputStream(bundleSettings)) {
                     java.util.Properties props = new java.util.Properties();
                     props.load(in);
-                    // Apply loaded properties manually (avoid re-reading from CWD)
-                    applySettingsFromProperties(props);
+                    // Apply loaded properties (avoid re-reading from CWD)
+                    applySettings(props);
                 } catch (java.io.IOException | NumberFormatException e) {
                     // Fall through to default load
                     SettingsManager.loadSettings();
@@ -255,47 +255,37 @@ public class StandalonePlayer {
 
         System.out.println("[Server] Listening for clients on port " + engine.GameConfig.DEFAULT_PORT);
 
-        // Track tick count for periodic re-stripping of the scene
-        final long RE_STRIP_INTERVAL = 200; // re-strip every 200 ticks (~10 seconds at 20 Hz)
-        long tickCount = 0;
+        // Objects added while the game runs may carry client-only scripts. The
+        // scene reports additions, and the next tick strips them once.
+        java.util.concurrent.atomic.AtomicBoolean hierarchyChanged =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+        scene.addListener(() -> hierarchyChanged.set(true));
 
-        // Run the server tick loop at the configured rate
+        // Run the server tick loop at the configured rate. Between ticks the
+        // thread is parked by the OS until the next tick is due.
         final long TICK_INTERVAL_NS = 1_000_000_000L / SERVER_TICK_RATE;
-        long lastTick = System.nanoTime();
+        engine.timing.FramePacer pacer = new engine.timing.ParkNanosPacer();
+        long tickStart = System.nanoTime();
 
-        while (true) {
-            long now = System.nanoTime();
-            long elapsed = now - lastTick;
-
-            if (elapsed >= TICK_INTERVAL_NS) {
-                lastTick = now;
-                java.util.concurrent.locks.ReentrantLock sceneLock = EngineContext.getSceneLock();
-                sceneLock.lock();
-                try {
-                    serverTick(server, scene, serverCollision);
-                } finally {
-                    sceneLock.unlock();
-                }
-
-                // Periodically re-strip unsynced components from the scene.
-                // New player objects created via processPendingSpawns are already
-                // stripped per-spawn (see Bug 3 fix), but this periodic pass catches
-                // any other dynamically-added objects that may carry client-local components.
-                tickCount++;
-                if (tickCount % RE_STRIP_INTERVAL == 0) {
+        while (!Thread.currentThread().isInterrupted()) {
+            java.util.concurrent.locks.ReentrantLock sceneLock = EngineContext.getSceneLock();
+            sceneLock.lock();
+            try {
+                serverTick(server, scene, serverCollision);
+                if (hierarchyChanged.getAndSet(false)) {
                     server.stripUnsyncedComponentsFromScene(scene);
                 }
-            } else {
-                // Yield to avoid busy-waiting
-                long sleepNs = TICK_INTERVAL_NS - elapsed - 200_000;
-                if (sleepNs > 0) {
-                    try {
-                        Thread.sleep(sleepNs / 1_000_000, (int) (sleepNs % 1_000_000));
-                    } catch (InterruptedException e) {
-                        Thread.currentThread().interrupt();
-                        break;
-                    }
-                }
+            } finally {
+                sceneLock.unlock();
+            }
+
+            pacer.awaitNextFrame(tickStart, TICK_INTERVAL_NS);
+            tickStart += TICK_INTERVAL_NS;
+            long now = System.nanoTime();
+            if (now - tickStart > TICK_INTERVAL_NS) {
+                // More than a tick behind (e.g. a long pause): carry on from
+                // now instead of running a burst of catch-up ticks.
+                tickStart = now;
             }
         }
     }
@@ -334,21 +324,13 @@ public class StandalonePlayer {
     // ==========================================
 
     /**
-     * Applies settings from a Properties object to SettingsManager static fields,
-     * mirroring what {@link SettingsManager#loadSettings()} does.
-     * This avoids re-reading from a file when the properties are already loaded.
+     * Applies an exported game's settings (resolution, volumes, frame pacing),
+     * the same way the editor loads them.
+     *
+     * @param props the game's loaded settings.properties
      */
-    private static void applySettingsFromProperties(java.util.Properties props) {
-        engine.EngineSettings.masterVolume = Float.parseFloat(props.getProperty("masterVolume", "1.0"));
-        engine.EngineSettings.sfxVolume = Float.parseFloat(props.getProperty("sfxVolume", "1.0"));
-        engine.EngineSettings.musicVolume = Float.parseFloat(props.getProperty("musicVolume", "1.0"));
-        SettingsManager.windowWidth = Integer.parseInt(props.getProperty("windowWidth", "1280"));
-        SettingsManager.windowHeight = Integer.parseInt(props.getProperty("windowHeight", "720"));
-        SettingsManager.globalScale = Float.parseFloat(props.getProperty("globalScale", "1.0"));
-        SettingsManager.baseFontSize = Integer.parseInt(props.getProperty("baseFontSize", "12"));
-        SettingsManager.isMaximized = Boolean.parseBoolean(props.getProperty("isMaximized", "false"));
-        SettingsManager.gameResWidth = Integer.parseInt(props.getProperty("gameResWidth", "768"));
-        SettingsManager.gameResHeight = Integer.parseInt(props.getProperty("gameResHeight", "432"));
+    public static void applySettings(java.util.Properties props) {
+        SettingsManager.applyFrom(props);
     }
 
     private static void printUsage() {
@@ -472,14 +454,12 @@ public class StandalonePlayer {
         //    are skipped by the engine loops.
         ClientNetworkManager.markPreAssignedSyncedComponents(activeScene);
 
-        // 3. Assign netId to the local player's NetworkIdentity
-        for (GameObject go : activeScene.GetGameObjects()) {
-            engine.net.NetworkIdentity ni = go.GetComponent(engine.net.NetworkIdentity.class);
-            if (ni != null && ni.isLocalPlayer) {
-                ni.netId = clientManager.getAssignedNetId();
-                System.out.println("[Client] Local player '" + go.Get_GameObjectName() + "' assigned netId " + ni.netId);
-                break;
-            }
+        // 3. Place the local player (creating it from a spawner if the scene has
+        //    none), move it to the server's spawn point and give it its netId.
+        GameObject local = clientManager.placeLocalPlayer(activeScene);
+        if (local != null) {
+            System.out.println("[Client] Local player '" + local.Get_GameObjectName()
+                + "' assigned netId " + clientManager.getAssignedNetId());
         }
 
         // Expose this player's collision system and scene to the engine layer

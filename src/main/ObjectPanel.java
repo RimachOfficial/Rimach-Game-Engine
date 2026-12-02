@@ -100,6 +100,9 @@ public class ObjectPanel extends JPanel {
         JMenuItem pasteSiblingMenuItem = new JMenuItem("Paste as Sibling");
         pasteSiblingMenuItem.addActionListener(e -> Main.pasteAsSibling());
         
+        JMenuItem savePrefabMenuItem = new JMenuItem("Save as Prefab...");
+        savePrefabMenuItem.addActionListener(e -> saveSelectedAsPrefab());
+
         clearSelectionMenuItem = new JMenuItem("Clear Selection");
         clearSelectionMenuItem.addActionListener(e -> clearSelectionAction());
         
@@ -112,9 +115,44 @@ public class ObjectPanel extends JPanel {
         rightClickMenu.add(pasteChildMenuItem);
         rightClickMenu.add(pasteSiblingMenuItem);
         rightClickMenu.addSeparator();
+        rightClickMenu.add(savePrefabMenuItem);
+        rightClickMenu.addSeparator();
         rightClickMenu.add(deleteObjectMenuItem);
         rightClickMenu.addSeparator(); 
         rightClickMenu.add(clearSelectionMenuItem);
+    }
+
+    /**
+     * Saves the selected object and its children as a prefab in
+     * {@link engine.EngineSettings#prefabsDir}, e.g. for a PlayerSpawner.
+     */
+    private void saveSelectedAsPrefab() {
+        if (Main.activeScene == null) return;
+        GameObject selected = Main.activeScene.getSelectedObject();
+        if (selected == null) {
+            javax.swing.JOptionPane.showMessageDialog(this, "Select an object to save as a prefab.",
+                "Save as Prefab", javax.swing.JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        String name = selected.Get_GameObjectName().replaceAll("[^A-Za-z0-9_.-]", "_");
+        java.io.File file = new java.io.File(engine.EngineSettings.prefabsDir,
+            name + engine.scene.Prefab.EXTENSION);
+        if (file.exists()) {
+            int answer = javax.swing.JOptionPane.showConfirmDialog(this,
+                file.getPath() + " already exists. Replace it?", "Save as Prefab",
+                javax.swing.JOptionPane.YES_NO_OPTION);
+            if (answer != javax.swing.JOptionPane.YES_OPTION) return;
+        }
+        try {
+            engine.scene.Prefab.save(selected, file);
+            System.out.println("Saved prefab " + file.getPath());
+            javax.swing.JOptionPane.showMessageDialog(this,
+                "Saved " + file.getPath() + "\nUse this path as a PlayerSpawner's player prefab.",
+                "Save as Prefab", javax.swing.JOptionPane.INFORMATION_MESSAGE);
+        } catch (java.io.IOException ex) {
+            javax.swing.JOptionPane.showMessageDialog(this, "Could not save the prefab: " + ex.getMessage(),
+                "Save as Prefab", javax.swing.JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     private void setupListeners() {

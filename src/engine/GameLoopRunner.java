@@ -81,6 +81,7 @@ public final class GameLoopRunner {
                                  InputManager inputManager,
                                  Runnable renderRequest, Consumer<Integer> fpsConsumer,
                                  Runnable editorPanel) {
+        PlayerSpawning.prepareLocalPlay(scene);
         ParticleEmitter.startBackgroundThread();
         ParallelRenderer.playStarted(camera, scene);
 

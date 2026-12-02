@@ -60,6 +60,22 @@ public class ClientNetworkManager {
     /** Our assigned network ID (set after JOIN_ACK). */
     private volatile int assignedNetId = 0;
 
+    /** Default time to wait for the server's JOIN_ACK. */
+    public static final long DEFAULT_JOIN_TIMEOUT_MS = 3000;
+
+    /** JOIN_REQ is sent this many times (spread over the timeout) in case a UDP packet is lost. */
+    public static final int JOIN_ATTEMPTS = 3;
+
+    private volatile long joinTimeoutMs = DEFAULT_JOIN_TIMEOUT_MS;
+
+    /** Completed by the listener thread when the JOIN_ACK arrives. */
+    private volatile java.util.concurrent.CompletableFuture<PacketBuffer.JoinAckData> joinAnswer;
+
+    /** Where the server spawned our player (sent in JOIN_ACK by current servers). */
+    private volatile boolean hasSpawnPosition = false;
+    private volatile float spawnX = 0f;
+    private volatile float spawnY = 0f;
+
     /** Most recent day-night cycle time from server (GLOBAL_STATE packet). */
     private volatile float serverDayNightTime = 0f;
     /** True if at least one GLOBAL_STATE packet has been received. */
@@ -96,8 +112,12 @@ public class ClientNetworkManager {
 
     /**
      * Connects to a UDP server at the given host and port.
-     * Sends a {@link PacketBuffer#JOIN_REQ} and waits briefly for the
-     * {@link PacketBuffer#JOIN_ACK} so the client knows its assigned netId.
+     * <p>
+     * Sends a {@link PacketBuffer#JOIN_REQ} and blocks (without using the CPU)
+     * until the listener thread receives the {@link PacketBuffer#JOIN_ACK}, or
+     * the join timeout passes. Because UDP can lose packets, the request is
+     * sent up to {@value #JOIN_ATTEMPTS} times, spread over the timeout.
+     * </p>
      *
      * @param host server hostname or IP
      * @param port server UDP port
@@ -112,6 +132,9 @@ public class ClientNetworkManager {
         try {
             socket = new DatagramSocket(); // ephemeral port
             serverAddress = new InetSocketAddress(host, port);
+            java.util.concurrent.CompletableFuture<PacketBuffer.JoinAckData> answer =
+                new java.util.concurrent.CompletableFuture<>();
+            joinAnswer = answer;
             running.set(true);
 
             // Start listener thread
@@ -119,18 +142,9 @@ public class ClientNetworkManager {
             listenerThread.setDaemon(true);
             listenerThread.start();
 
-            // Send join request
-            PacketBuffer joinReq = new PacketBuffer(1);
-            joinReq.writeByte(PacketBuffer.JOIN_REQ);
-            sendUnsafe(joinReq);
+            PacketBuffer.JoinAckData ack = awaitJoinAck(answer);
 
-            // Wait briefly for JOIN_ACK (poll in a tight spin — acceptable for startup)
-            long deadline = System.currentTimeMillis() + 3000;
-            while (assignedNetId == 0 && System.currentTimeMillis() < deadline) {
-                Thread.yield();
-            }
-
-            if (assignedNetId == 0) {
+            if (ack == null || assignedNetId == 0) {
                 System.err.println("[Client] Timed out waiting for JOIN_ACK from " + host + ":" + port);
                 disconnect();
                 return false;
@@ -145,6 +159,82 @@ public class ClientNetworkManager {
             disconnect();
             return false;
         }
+    }
+
+    /**
+     * Sends JOIN_REQ and waits for the listener thread to complete {@code answer}.
+     *
+     * @return the JOIN_ACK, or {@code null} on timeout or interruption
+     */
+    private PacketBuffer.JoinAckData awaitJoinAck(
+            java.util.concurrent.CompletableFuture<PacketBuffer.JoinAckData> answer) {
+        long perAttemptMs = Math.max(1, joinTimeoutMs / JOIN_ATTEMPTS);
+        for (int attempt = 0; attempt < JOIN_ATTEMPTS; attempt++) {
+            PacketBuffer joinReq = new PacketBuffer(1);
+            joinReq.writeByte(PacketBuffer.JOIN_REQ);
+            sendUnsafe(joinReq);
+            try {
+                return answer.get(perAttemptMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+            } catch (java.util.concurrent.TimeoutException e) {
+                // no answer yet: send the request again
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return null;
+            } catch (java.util.concurrent.ExecutionException | java.util.concurrent.CancellationException e) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Sets how long {@link #connect(String, int)} waits for the server to answer.
+     *
+     * @param timeoutMs the timeout in milliseconds
+     */
+    public void setJoinTimeoutMs(long timeoutMs) {
+        joinTimeoutMs = Math.max(1, timeoutMs);
+    }
+
+    /** True when the server told us where our player spawns. */
+    public boolean hasSpawnPosition() {
+        return hasSpawnPosition;
+    }
+
+    /** The spawn x the server sent (valid when {@link #hasSpawnPosition()}). */
+    public float getSpawnX() {
+        return spawnX;
+    }
+
+    /** The spawn y the server sent (valid when {@link #hasSpawnPosition()}). */
+    public float getSpawnY() {
+        return spawnY;
+    }
+
+    /**
+     * Gets the scene's local player ready after connecting: creates or places
+     * it with the scene's spawners ({@link engine.PlayerSpawning}), moves it to
+     * the spawn point the server sent, and gives it our netId.
+     *
+     * @param scene the client's active scene
+     * @return the local player, or {@code null} if the scene has none
+     */
+    public GameObject placeLocalPlayer(Scene scene) {
+        GameObject player = engine.PlayerSpawning.prepareLocalPlay(scene);
+        if (player == null) player = findLocalPlayer(scene);
+        if (player == null) return null;
+        if (hasSpawnPosition) {
+            engine.PlayerSpawning.moveTo(player, Math.round(spawnX), Math.round(spawnY));
+        }
+        NetworkIdentity ni = player.GetComponent(NetworkIdentity.class);
+        if (ni == null) {
+            // A prefab saved without networking still needs to send input
+            ni = new NetworkIdentity();
+            ni.isLocalPlayer = true;
+            player.Add_Script(ni);
+        }
+        ni.netId = assignedNetId;
+        return player;
     }
 
     /**
@@ -169,7 +259,11 @@ public class ClientNetworkManager {
         }
 
         // Clear state AFTER thread has stopped to avoid race conditions
+        java.util.concurrent.CompletableFuture<PacketBuffer.JoinAckData> answer = joinAnswer;
+        if (answer != null) answer.cancel(false);
+        joinAnswer = null;
         assignedNetId = 0;
+        hasSpawnPosition = false;
         receivedSnapshots.clear();
         receivedComponentStates.clear();
         lastPingMs = -1f;
@@ -618,11 +712,14 @@ public class ClientNetworkManager {
     // ---------------------------------------------------------------
 
     private void handleJoinAck(PacketBuffer buf) {
-        buf.readByte(); // skip header
-        int netId = buf.readInt();
-        if (netId > 0) {
-            this.assignedNetId = netId;
-        }
+        PacketBuffer.JoinAckData ack = PacketBuffer.decodeJoinAck(buf);
+        if (ack == null || ack.netId <= 0) return;
+        this.spawnX = ack.spawnX;
+        this.spawnY = ack.spawnY;
+        this.hasSpawnPosition = ack.hasSpawn;
+        this.assignedNetId = ack.netId;
+        java.util.concurrent.CompletableFuture<PacketBuffer.JoinAckData> answer = joinAnswer;
+        if (answer != null) answer.complete(ack);
     }
 
     /**
