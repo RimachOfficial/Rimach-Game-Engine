@@ -72,6 +72,12 @@ public class TilemapComponent implements ScriptObject {
     /** Whether the tilemap is rendered. */
     public boolean visible = true;
 
+    /**
+     * Draw the map from prepared chunk images instead of tile by tile.
+     * A still map then costs a few image copies per frame.
+     */
+    public boolean cacheChunks = true;
+
     // ==========================================
     // RUNTIME STATE (transient = hidden from inspector / Gson)
     // ==========================================
@@ -84,6 +90,17 @@ public class TilemapComponent implements ScriptObject {
 
     /** Cached tileset images for layered rendering: index in list matches layer index. */
     private transient BufferedImage[] layerTilesetImages = null;
+
+    /** All layers' collision merged, built once per loaded map (see {@link #getCollisionGrid()}). */
+    private transient boolean[][] mergedCollision = null;
+    private transient TilemapLayeredData mergedFor = null;
+
+    private transient int chunkBuilds = 0;
+
+    /** How many chunk images have been prepared so far. */
+    public int getChunkBuilds() {
+        return chunkBuilds;
+    }
 
     /** Tracks the last path we attempted to load, so we can detect changes and hot-reload. */
     private transient String lastLoadedPath = null;
@@ -179,6 +196,7 @@ public class TilemapComponent implements ScriptObject {
         tilemapData = null;
         tilemapLayeredData = null;
         layerTilesetImages = null;
+        chunks = null;
 
         if (tilemapFilePath == null || tilemapFilePath.isEmpty()) {
             lastLoadedPath = "";
@@ -324,33 +342,14 @@ public class TilemapComponent implements ScriptObject {
         }
 
         if (!visible) return;
+        if (tilemapData == null && tilemapLayeredData == null) return;
 
-        if (tilemapData != null) {
-            renderSingleLayer(g2);
-        } else if (tilemapLayeredData != null) {
-            renderLayered(g2);
-        }
-    }
+        int mapW = getMapWidth();
+        int mapH = getMapHeight();
+        int drawW = getTileWidth();
+        int drawH = getTileHeight();
 
-    /**
-     * Renders a single-layer tilemap (backward compatible).
-     */
-    private void renderSingleLayer(Graphics2D g2) {
-        if (tilemapData == null) return;
-
-        BufferedImage tileSet = loadTilesetImage(tilemapData.tileSetTexturePath);
-        if (tileSet == null) return;
-
-        int tileW = tilemapData.tileWidth;
-        int tileH = tilemapData.tileHeight;
-        int drawW = Math.max(1, Math.round(tileW * scale));
-        int drawH = Math.max(1, Math.round(tileH * scale));
-        int cols = tilemapData.tileSetColumns;
-        int[][] tiles = tilemapData.tiles;
-        int mapW = tilemapData.mapWidth;
-        int mapH = tilemapData.mapHeight;
-
-        // Calculate visible tile range (with optional camera culling)
+        // Visible tile range (with camera culling when there is a camera)
         Camera cam = Camera.getCurrent();
         int startCol = 0, startRow = 0, endCol = mapW - 1, endRow = mapH - 1;
         if (cam != null) {
@@ -360,8 +359,121 @@ public class TilemapComponent implements ScriptObject {
             endCol = Math.min(endCol, (viewBounds.x + viewBounds.width) / drawW + 1);
             endRow = Math.min(endRow, (viewBounds.y + viewBounds.height) / drawH + 1);
         }
+        if (endCol < startCol || endRow < startRow) return;
 
-        // Batch render only the visible tiles
+        if (cacheChunks) {
+            renderChunks(g2, drawW, drawH, startCol, startRow, endCol, endRow);
+        } else {
+            drawTiles(g2, drawW, drawH, startCol, startRow, endCol, endRow);
+        }
+    }
+
+    // ==========================================
+    // PREPARED CHUNKS
+    // ==========================================
+
+    /** Chunks are this many tiles on a side. */
+    private static final int CHUNK_TILES = 16;
+
+    /** Prepared chunk images, [chunkCol][chunkRow]; null until drawn once. */
+    private transient BufferedImage[][] chunks = null;
+    private transient float chunkScale = -1f;
+
+    /**
+     * Draws the visible part of the map from prepared chunk images, preparing
+     * any chunk the first time it comes into view. A chunk is the map drawn
+     * tile by tile once; it is kept until the map is loaded again or its
+     * scale changes. Chunks with no see-through pixels are kept opaque, which
+     * makes drawing them a plain copy.
+     */
+    private void renderChunks(Graphics2D g2, int drawW, int drawH,
+                              int startCol, int startRow, int endCol, int endRow) {
+        int mapW = getMapWidth();
+        int mapH = getMapHeight();
+        int chunkCols = (mapW + CHUNK_TILES - 1) / CHUNK_TILES;
+        int chunkRows = (mapH + CHUNK_TILES - 1) / CHUNK_TILES;
+        if (chunks == null || chunkScale != scale
+                || chunks.length != chunkCols || chunks[0].length != chunkRows) {
+            chunks = new BufferedImage[chunkCols][chunkRows];
+            chunkScale = scale;
+        }
+        int chunkW = CHUNK_TILES * drawW;
+        int chunkH = CHUNK_TILES * drawH;
+        for (int cc = startCol / CHUNK_TILES; cc <= endCol / CHUNK_TILES; cc++) {
+            for (int cr = startRow / CHUNK_TILES; cr <= endRow / CHUNK_TILES; cr++) {
+                BufferedImage chunk = chunks[cc][cr];
+                if (chunk == null) {
+                    chunk = buildChunk(cc, cr, drawW, drawH, mapW, mapH);
+                    chunks[cc][cr] = chunk;
+                }
+                g2.drawImage(chunk, cc * chunkW, cr * chunkH, null);
+            }
+        }
+    }
+
+    private BufferedImage buildChunk(int cc, int cr, int drawW, int drawH, int mapW, int mapH) {
+        int c0 = cc * CHUNK_TILES, r0 = cr * CHUNK_TILES;
+        int c1 = Math.min(mapW - 1, c0 + CHUNK_TILES - 1);
+        int r1 = Math.min(mapH - 1, r0 + CHUNK_TILES - 1);
+        int w = (c1 - c0 + 1) * drawW, h = (r1 - r0 + 1) * drawH;
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.translate(-c0 * drawW, -r0 * drawH);
+            drawTiles(g, drawW, drawH, c0, r0, c1, r1);
+        } finally {
+            g.dispose();
+        }
+        chunkBuilds++;
+        return isOpaque(img) ? toOpaque(img) : img;
+    }
+
+    private static boolean isOpaque(BufferedImage img) {
+        int[] px = ((java.awt.image.DataBufferInt) img.getRaster().getDataBuffer()).getData();
+        for (int p : px) {
+            if ((p >>> 24) != 0xFF) return false;
+        }
+        return true;
+    }
+
+    private static BufferedImage toOpaque(BufferedImage img) {
+        BufferedImage out = new BufferedImage(img.getWidth(), img.getHeight(), BufferedImage.TYPE_INT_RGB);
+        Graphics2D g = out.createGraphics();
+        try {
+            g.drawImage(img, 0, 0, null);
+        } finally {
+            g.dispose();
+        }
+        return out;
+    }
+
+    // ==========================================
+    // TILE-BY-TILE DRAWING
+    // ==========================================
+
+    /** Draws the tiles in columns startCol..endCol and rows startRow..endRow, every layer. */
+    private void drawTiles(Graphics2D g2, int drawW, int drawH,
+                           int startCol, int startRow, int endCol, int endRow) {
+        if (tilemapData != null) {
+            drawSingleLayer(g2, drawW, drawH, startCol, startRow, endCol, endRow);
+        } else if (tilemapLayeredData != null) {
+            drawLayered(g2, drawW, drawH, startCol, startRow, endCol, endRow);
+        }
+    }
+
+    /**
+     * Draws a single-layer tilemap (backward compatible).
+     */
+    private void drawSingleLayer(Graphics2D g2, int drawW, int drawH,
+                                 int startCol, int startRow, int endCol, int endRow) {
+        BufferedImage tileSet = loadTilesetImage(tilemapData.tileSetTexturePath);
+        if (tileSet == null) return;
+
+        int tileW = tilemapData.tileWidth;
+        int tileH = tilemapData.tileHeight;
+        int cols = tilemapData.tileSetColumns;
+        int[][] tiles = tilemapData.tiles;
+
         for (int col = startCol; col <= endCol; col++) {
             if (col >= tiles.length) break;
             int[] tileColumn = tiles[col];
@@ -388,29 +500,14 @@ public class TilemapComponent implements ScriptObject {
     }
 
     /**
-     * Renders all layers bottom-to-top from a layered tilemap.
+     * Draws all layers bottom-to-top from a layered tilemap.
      * Each layer uses its own tileset.
      */
-    private void renderLayered(Graphics2D g2) {
-        if (tilemapLayeredData == null || tilemapLayeredData.layers == null) return;
-
+    private void drawLayered(Graphics2D g2, int drawW, int drawH,
+                             int startCol, int startRow, int endCol, int endRow) {
+        if (tilemapLayeredData.layers == null) return;
         int tileW = tilemapLayeredData.tileWidth;
         int tileH = tilemapLayeredData.tileHeight;
-        int drawW = Math.max(1, Math.round(tileW * scale));
-        int drawH = Math.max(1, Math.round(tileH * scale));
-        int mapW = tilemapLayeredData.mapWidth;
-        int mapH = tilemapLayeredData.mapHeight;
-
-        // Calculate visible tile range for culling
-        Camera cam = Camera.getCurrent();
-        int startCol = 0, startRow = 0, endCol = mapW - 1, endRow = mapH - 1;
-        if (cam != null) {
-            Rectangle viewBounds = cam.getViewBounds();
-            startCol = Math.max(0, viewBounds.x / drawW);
-            startRow = Math.max(0, viewBounds.y / drawH);
-            endCol = Math.min(endCol, (viewBounds.x + viewBounds.width) / drawW + 1);
-            endRow = Math.min(endRow, (viewBounds.y + viewBounds.height) / drawH + 1);
-        }
 
         // Render layers bottom-to-top
         List<TilemapLayeredData.Layer> layerList = tilemapLayeredData.layers;
@@ -522,7 +619,8 @@ public class TilemapComponent implements ScriptObject {
      * grid if present, otherwise falls back to the layer-wide
      * {@code hasCollision} flag (all painted tiles blocked).
      * For single-layer tilemaps, the per-tile collision grid is returned
-     * (backward compatible).
+     * (backward compatible). The merged grid is built once per loaded map
+     * and shared, so treat it as read-only.
      * </p>
      *
      * @return a merged collision boolean[][] derived from all layers,
@@ -535,8 +633,12 @@ public class TilemapComponent implements ScriptObject {
             return tilemapData.collision;
         }
 
-        // Layered format: merge all layers' collision
+        // Layered format: merge all layers' collision, once per loaded map.
+        // Movement asks for the grid on every step, so it must not be rebuilt per call.
         if (tilemapLayeredData != null && tilemapLayeredData.layers != null) {
+            if (mergedFor == tilemapLayeredData && mergedCollision != null) {
+                return mergedCollision;
+            }
             int w = tilemapLayeredData.mapWidth;
             int h = tilemapLayeredData.mapHeight;
             boolean[][] merged = new boolean[w][h];
@@ -569,6 +671,8 @@ public class TilemapComponent implements ScriptObject {
                 }
             }
 
+            mergedCollision = merged;
+            mergedFor = tilemapLayeredData;
             return merged;
         }
 

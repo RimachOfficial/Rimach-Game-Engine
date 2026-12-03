@@ -1,28 +1,32 @@
 package demo;
 
-import java.awt.Color;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
-
 import components.ParticleEffectComponent;
+import components.SpriteComponent;
 import engine.GameObject;
 import engine.ScreenShake;
 import engine.ScriptObject;
 
 /**
- * A collectible gem. It bobs and glows; the player picks it up by touching
- * it. Give it a trigger collider and, for the sparkle, a
- * {@link ParticleEffectComponent} and a {@link components.LightComponent}.
+ * A collectible gem. The player picks it up by touching it; it then
+ * switches its object off, so it vanishes along with its light and collider.
+ * <p>
+ * Its {@link SpriteComponent} and {@link components.AnimationComponent}
+ * ("spin") draw it; this script only makes the sprite bob. Give it a
+ * trigger collider and, for the sparkle, a {@link ParticleEffectComponent}
+ * and a {@link components.LightComponent}.
+ * </p>
  */
 public class DemoGem implements ScriptObject {
 
-    public String color = "#7CF7FF";
     /** Size of the gem in pixels (match the collider). */
     public int size = 20;
+    /** How far the gem bobs up and down, in pixels. */
+    public int bob = 3;
 
     private transient DemoGame game;
     private transient boolean collected = false;
     private transient float anim = -1f;
+    private transient int restPivotY = Integer.MIN_VALUE;
 
     /** Called by {@link DemoGame} when a run starts. */
     void bind(DemoGame game) {
@@ -54,25 +58,10 @@ public class DemoGem implements ScriptObject {
     public void Update(GameObject parent) {
         if (anim < 0f) anim = (parent.getGameObject_XPos() * 0.013f + parent.getGameObject_YPos() * 0.007f) % 6.28f;
         anim += DemoTime.delta();
-    }
-
-    @Override
-    public void Render(Graphics2D g2, GameObject parent) {
-        float t = Math.max(0f, anim);
-        float cx = parent.getGameObject_XPos() + size / 2f;
-        float cy = parent.getGameObject_YPos() + size / 2f - (float) Math.sin(t * 2.6f) * 3f;
-        Color c = DemoArt.color(color, new Color(0x7CF7FF));
-        Graphics2D g = (Graphics2D) g2.create();
-        try {
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            DemoArt.shadow(g, parent.getGameObject_XPos() + size / 2f, parent.getGameObject_YPos() + size + 2, size * 0.7f);
-            float glow = 0.5f + 0.5f * (float) Math.sin(t * 3.1f);
-            int gr = Math.round(size * (1.1f + 0.2f * glow));
-            g.setColor(new Color(c.getRed(), c.getGreen(), c.getBlue(), 40 + Math.round(30 * glow)));
-            g.fillOval(Math.round(cx - gr), Math.round(cy - gr), gr * 2, gr * 2);
-            DemoArt.gem(g, cx, cy, size * 0.55f, c, glow);
-        } finally {
-            g.dispose();
+        SpriteComponent sprite = parent.GetComponent(SpriteComponent.class);
+        if (sprite != null) {
+            if (restPivotY == Integer.MIN_VALUE) restPivotY = sprite.pivotY;
+            sprite.pivotY = restPivotY + Math.round((float) Math.sin(anim * 2.6f) * bob);
         }
     }
 }

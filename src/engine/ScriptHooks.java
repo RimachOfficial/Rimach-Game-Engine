@@ -20,7 +20,7 @@ public final class ScriptHooks {
                                          int viewX, int viewY, int viewW, int viewH) {
         if (scene == null || g2 == null || viewW <= 0 || viewH <= 0) return;
         for (GameObject obj : snapshot(scene)) {
-            if (!obj.isActive()) continue;
+            if (!obj.isActiveInHierarchy()) continue;
             for (ScriptObject script : new ArrayList<>(obj.getGameObjectScripts())) {
                 if (script instanceof ScreenSpaceRenderer) {
                     ((ScreenSpaceRenderer) script).renderScreenSpace(scene, g2, viewX, viewY, viewW, viewH);

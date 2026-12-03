@@ -16,7 +16,10 @@ public class GameObject {
     private int renderLayer = 0;
     private transient boolean renderLayerDirty = true; // Dirty flag for render sorting
     
-    /** Whether this GameObject is active. Inactive objects are skipped during update/render/pooling. */
+    /**
+     * Whether this GameObject is active. An inactive object, and every child
+     * under it, is not updated, drawn, collided or lit.
+     */
     private boolean active = true;
     
     /**
@@ -98,6 +101,7 @@ public class GameObject {
      * </p>
      */
     public void runCombinedPhases() {
+        if (!active) return; // an inactive object and everything under it sleeps
         for (ScriptObject s : this.scripts) {
             if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
                 s.FixedUpdate(this);
@@ -140,6 +144,7 @@ public class GameObject {
 
     /** Runs EarlyUpdate on this object and all descendants. */
     public void runPhaseEarlyUpdate() {
+        if (!active) return; // an inactive object and everything under it sleeps
         for (ScriptObject s : this.scripts) {
             if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
                 s.EarlyUpdate(this);
@@ -152,6 +157,7 @@ public class GameObject {
 
     /** Runs Update on this object and all descendants. */
     public void runPhaseUpdate() {
+        if (!active) return; // an inactive object and everything under it sleeps
         for (ScriptObject s : this.scripts) {
             if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
                 s.Update(this);
@@ -164,6 +170,7 @@ public class GameObject {
 
     /** Runs LateUpdate on this object and all descendants. */
     public void runPhaseLateUpdate() {
+        if (!active) return; // an inactive object and everything under it sleeps
         for (ScriptObject s : this.scripts) {
             if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
                 s.LateUpdate(this);
@@ -176,6 +183,7 @@ public class GameObject {
 
     /** Runs FixedUpdate on this object and all descendants. */
     public void runPhaseFixedUpdate() {
+        if (!active) return; // an inactive object and everything under it sleeps
         for (ScriptObject s : this.scripts) {
             if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
                 s.FixedUpdate(this);
@@ -459,6 +467,17 @@ public class GameObject {
      */
     public boolean isActive() {
         return active;
+    }
+
+    /**
+     * Returns whether this object and every parent above it are active.
+     * Only such objects are updated, drawn, collided and lit.
+     */
+    public boolean isActiveInHierarchy() {
+        for (GameObject o = this; o != null; o = o.parent) {
+            if (!o.active) return false;
+        }
+        return true;
     }
 
     /**

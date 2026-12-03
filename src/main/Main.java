@@ -203,6 +203,12 @@ public class Main {
         });
 
         activeScene.addListener(new EditorSceneListener(objpl, editorPanel));
+
+        // Undo, redo and every other command change the scene without a mouse
+        // event on the scene view, so they announce themselves instead.
+        CommandManager.getInstance().addListener(new EditorCommandListener(
+            () -> activeScene,
+            () -> pwp.showObject(activeScene != null ? activeScene.getSelectedObject() : null)));
         
         setViewportTabs(new JTabbedPane());
         getViewportTabs().addTab("Scene Editor", editorPanel);

@@ -1,12 +1,11 @@
 package demo;
 
-import java.awt.BasicStroke;
 import java.awt.Color;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
 import java.awt.event.KeyEvent;
 
+import components.AnimationComponent;
 import components.ParticleEffectComponent;
+import components.SpriteComponent;
 import engine.CollisionSystem;
 import engine.EngineContext;
 import engine.GameObject;
@@ -19,9 +18,15 @@ import engine.ScriptObject;
  * The demo's hero. Moves with WASD or the arrow keys, dashes with Space,
  * picks up gems, gets hurt by slimes and enters the portal.
  * <p>
- * Movement goes through {@link CollisionSystem#moveAndCollide}, so walls
- * block it. Give the player a trigger collider: walls still stop it, but
- * slimes can reach it.
+ * Movement goes through {@link CollisionSystem#moveAndCollide}, so the
+ * tilemap's walls block it. Give the player a trigger collider: walls still
+ * stop it, but slimes can reach it.
+ * </p>
+ * <p>
+ * It draws nothing itself. Its {@link SpriteComponent} and
+ * {@link AnimationComponent} show it; this script picks the clip ("idle",
+ * "walk" or "dash"), faces the sprite the way it moves, and blinks it while
+ * the player can't be hurt.
  * </p>
  */
 public class DemoPlayer implements ScriptObject {
@@ -46,7 +51,6 @@ public class DemoPlayer implements ScriptObject {
     public float knockback = 7f;
     /** Body size in pixels (match the collider). */
     public int size = 28;
-    public String bodyColor = "#4FC3F7";
 
     // ==========================================
     // RUNTIME STATE
@@ -64,9 +68,6 @@ public class DemoPlayer implements ScriptObject {
     private transient float anim = 0f;
     private transient boolean moving = false;
     private transient boolean dashHeld = false;
-    private transient final float[] trailX = new float[5];
-    private transient final float[] trailY = new float[5];
-    private transient int trailCount = 0;
 
     /** Called by {@link DemoGame} when a run starts. */
     void bind(DemoGame game) {
@@ -111,7 +112,6 @@ public class DemoPlayer implements ScriptObject {
         dashDirY = dirY / len;
         dashLeft = dashTime;
         dashCharge = 0f;
-        trailCount = 0;
         return true;
     }
 
@@ -166,7 +166,8 @@ public class DemoPlayer implements ScriptObject {
         dashCharge = 1f;
         knockX = knockY = 0f;
         moveAccX = moveAccY = 0f;
-        trailCount = 0;
+        SpriteComponent sprite = self.GetComponent(SpriteComponent.class);
+        if (sprite != null) sprite.visible = true;
     }
 
     // ==========================================
@@ -209,7 +210,6 @@ public class DemoPlayer implements ScriptObject {
         if (isDashing()) {
             vx = dashDirX * dashSpeed;
             vy = dashDirY * dashSpeed;
-            recordTrail(parent);
         } else {
             vx = playing ? inX * speed : 0f;
             vy = playing ? inY * speed : 0f;
@@ -223,7 +223,19 @@ public class DemoPlayer implements ScriptObject {
 
     @Override
     public void Update(GameObject parent) {
-        // Movement and contacts happen in FixedUpdate.
+        // Movement and contacts happen in FixedUpdate; here the sprite catches up.
+        SpriteComponent sprite = parent.GetComponent(SpriteComponent.class);
+        if (sprite != null) {
+            if (facingX < -0.01f) sprite.flipX = true;
+            else if (facingX > 0.01f) sprite.flipX = false;
+            // Blink while invulnerable
+            sprite.visible = !isInvulnerable() || ((int) (anim * 14)) % 2 != 0;
+        }
+        AnimationComponent animation = parent.GetComponent(AnimationComponent.class);
+        if (animation != null) {
+            String clip = isDashing() ? "dash" : moving ? "walk" : "idle";
+            if (!clip.equals(animation.currentClip)) animation.play(clip);
+        }
     }
 
     private void move(GameObject self, float vx, float vy) {
@@ -263,16 +275,6 @@ public class DemoPlayer implements ScriptObject {
         }
     }
 
-    private void recordTrail(GameObject self) {
-        for (int i = trailX.length - 1; i > 0; i--) {
-            trailX[i] = trailX[i - 1];
-            trailY[i] = trailY[i - 1];
-        }
-        trailX[0] = self.getGameObject_XPos();
-        trailY[0] = self.getGameObject_YPos();
-        trailCount = Math.min(trailX.length, trailCount + 1);
-    }
-
     private void burst(GameObject self, Color color, int count) {
         ParticleEffectComponent fx = self.GetComponent(ParticleEffectComponent.class);
         if (fx == null) return;
@@ -283,64 +285,5 @@ public class DemoPlayer implements ScriptObject {
         fx.emitBurst(self.getGameObject_XPos() + size / 2f, self.getGameObject_YPos() + size / 2f);
         fx.startColor = old;
         fx.burstCount = oldCount;
-    }
-
-    // ==========================================
-    // DRAWING
-    // ==========================================
-
-    @Override
-    public int getRenderOrder() { return 10; }
-
-    @Override
-    public void Render(Graphics2D g2, GameObject parent) {
-        float x = parent.getGameObject_XPos();
-        float y = parent.getGameObject_YPos();
-        float cx = x + size / 2f;
-        Graphics2D g = (Graphics2D) g2.create();
-        try {
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            Color body = DemoArt.color(bodyColor, new Color(0x4FC3F7));
-
-            // Dash afterimages
-            if (isDashing()) {
-                for (int i = trailCount - 1; i >= 0; i--) {
-                    int a = 110 - i * 20;
-                    if (a <= 0) continue;
-                    g.setColor(new Color(body.getRed(), body.getGreen(), body.getBlue(), a));
-                    g.fillOval(Math.round(trailX[i]), Math.round(trailY[i]), size, size);
-                }
-            }
-
-            DemoArt.shadow(g, cx, y + size + 2, size * 0.9f);
-
-            // Blink while invulnerable
-            if (isInvulnerable() && ((int) (anim * 14)) % 2 == 0) return;
-
-            float bob = moving ? (float) Math.abs(Math.sin(anim * 12)) * 2.5f : (float) Math.sin(anim * 3) * 1f;
-            int by = Math.round(y - bob);
-            g.setColor(body.darker().darker());
-            g.fillOval(Math.round(x) - 1, by - 1, size + 2, size + 2);
-            g.setColor(body);
-            g.fillOval(Math.round(x), by, size, size);
-            g.setColor(new Color(255, 255, 255, 90));
-            g.fillOval(Math.round(x + size * 0.18f), by + Math.round(size * 0.12f), size / 3, size / 4);
-
-            // Eyes look where the player is going
-            float ex = facingX * size * 0.14f, ey = facingY * size * 0.12f;
-            int eyeW = Math.max(3, size / 6), eyeH = Math.max(4, size / 4);
-            int eyeY = Math.round(by + size * 0.36f + ey);
-            g.setColor(new Color(20, 24, 40));
-            g.fillOval(Math.round(cx - size * 0.2f + ex) - eyeW / 2, eyeY, eyeW, eyeH);
-            g.fillOval(Math.round(cx + size * 0.2f + ex) - eyeW / 2, eyeY, eyeW, eyeH);
-
-            if (isDashing()) {
-                g.setStroke(new BasicStroke(2f));
-                g.setColor(new Color(255, 255, 255, 160));
-                g.drawOval(Math.round(x) - 3, by - 3, size + 6, size + 6);
-            }
-        } finally {
-            g.dispose();
-        }
     }
 }

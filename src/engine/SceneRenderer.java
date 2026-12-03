@@ -75,7 +75,9 @@ public final class SceneRenderer {
 
             // Gather + sort by render layer (stable, so equal layers keep scene order)
             flatList.clear();
-            flatList.addAll(scene.getCachedFlatList());
+            for (GameObject obj : scene.getCachedFlatList()) {
+                if (obj.isActiveInHierarchy()) flatList.add(obj);
+            }
             flatList.sort(Comparator.comparingInt(GameObject::getRenderLayer));
 
             // Draw each object's scripts in render order, on several threads for big scenes.

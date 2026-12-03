@@ -20,9 +20,9 @@ import java.awt.Graphics2D;
  *   <li>{@code radius} — base radius of the light circle in world pixels</li>
  *   <li>{@code intensity} — brightness scale 0.0–1.0 (how strongly this light pushes back darkness)</li>
  *   <li>{@code color} — tint colour applied over the lit area</li>
- *   <li>{@code flicker} — enable sinusoidal radius variation for fire/torch effects</li>
+ *   <li>{@code flicker} — enable a flame-like brightness flicker for fire/torch effects</li>
  *   <li>{@code flickerSpeed} — frequency of the flicker oscillation</li>
- *   <li>{@code flickerAmount} — fractional radius fluctuation (0.0 = none, 0.1 = ±10%)</li>
+ *   <li>{@code flickerAmount} — how far the brightness dips (0.0 = none, 0.1 = up to 10% dimmer)</li>
  * </ul>
  */
 public class LightComponent implements ScriptObject {
@@ -39,15 +39,15 @@ public class LightComponent implements ScriptObject {
     /** Tint colour applied to the lit area. Default is white (no tint). */
     public Color color = Color.WHITE;
 
-    /** If true, the effective radius oscillates sinusoidally. */
+    /** If true, the brightness flickers like a flame (see {@link #getEffectiveIntensity()}). */
     public boolean flicker = false;
 
     /** Frequency of the flicker oscillation (higher = faster flicker). */
     public float flickerSpeed = 5f;
 
     /**
-     * Fractional radius fluctuation. A value of 0.1 means the radius
-     * varies by ±10% around its base value. Range 0.0–1.0.
+     * How far the flicker dims the light. A value of 0.1 means the
+     * brightness dips by up to 10% below {@link #intensity}. Range 0.0–1.0.
      */
     public float flickerAmount = 0.1f;
 
@@ -55,27 +55,40 @@ public class LightComponent implements ScriptObject {
     public boolean castShadows = true;
 
     // ==========================================
-    // EFFECTIVE RADIUS (with optional flicker)
+    // EFFECTIVE RADIUS AND BRIGHTNESS (with optional flicker)
     // ==========================================
 
     /**
-     * Returns the effective radius for this frame, including smooth
-     * sinusoidal flicker variation when {@link #flicker} is {@code true}.
-     * <p>
-     * Uses system clock for the phase so the flicker animates independently
-     * of the script lifecycle. This method is called from the rendering
-     * thread (EDT), which is safe for {@code System.currentTimeMillis()}.
-     * </p>
+     * Returns the radius to light this frame. Flicker never changes it, so
+     * the light's prepared shading (see {@link engine.LightSystem}) stays
+     * valid while the light flickers.
      *
-     * @return the radius to use for this frame's light circle
+     * @return the radius of this light's circle
      */
     public float getEffectiveRadius() {
+        return radius;
+    }
+
+    /**
+     * Returns the brightness to light with this frame. With {@link #flicker}
+     * on it dips smoothly below {@link #intensity}, by up to
+     * {@link #flickerAmount} of it, like a flame.
+     * <p>
+     * Uses the system clock for the phase so the flicker animates
+     * independently of the script lifecycle. Called on the rendering thread.
+     * </p>
+     *
+     * @return the brightness, between {@code intensity * (1 - flickerAmount)} and {@code intensity}
+     */
+    public float getEffectiveIntensity() {
         if (!flicker || flickerAmount <= 0f || flickerSpeed <= 0f) {
-            return radius;
+            return intensity;
         }
-        double phase = System.currentTimeMillis() * 0.001 * flickerSpeed;
-        float variation = (float) Math.sin(phase) * flickerAmount;
-        return radius * (1.0f + variation);
+        double t = System.currentTimeMillis() * 0.001 * flickerSpeed;
+        // Two unrelated waves read as a flame rather than a steady pulse
+        float wave = (float) (0.5 + 0.25 * Math.sin(t) + 0.25 * Math.sin(t * 2.37 + 1.3));
+        float amount = Math.min(1f, flickerAmount);
+        return intensity * (1f - amount * wave);
     }
 
     // ==========================================

@@ -10,6 +10,7 @@ import java.awt.GradientPaint;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.awt.event.KeyEvent;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -23,6 +24,7 @@ import engine.Scene;
 import engine.ScreenShake;
 import engine.ScreenSpaceRenderer;
 import engine.ScriptObject;
+import engine.TextureManager;
 
 /**
  * Runs the Ember Cave demo: collect every gem, avoid the slimes, then reach
@@ -31,7 +33,12 @@ import engine.ScriptObject;
  * Put it on one object in the scene (named "Game"). When play starts it finds
  * the player, gems, slimes and portal once, hands each of them this
  * controller, darkens the cave and limits the camera to the level. It also
- * draws the HUD in screen space.
+ * draws the HUD in screen space, with icons from the demo's sprite sheet.
+ * </p>
+ * <p>
+ * The cave itself is a {@link components.TilemapComponent} (floor layer and a
+ * solid wall layer), and everything in it is a {@link components.SpriteComponent}
+ * animated by an {@link components.AnimationComponent}.
  * </p>
  * Controls: WASD or arrow keys to move, Space to dash, R to restart.
  */
@@ -51,8 +58,11 @@ public class DemoGame implements ScriptObject, ScreenSpaceRenderer, PlayStopList
     public float caveLight = 0.30f;
 
     /** Size of the level, used to keep the camera inside it. */
-    public int worldWidth = 2000;
+    public int worldWidth = 2016;
     public int worldHeight = 1280;
+
+    /** Sprite sheet the HUD takes its heart and gem icons from (relative to the textures folder). */
+    public String hudSheet = "demo/ember_cave_sprites.png";
 
     // ==========================================
     // RUNTIME STATE
@@ -267,7 +277,7 @@ public class DemoGame implements ScriptObject, ScreenSpaceRenderer, PlayStopList
         int size = Math.round(16 * s);
         panel(g, pad - 4, pad - 4, hearts * (size + 4) + 8, size + 8, s);
         for (int i = 0; i < hearts; i++) {
-            DemoArt.heart(g, pad + i * (size + 4), pad, size, i < health);
+            drawIcon(g, i < health ? HEART_FULL : HEART_EMPTY, pad + i * (size + 4), pad, size);
         }
         // Gems
         String gemText = gemsCollected + " / " + gemsTotal;
@@ -276,7 +286,7 @@ public class DemoGame implements ScriptObject, ScreenSpaceRenderer, PlayStopList
         int gemW = size + 8 + fm.stringWidth(gemText);
         int gx = viewW / 2 - gemW / 2;
         panel(g, gx - 8, pad - 4, gemW + 16, size + 8, s);
-        DemoArt.gem(g, gx + size / 2f, pad + size / 2f, size * 0.55f, new Color(0x7CF7FF), 0f);
+        drawIcon(g, GEM_ICON, gx, pad, size);
         shadowText(g, gemText, gx + size + 8, pad + size / 2 + fm.getAscent() / 2 - 2, Color.WHITE);
         // Timer
         String time = formatTime(elapsed);
@@ -374,6 +384,19 @@ public class DemoGame implements ScriptObject, ScreenSpaceRenderer, PlayStopList
     // ==========================================
     // DRAWING HELPERS
     // ==========================================
+
+    /** Where the HUD icons sit on {@link #hudSheet}: x, y, size in pixels. */
+    private static final int[] HEART_FULL = {128, 32, 32};
+    private static final int[] HEART_EMPTY = {160, 32, 32};
+    private static final int[] GEM_ICON = {192, 32, 32};
+
+    /** Draws one icon from the HUD sprite sheet into the box (x, y, size). */
+    private void drawIcon(Graphics2D g, int[] frame, int x, int y, int size) {
+        BufferedImage sheet = TextureManager.getOrLoadTexture(hudSheet);
+        if (sheet == null) return;
+        g.drawImage(sheet, x, y, x + size, y + size,
+            frame[0], frame[1], frame[0] + frame[2], frame[1] + frame[2], null);
+    }
 
     private static Font font(float size, float scale) {
         return new Font(Font.SANS_SERIF, Font.PLAIN, Math.max(9, Math.round(size * scale)));

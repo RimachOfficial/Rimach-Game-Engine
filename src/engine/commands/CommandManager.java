@@ -2,12 +2,19 @@ package engine.commands;
 
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
  * Manages the undo and redo stacks for the editor's Command Pattern system.
  * <p>
  * All commands are executed synchronously on the EDT. The manager is thread-safe
  * via synchronized methods, but callers should only invoke it from the EDT.
+ * </p>
+ * <p>
+ * Views that show the scene register a {@link CommandListener}; they hear
+ * about every change a command makes, including undo and redo, so they
+ * redraw when the scene changes and never on a timer.
  * </p>
  */
 public class CommandManager {
@@ -24,6 +31,42 @@ public class CommandManager {
 
     public interface CommandLogCallback {
         void onLog(String message);
+    }
+
+    /** How a command just changed the scene. */
+    public enum Change { RUN, UNDONE, REDONE }
+
+    /** Hears about every command that was run, undone or redone. */
+    public interface CommandListener {
+        /**
+         * Called after {@code cmd} changed the scene.
+         *
+         * @param cmd    the command
+         * @param change whether it ran, was undone or was redone
+         */
+        void onCommandApplied(Command cmd, Change change);
+    }
+
+    private final List<CommandListener> listeners = new CopyOnWriteArrayList<>();
+
+    /** Starts telling {@code listener} about every command run, undone or redone. */
+    public void addListener(CommandListener listener) {
+        if (listener != null && !listeners.contains(listener)) listeners.add(listener);
+    }
+
+    /** Stops telling {@code listener} about commands. */
+    public void removeListener(CommandListener listener) {
+        listeners.remove(listener);
+    }
+
+    private void announce(Command cmd, Change change) {
+        for (CommandListener listener : listeners) {
+            try {
+                listener.onCommandApplied(cmd, change);
+            } catch (RuntimeException e) {
+                log("Command listener failed after " + cmd.getDescription() + ": " + e);
+            }
+        }
     }
 
     public void setLogCallback(CommandLogCallback callback) {
@@ -57,6 +100,7 @@ public class CommandManager {
         if (undoStack.size() > MAX_UNDO_STACK) {
             undoStack.removeLast();
         }
+        announce(cmd, Change.RUN);
     }
 
     /**
@@ -71,6 +115,7 @@ public class CommandManager {
             cmd.undo();
             redoStack.push(cmd);
             log("Undo: " + cmd.getDescription());
+            announce(cmd, Change.UNDONE);
         } catch (Exception e) {
             log("Undo failed for: " + cmd.getDescription() + " — " + e.getMessage());
             // Clear both stacks to avoid corruption after a failed undo
@@ -91,6 +136,7 @@ public class CommandManager {
             cmd.execute();
             undoStack.push(cmd);
             log("Redo: " + cmd.getDescription());
+            announce(cmd, Change.REDONE);
         } catch (Exception e) {
             log("Redo failed for: " + cmd.getDescription() + " — " + e.getMessage());
             undoStack.clear();

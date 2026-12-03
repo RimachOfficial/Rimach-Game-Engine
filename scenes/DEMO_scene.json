@@ -1,6 +1,24 @@
 {
-  "name": "DEMO_scene",
+  "name": "Ember Cave",
   "gameObjects": [
+    {
+      "x": 0,
+      "y": 0,
+      "Name": "Cave",
+      "renderLayer": 0,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "components.TilemapComponent",
+          "data": {
+            "tilemapFilePath": "assets/tilemap_configs/ember_cave.json",
+            "scale": 1.0,
+            "visible": true
+          }
+        }
+      ]
+    },
     {
       "x": 0,
       "y": 0,
@@ -14,538 +32,9 @@
           "data": {
             "title": "EMBER CAVE",
             "caveLight": 0.3,
-            "worldWidth": 2000,
-            "worldHeight": 1280
-          }
-        }
-      ]
-    },
-    {
-      "x": 0,
-      "y": 0,
-      "Name": "Floor",
-      "renderLayer": 0,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoFloor",
-          "data": {
-            "width": 2000,
-            "height": 1280,
-            "tile": 64,
-            "colorA": "#2B2A35",
-            "colorB": "#302E3B"
-          }
-        }
-      ]
-    },
-    {
-      "x": 0,
-      "y": 0,
-      "Name": "Wall",
-      "renderLayer": 2,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoWall",
-          "data": {
-            "width": 2000,
-            "height": 32,
-            "color": "#3B3548"
-          }
-        },
-        {
-          "className": "components.UIColliderComponent",
-          "data": {
-            "width": 2000,
-            "height": 32,
-            "offsetX": 0,
-            "offsetY": 0,
-            "showDebug": false,
-            "isTrigger": false,
-            "shouldApplyForShadows": true
-          }
-        }
-      ]
-    },
-    {
-      "x": 0,
-      "y": 1248,
-      "Name": "Wall[1]",
-      "renderLayer": 2,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoWall",
-          "data": {
-            "width": 2000,
-            "height": 32,
-            "color": "#3B3548"
-          }
-        },
-        {
-          "className": "components.UIColliderComponent",
-          "data": {
-            "width": 2000,
-            "height": 32,
-            "offsetX": 0,
-            "offsetY": 0,
-            "showDebug": false,
-            "isTrigger": false,
-            "shouldApplyForShadows": true
-          }
-        }
-      ]
-    },
-    {
-      "x": 0,
-      "y": 32,
-      "Name": "Wall[2]",
-      "renderLayer": 2,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoWall",
-          "data": {
-            "width": 32,
-            "height": 1216,
-            "color": "#3B3548"
-          }
-        },
-        {
-          "className": "components.UIColliderComponent",
-          "data": {
-            "width": 32,
-            "height": 1216,
-            "offsetX": 0,
-            "offsetY": 0,
-            "showDebug": false,
-            "isTrigger": false,
-            "shouldApplyForShadows": true
-          }
-        }
-      ]
-    },
-    {
-      "x": 1968,
-      "y": 32,
-      "Name": "Wall[3]",
-      "renderLayer": 2,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoWall",
-          "data": {
-            "width": 32,
-            "height": 1216,
-            "color": "#3B3548"
-          }
-        },
-        {
-          "className": "components.UIColliderComponent",
-          "data": {
-            "width": 32,
-            "height": 1216,
-            "offsetX": 0,
-            "offsetY": 0,
-            "showDebug": false,
-            "isTrigger": false,
-            "shouldApplyForShadows": true
-          }
-        }
-      ]
-    },
-    {
-      "x": 400,
-      "y": 32,
-      "Name": "Wall[4]",
-      "renderLayer": 2,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoWall",
-          "data": {
-            "width": 32,
-            "height": 360,
-            "color": "#3B3548"
-          }
-        },
-        {
-          "className": "components.UIColliderComponent",
-          "data": {
-            "width": 32,
-            "height": 360,
-            "offsetX": 0,
-            "offsetY": 0,
-            "showDebug": false,
-            "isTrigger": false,
-            "shouldApplyForShadows": true
-          }
-        }
-      ]
-    },
-    {
-      "x": 400,
-      "y": 540,
-      "Name": "Wall[5]",
-      "renderLayer": 2,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoWall",
-          "data": {
-            "width": 32,
-            "height": 340,
-            "color": "#3B3548"
-          }
-        },
-        {
-          "className": "components.UIColliderComponent",
-          "data": {
-            "width": 32,
-            "height": 340,
-            "offsetX": 0,
-            "offsetY": 0,
-            "showDebug": false,
-            "isTrigger": false,
-            "shouldApplyForShadows": true
-          }
-        }
-      ]
-    },
-    {
-      "x": 32,
-      "y": 880,
-      "Name": "Wall[6]",
-      "renderLayer": 2,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoWall",
-          "data": {
-            "width": 240,
-            "height": 32,
-            "color": "#3B3548"
-          }
-        },
-        {
-          "className": "components.UIColliderComponent",
-          "data": {
-            "width": 240,
-            "height": 32,
-            "offsetX": 0,
-            "offsetY": 0,
-            "showDebug": false,
-            "isTrigger": false,
-            "shouldApplyForShadows": true
-          }
-        }
-      ]
-    },
-    {
-      "x": 660,
-      "y": 280,
-      "Name": "Wall[7]",
-      "renderLayer": 2,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoWall",
-          "data": {
-            "width": 440,
-            "height": 32,
-            "color": "#3B3548"
-          }
-        },
-        {
-          "className": "components.UIColliderComponent",
-          "data": {
-            "width": 440,
-            "height": 32,
-            "offsetX": 0,
-            "offsetY": 0,
-            "showDebug": false,
-            "isTrigger": false,
-            "shouldApplyForShadows": true
-          }
-        }
-      ]
-    },
-    {
-      "x": 660,
-      "y": 312,
-      "Name": "Wall[8]",
-      "renderLayer": 2,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoWall",
-          "data": {
-            "width": 32,
-            "height": 240,
-            "color": "#3B3548"
-          }
-        },
-        {
-          "className": "components.UIColliderComponent",
-          "data": {
-            "width": 32,
-            "height": 240,
-            "offsetX": 0,
-            "offsetY": 0,
-            "showDebug": false,
-            "isTrigger": false,
-            "shouldApplyForShadows": true
-          }
-        }
-      ]
-    },
-    {
-      "x": 1100,
-      "y": 32,
-      "Name": "Wall[9]",
-      "renderLayer": 2,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoWall",
-          "data": {
-            "width": 32,
-            "height": 150,
-            "color": "#3B3548"
-          }
-        },
-        {
-          "className": "components.UIColliderComponent",
-          "data": {
-            "width": 32,
-            "height": 150,
-            "offsetX": 0,
-            "offsetY": 0,
-            "showDebug": false,
-            "isTrigger": false,
-            "shouldApplyForShadows": true
-          }
-        }
-      ]
-    },
-    {
-      "x": 660,
-      "y": 880,
-      "Name": "Wall[10]",
-      "renderLayer": 2,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoWall",
-          "data": {
-            "width": 480,
-            "height": 32,
-            "color": "#3B3548"
-          }
-        },
-        {
-          "className": "components.UIColliderComponent",
-          "data": {
-            "width": 480,
-            "height": 32,
-            "offsetX": 0,
-            "offsetY": 0,
-            "showDebug": false,
-            "isTrigger": false,
-            "shouldApplyForShadows": true
-          }
-        }
-      ]
-    },
-    {
-      "x": 900,
-      "y": 660,
-      "Name": "Wall[11]",
-      "renderLayer": 2,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoWall",
-          "data": {
-            "width": 32,
-            "height": 220,
-            "color": "#3B3548"
-          }
-        },
-        {
-          "className": "components.UIColliderComponent",
-          "data": {
-            "width": 32,
-            "height": 220,
-            "offsetX": 0,
-            "offsetY": 0,
-            "showDebug": false,
-            "isTrigger": false,
-            "shouldApplyForShadows": true
-          }
-        }
-      ]
-    },
-    {
-      "x": 1380,
-      "y": 240,
-      "Name": "Wall[12]",
-      "renderLayer": 2,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoWall",
-          "data": {
-            "width": 32,
-            "height": 520,
-            "color": "#3B3548"
-          }
-        },
-        {
-          "className": "components.UIColliderComponent",
-          "data": {
-            "width": 32,
-            "height": 520,
-            "offsetX": 0,
-            "offsetY": 0,
-            "showDebug": false,
-            "isTrigger": false,
-            "shouldApplyForShadows": true
-          }
-        }
-      ]
-    },
-    {
-      "x": 1380,
-      "y": 940,
-      "Name": "Wall[13]",
-      "renderLayer": 2,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoWall",
-          "data": {
-            "width": 32,
-            "height": 308,
-            "color": "#3B3548"
-          }
-        },
-        {
-          "className": "components.UIColliderComponent",
-          "data": {
-            "width": 32,
-            "height": 308,
-            "offsetX": 0,
-            "offsetY": 0,
-            "showDebug": false,
-            "isTrigger": false,
-            "shouldApplyForShadows": true
-          }
-        }
-      ]
-    },
-    {
-      "x": 1580,
-      "y": 620,
-      "Name": "Wall[14]",
-      "renderLayer": 2,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoWall",
-          "data": {
-            "width": 388,
-            "height": 32,
-            "color": "#3B3548"
-          }
-        },
-        {
-          "className": "components.UIColliderComponent",
-          "data": {
-            "width": 388,
-            "height": 32,
-            "offsetX": 0,
-            "offsetY": 0,
-            "showDebug": false,
-            "isTrigger": false,
-            "shouldApplyForShadows": true
-          }
-        }
-      ]
-    },
-    {
-      "x": 1100,
-      "y": 480,
-      "Name": "Wall[15]",
-      "renderLayer": 2,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoWall",
-          "data": {
-            "width": 160,
-            "height": 32,
-            "color": "#3B3548"
-          }
-        },
-        {
-          "className": "components.UIColliderComponent",
-          "data": {
-            "width": 160,
-            "height": 32,
-            "offsetX": 0,
-            "offsetY": 0,
-            "showDebug": false,
-            "isTrigger": false,
-            "shouldApplyForShadows": true
-          }
-        }
-      ]
-    },
-    {
-      "x": 1640,
-      "y": 860,
-      "Name": "Wall[16]",
-      "renderLayer": 2,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoWall",
-          "data": {
-            "width": 32,
-            "height": 180,
-            "color": "#3B3548"
-          }
-        },
-        {
-          "className": "components.UIColliderComponent",
-          "data": {
-            "width": 32,
-            "height": 180,
-            "offsetX": 0,
-            "offsetY": 0,
-            "showDebug": false,
-            "isTrigger": false,
-            "shouldApplyForShadows": true
+            "worldWidth": 2016,
+            "worldHeight": 1280,
+            "hudSheet": "demo/ember_cave_sprites.png"
           }
         }
       ]
@@ -578,8 +67,8 @@
         {
           "className": "demo.DemoGem",
           "data": {
-            "color": "#7CF7FF",
-            "size": 20
+            "size": 20,
+            "bob": 3
           }
         },
         {
@@ -595,6 +84,58 @@
           }
         },
         {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 160,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 6,
+            "pivotY": 6,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "spin",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "spin": {
+                "name": "spin",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96,
+                  128,
+                  160
+                ],
+                "frameY": [
+                  160,
+                  160,
+                  160,
+                  160,
+                  160,
+                  160
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.11,
+                "loop": true
+              }
+            }
+          }
+        },
+        {
           "className": "components.LightComponent",
           "data": {
             "radius": 70.0,
@@ -602,7 +143,7 @@
             "color": "#FF7CF7FF",
             "flicker": false,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": false
           }
         },
@@ -638,8 +179,8 @@
         {
           "className": "demo.DemoGem",
           "data": {
-            "color": "#FFD54F",
-            "size": 20
+            "size": 20,
+            "bob": 3
           }
         },
         {
@@ -655,6 +196,58 @@
           }
         },
         {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 192,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 6,
+            "pivotY": 6,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "spin",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "spin": {
+                "name": "spin",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96,
+                  128,
+                  160
+                ],
+                "frameY": [
+                  192,
+                  192,
+                  192,
+                  192,
+                  192,
+                  192
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.11,
+                "loop": true
+              }
+            }
+          }
+        },
+        {
           "className": "components.LightComponent",
           "data": {
             "radius": 70.0,
@@ -662,7 +255,7 @@
             "color": "#FFFFD54F",
             "flicker": false,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": false
           }
         },
@@ -698,8 +291,8 @@
         {
           "className": "demo.DemoGem",
           "data": {
-            "color": "#FF80AB",
-            "size": 20
+            "size": 20,
+            "bob": 3
           }
         },
         {
@@ -715,6 +308,58 @@
           }
         },
         {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 224,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 6,
+            "pivotY": 6,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "spin",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "spin": {
+                "name": "spin",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96,
+                  128,
+                  160
+                ],
+                "frameY": [
+                  224,
+                  224,
+                  224,
+                  224,
+                  224,
+                  224
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.11,
+                "loop": true
+              }
+            }
+          }
+        },
+        {
           "className": "components.LightComponent",
           "data": {
             "radius": 70.0,
@@ -722,7 +367,7 @@
             "color": "#FFFF80AB",
             "flicker": false,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": false
           }
         },
@@ -758,8 +403,8 @@
         {
           "className": "demo.DemoGem",
           "data": {
-            "color": "#B9F6CA",
-            "size": 20
+            "size": 20,
+            "bob": 3
           }
         },
         {
@@ -775,6 +420,58 @@
           }
         },
         {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 256,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 6,
+            "pivotY": 6,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "spin",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "spin": {
+                "name": "spin",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96,
+                  128,
+                  160
+                ],
+                "frameY": [
+                  256,
+                  256,
+                  256,
+                  256,
+                  256,
+                  256
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.11,
+                "loop": true
+              }
+            }
+          }
+        },
+        {
           "className": "components.LightComponent",
           "data": {
             "radius": 70.0,
@@ -782,7 +479,7 @@
             "color": "#FFB9F6CA",
             "flicker": false,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": false
           }
         },
@@ -818,8 +515,8 @@
         {
           "className": "demo.DemoGem",
           "data": {
-            "color": "#7CF7FF",
-            "size": 20
+            "size": 20,
+            "bob": 3
           }
         },
         {
@@ -835,6 +532,58 @@
           }
         },
         {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 160,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 6,
+            "pivotY": 6,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "spin",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "spin": {
+                "name": "spin",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96,
+                  128,
+                  160
+                ],
+                "frameY": [
+                  160,
+                  160,
+                  160,
+                  160,
+                  160,
+                  160
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.11,
+                "loop": true
+              }
+            }
+          }
+        },
+        {
           "className": "components.LightComponent",
           "data": {
             "radius": 70.0,
@@ -842,7 +591,7 @@
             "color": "#FF7CF7FF",
             "flicker": false,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": false
           }
         },
@@ -878,8 +627,8 @@
         {
           "className": "demo.DemoGem",
           "data": {
-            "color": "#FFD54F",
-            "size": 20
+            "size": 20,
+            "bob": 3
           }
         },
         {
@@ -895,6 +644,58 @@
           }
         },
         {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 192,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 6,
+            "pivotY": 6,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "spin",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "spin": {
+                "name": "spin",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96,
+                  128,
+                  160
+                ],
+                "frameY": [
+                  192,
+                  192,
+                  192,
+                  192,
+                  192,
+                  192
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.11,
+                "loop": true
+              }
+            }
+          }
+        },
+        {
           "className": "components.LightComponent",
           "data": {
             "radius": 70.0,
@@ -902,7 +703,7 @@
             "color": "#FFFFD54F",
             "flicker": false,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": false
           }
         },
@@ -938,8 +739,8 @@
         {
           "className": "demo.DemoGem",
           "data": {
-            "color": "#FF80AB",
-            "size": 20
+            "size": 20,
+            "bob": 3
           }
         },
         {
@@ -955,6 +756,58 @@
           }
         },
         {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 224,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 6,
+            "pivotY": 6,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "spin",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "spin": {
+                "name": "spin",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96,
+                  128,
+                  160
+                ],
+                "frameY": [
+                  224,
+                  224,
+                  224,
+                  224,
+                  224,
+                  224
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.11,
+                "loop": true
+              }
+            }
+          }
+        },
+        {
           "className": "components.LightComponent",
           "data": {
             "radius": 70.0,
@@ -962,7 +815,7 @@
             "color": "#FFFF80AB",
             "flicker": false,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": false
           }
         },
@@ -998,8 +851,8 @@
         {
           "className": "demo.DemoGem",
           "data": {
-            "color": "#B9F6CA",
-            "size": 20
+            "size": 20,
+            "bob": 3
           }
         },
         {
@@ -1015,6 +868,58 @@
           }
         },
         {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 256,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 6,
+            "pivotY": 6,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "spin",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "spin": {
+                "name": "spin",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96,
+                  128,
+                  160
+                ],
+                "frameY": [
+                  256,
+                  256,
+                  256,
+                  256,
+                  256,
+                  256
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.11,
+                "loop": true
+              }
+            }
+          }
+        },
+        {
           "className": "components.LightComponent",
           "data": {
             "radius": 70.0,
@@ -1022,7 +927,7 @@
             "color": "#FFB9F6CA",
             "flicker": false,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": false
           }
         },
@@ -1058,8 +963,8 @@
         {
           "className": "demo.DemoGem",
           "data": {
-            "color": "#7CF7FF",
-            "size": 20
+            "size": 20,
+            "bob": 3
           }
         },
         {
@@ -1075,6 +980,58 @@
           }
         },
         {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 160,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 6,
+            "pivotY": 6,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "spin",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "spin": {
+                "name": "spin",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96,
+                  128,
+                  160
+                ],
+                "frameY": [
+                  160,
+                  160,
+                  160,
+                  160,
+                  160,
+                  160
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.11,
+                "loop": true
+              }
+            }
+          }
+        },
+        {
           "className": "components.LightComponent",
           "data": {
             "radius": 70.0,
@@ -1082,7 +1039,7 @@
             "color": "#FF7CF7FF",
             "flicker": false,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": false
           }
         },
@@ -1118,8 +1075,8 @@
         {
           "className": "demo.DemoGem",
           "data": {
-            "color": "#FFD54F",
-            "size": 20
+            "size": 20,
+            "bob": 3
           }
         },
         {
@@ -1135,6 +1092,58 @@
           }
         },
         {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 192,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 6,
+            "pivotY": 6,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "spin",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "spin": {
+                "name": "spin",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96,
+                  128,
+                  160
+                ],
+                "frameY": [
+                  192,
+                  192,
+                  192,
+                  192,
+                  192,
+                  192
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.11,
+                "loop": true
+              }
+            }
+          }
+        },
+        {
           "className": "components.LightComponent",
           "data": {
             "radius": 70.0,
@@ -1142,7 +1151,7 @@
             "color": "#FFFFD54F",
             "flicker": false,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": false
           }
         },
@@ -1173,7 +1182,44 @@
       "Name": "Slime 1",
       "renderLayer": 4,
       "active": true,
-      "children": [],
+      "children": [
+        {
+          "x": 300,
+          "y": 970,
+          "Name": "Alert",
+          "renderLayer": 6,
+          "active": false,
+          "children": [],
+          "scripts": [
+            {
+              "className": "components.SpriteComponent",
+              "data": {
+                "texturePath": "demo/ember_cave_sprites.png",
+                "width": 32,
+                "height": 32,
+                "sourceX": 96,
+                "sourceY": 32,
+                "sourceWidth": 32,
+                "sourceHeight": 32,
+                "pivotX": 1,
+                "pivotY": 0,
+                "scale": 1.0,
+                "rotation": 0.0,
+                "flipX": false,
+                "flipY": false,
+                "visible": true
+              }
+            },
+            {
+              "className": "components.FollowParentTransform",
+              "data": {
+                "offsetX": 0,
+                "offsetY": -30
+              }
+            }
+          ]
+        }
+      ],
       "scripts": [
         {
           "className": "demo.DemoSlime",
@@ -1183,7 +1229,6 @@
             "sightRange": 190.0,
             "leashRange": 340.0,
             "wanderRadius": 80.0,
-            "color": "#7CD957",
             "width": 30,
             "height": 24
           }
@@ -1198,6 +1243,73 @@
             "showDebug": false,
             "isTrigger": true,
             "shouldApplyForShadows": false
+          }
+        },
+        {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 64,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 1,
+            "pivotY": 5,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "hop",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "hop": {
+                "name": "hop",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  64,
+                  64,
+                  64,
+                  64
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.175,
+                "loop": true
+              },
+              "chase": {
+                "name": "chase",
+                "frameX": [
+                  128,
+                  160,
+                  192,
+                  224
+                ],
+                "frameY": [
+                  64,
+                  64,
+                  64,
+                  64
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
           }
         }
       ]
@@ -1208,7 +1320,44 @@
       "Name": "Slime 2",
       "renderLayer": 4,
       "active": true,
-      "children": [],
+      "children": [
+        {
+          "x": 860,
+          "y": 1010,
+          "Name": "Alert[1]",
+          "renderLayer": 6,
+          "active": false,
+          "children": [],
+          "scripts": [
+            {
+              "className": "components.SpriteComponent",
+              "data": {
+                "texturePath": "demo/ember_cave_sprites.png",
+                "width": 32,
+                "height": 32,
+                "sourceX": 96,
+                "sourceY": 32,
+                "sourceWidth": 32,
+                "sourceHeight": 32,
+                "pivotX": 1,
+                "pivotY": 0,
+                "scale": 1.0,
+                "rotation": 0.0,
+                "flipX": false,
+                "flipY": false,
+                "visible": true
+              }
+            },
+            {
+              "className": "components.FollowParentTransform",
+              "data": {
+                "offsetX": 0,
+                "offsetY": -30
+              }
+            }
+          ]
+        }
+      ],
       "scripts": [
         {
           "className": "demo.DemoSlime",
@@ -1218,7 +1367,6 @@
             "sightRange": 190.0,
             "leashRange": 340.0,
             "wanderRadius": 80.0,
-            "color": "#7CD957",
             "width": 30,
             "height": 24
           }
@@ -1233,6 +1381,73 @@
             "showDebug": false,
             "isTrigger": true,
             "shouldApplyForShadows": false
+          }
+        },
+        {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 64,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 1,
+            "pivotY": 5,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "hop",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "hop": {
+                "name": "hop",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  64,
+                  64,
+                  64,
+                  64
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.175,
+                "loop": true
+              },
+              "chase": {
+                "name": "chase",
+                "frameX": [
+                  128,
+                  160,
+                  192,
+                  224
+                ],
+                "frameY": [
+                  64,
+                  64,
+                  64,
+                  64
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
           }
         }
       ]
@@ -1243,7 +1458,44 @@
       "Name": "Slime 3",
       "renderLayer": 4,
       "active": true,
-      "children": [],
+      "children": [
+        {
+          "x": 1200,
+          "y": 330,
+          "Name": "Alert[2]",
+          "renderLayer": 6,
+          "active": false,
+          "children": [],
+          "scripts": [
+            {
+              "className": "components.SpriteComponent",
+              "data": {
+                "texturePath": "demo/ember_cave_sprites.png",
+                "width": 32,
+                "height": 32,
+                "sourceX": 96,
+                "sourceY": 32,
+                "sourceWidth": 32,
+                "sourceHeight": 32,
+                "pivotX": 1,
+                "pivotY": 0,
+                "scale": 1.0,
+                "rotation": 0.0,
+                "flipX": false,
+                "flipY": false,
+                "visible": true
+              }
+            },
+            {
+              "className": "components.FollowParentTransform",
+              "data": {
+                "offsetX": 0,
+                "offsetY": -30
+              }
+            }
+          ]
+        }
+      ],
       "scripts": [
         {
           "className": "demo.DemoSlime",
@@ -1253,7 +1505,6 @@
             "sightRange": 190.0,
             "leashRange": 340.0,
             "wanderRadius": 80.0,
-            "color": "#4DD0E1",
             "width": 30,
             "height": 24
           }
@@ -1268,6 +1519,73 @@
             "showDebug": false,
             "isTrigger": true,
             "shouldApplyForShadows": false
+          }
+        },
+        {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 96,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 1,
+            "pivotY": 5,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "hop",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "hop": {
+                "name": "hop",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  96,
+                  96,
+                  96,
+                  96
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.175,
+                "loop": true
+              },
+              "chase": {
+                "name": "chase",
+                "frameX": [
+                  128,
+                  160,
+                  192,
+                  224
+                ],
+                "frameY": [
+                  96,
+                  96,
+                  96,
+                  96
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
           }
         }
       ]
@@ -1278,7 +1596,44 @@
       "Name": "Slime 4",
       "renderLayer": 4,
       "active": true,
-      "children": [],
+      "children": [
+        {
+          "x": 1700,
+          "y": 150,
+          "Name": "Alert[3]",
+          "renderLayer": 6,
+          "active": false,
+          "children": [],
+          "scripts": [
+            {
+              "className": "components.SpriteComponent",
+              "data": {
+                "texturePath": "demo/ember_cave_sprites.png",
+                "width": 32,
+                "height": 32,
+                "sourceX": 96,
+                "sourceY": 32,
+                "sourceWidth": 32,
+                "sourceHeight": 32,
+                "pivotX": 1,
+                "pivotY": 0,
+                "scale": 1.0,
+                "rotation": 0.0,
+                "flipX": false,
+                "flipY": false,
+                "visible": true
+              }
+            },
+            {
+              "className": "components.FollowParentTransform",
+              "data": {
+                "offsetX": 0,
+                "offsetY": -30
+              }
+            }
+          ]
+        }
+      ],
       "scripts": [
         {
           "className": "demo.DemoSlime",
@@ -1288,7 +1643,6 @@
             "sightRange": 190.0,
             "leashRange": 340.0,
             "wanderRadius": 80.0,
-            "color": "#7CD957",
             "width": 30,
             "height": 24
           }
@@ -1303,6 +1657,73 @@
             "showDebug": false,
             "isTrigger": true,
             "shouldApplyForShadows": false
+          }
+        },
+        {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 64,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 1,
+            "pivotY": 5,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "hop",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "hop": {
+                "name": "hop",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  64,
+                  64,
+                  64,
+                  64
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.175,
+                "loop": true
+              },
+              "chase": {
+                "name": "chase",
+                "frameX": [
+                  128,
+                  160,
+                  192,
+                  224
+                ],
+                "frameY": [
+                  64,
+                  64,
+                  64,
+                  64
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
           }
         }
       ]
@@ -1313,7 +1734,44 @@
       "Name": "Slime 5",
       "renderLayer": 4,
       "active": true,
-      "children": [],
+      "children": [
+        {
+          "x": 1560,
+          "y": 1030,
+          "Name": "Alert[4]",
+          "renderLayer": 6,
+          "active": false,
+          "children": [],
+          "scripts": [
+            {
+              "className": "components.SpriteComponent",
+              "data": {
+                "texturePath": "demo/ember_cave_sprites.png",
+                "width": 32,
+                "height": 32,
+                "sourceX": 96,
+                "sourceY": 32,
+                "sourceWidth": 32,
+                "sourceHeight": 32,
+                "pivotX": 1,
+                "pivotY": 0,
+                "scale": 1.0,
+                "rotation": 0.0,
+                "flipX": false,
+                "flipY": false,
+                "visible": true
+              }
+            },
+            {
+              "className": "components.FollowParentTransform",
+              "data": {
+                "offsetX": 0,
+                "offsetY": -30
+              }
+            }
+          ]
+        }
+      ],
       "scripts": [
         {
           "className": "demo.DemoSlime",
@@ -1323,7 +1781,6 @@
             "sightRange": 190.0,
             "leashRange": 340.0,
             "wanderRadius": 80.0,
-            "color": "#4DD0E1",
             "width": 30,
             "height": 24
           }
@@ -1338,6 +1795,73 @@
             "showDebug": false,
             "isTrigger": true,
             "shouldApplyForShadows": false
+          }
+        },
+        {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 96,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 1,
+            "pivotY": 5,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "hop",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "hop": {
+                "name": "hop",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  96,
+                  96,
+                  96,
+                  96
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.175,
+                "loop": true
+              },
+              "chase": {
+                "name": "chase",
+                "frameX": [
+                  128,
+                  160,
+                  192,
+                  224
+                ],
+                "frameY": [
+                  96,
+                  96,
+                  96,
+                  96
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
           }
         }
       ]
@@ -1348,7 +1872,44 @@
       "Name": "Slime 6",
       "renderLayer": 4,
       "active": true,
-      "children": [],
+      "children": [
+        {
+          "x": 560,
+          "y": 530,
+          "Name": "Alert[5]",
+          "renderLayer": 6,
+          "active": false,
+          "children": [],
+          "scripts": [
+            {
+              "className": "components.SpriteComponent",
+              "data": {
+                "texturePath": "demo/ember_cave_sprites.png",
+                "width": 32,
+                "height": 32,
+                "sourceX": 96,
+                "sourceY": 32,
+                "sourceWidth": 32,
+                "sourceHeight": 32,
+                "pivotX": 1,
+                "pivotY": 0,
+                "scale": 1.0,
+                "rotation": 0.0,
+                "flipX": false,
+                "flipY": false,
+                "visible": true
+              }
+            },
+            {
+              "className": "components.FollowParentTransform",
+              "data": {
+                "offsetX": 0,
+                "offsetY": -30
+              }
+            }
+          ]
+        }
+      ],
       "scripts": [
         {
           "className": "demo.DemoSlime",
@@ -1358,7 +1919,6 @@
             "sightRange": 190.0,
             "leashRange": 340.0,
             "wanderRadius": 80.0,
-            "color": "#7CD957",
             "width": 30,
             "height": 24
           }
@@ -1373,6 +1933,73 @@
             "showDebug": false,
             "isTrigger": true,
             "shouldApplyForShadows": false
+          }
+        },
+        {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 64,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 1,
+            "pivotY": 5,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "hop",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "hop": {
+                "name": "hop",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  64,
+                  64,
+                  64,
+                  64
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.175,
+                "loop": true
+              },
+              "chase": {
+                "name": "chase",
+                "frameX": [
+                  128,
+                  160,
+                  192,
+                  224
+                ],
+                "frameY": [
+                  64,
+                  64,
+                  64,
+                  64
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
           }
         }
       ]
@@ -1383,7 +2010,44 @@
       "Name": "Slime 7",
       "renderLayer": 4,
       "active": true,
-      "children": [],
+      "children": [
+        {
+          "x": 1100,
+          "y": 730,
+          "Name": "Alert[6]",
+          "renderLayer": 6,
+          "active": false,
+          "children": [],
+          "scripts": [
+            {
+              "className": "components.SpriteComponent",
+              "data": {
+                "texturePath": "demo/ember_cave_sprites.png",
+                "width": 32,
+                "height": 32,
+                "sourceX": 96,
+                "sourceY": 32,
+                "sourceWidth": 32,
+                "sourceHeight": 32,
+                "pivotX": 1,
+                "pivotY": 0,
+                "scale": 1.0,
+                "rotation": 0.0,
+                "flipX": false,
+                "flipY": false,
+                "visible": true
+              }
+            },
+            {
+              "className": "components.FollowParentTransform",
+              "data": {
+                "offsetX": 0,
+                "offsetY": -30
+              }
+            }
+          ]
+        }
+      ],
       "scripts": [
         {
           "className": "demo.DemoSlime",
@@ -1393,7 +2057,6 @@
             "sightRange": 190.0,
             "leashRange": 340.0,
             "wanderRadius": 80.0,
-            "color": "#BA68C8",
             "width": 30,
             "height": 24
           }
@@ -1409,6 +2072,73 @@
             "isTrigger": true,
             "shouldApplyForShadows": false
           }
+        },
+        {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 128,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 1,
+            "pivotY": 5,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "hop",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "hop": {
+                "name": "hop",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  128,
+                  128,
+                  128,
+                  128
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.175,
+                "loop": true
+              },
+              "chase": {
+                "name": "chase",
+                "frameX": [
+                  128,
+                  160,
+                  192,
+                  224
+                ],
+                "frameY": [
+                  128,
+                  128,
+                  128,
+                  128
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
+          }
         }
       ]
     },
@@ -1416,7 +2146,7 @@
       "x": 1800,
       "y": 1100,
       "Name": "Portal",
-      "renderLayer": 3,
+      "renderLayer": 2,
       "active": true,
       "children": [
         {
@@ -1435,7 +2165,7 @@
                 "color": "#FFBE8CFF",
                 "flicker": true,
                 "flickerSpeed": 7.0,
-                "flickerAmount": 0.12,
+                "flickerAmount": 0.18,
                 "castShadows": false
               }
             },
@@ -1472,8 +2202,7 @@
         {
           "className": "demo.DemoPortal",
           "data": {
-            "size": 56,
-            "color": "#B388FF"
+            "size": 56
           }
         },
         {
@@ -1487,30 +2216,139 @@
             "isTrigger": true,
             "shouldApplyForShadows": false
           }
+        },
+        {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/portal.png",
+            "width": 64,
+            "height": 64,
+            "sourceX": 0,
+            "sourceY": 0,
+            "sourceWidth": 64,
+            "sourceHeight": 64,
+            "pivotX": 4,
+            "pivotY": 4,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "closed",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "closed": {
+                "name": "closed",
+                "frameX": [
+                  0
+                ],
+                "frameY": [
+                  0
+                ],
+                "frameWidth": 64,
+                "frameHeight": 64,
+                "frameDuration": 1.0,
+                "loop": true
+              },
+              "open": {
+                "name": "open",
+                "frameX": [
+                  64,
+                  128,
+                  192,
+                  256,
+                  320,
+                  384
+                ],
+                "frameY": [
+                  0,
+                  0,
+                  0,
+                  0,
+                  0,
+                  0
+                ],
+                "frameWidth": 64,
+                "frameHeight": 64,
+                "frameDuration": 0.08,
+                "loop": true
+              }
+            }
+          }
         }
       ]
     },
     {
       "x": 240,
-      "y": 40,
+      "y": 36,
       "Name": "Torch 1",
-      "renderLayer": 3,
+      "renderLayer": 2,
       "active": true,
       "children": [],
       "scripts": [
         {
-          "className": "demo.DemoTorch",
-          "data": {}
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 288,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 16,
+            "pivotY": 8,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "burn",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "burn": {
+                "name": "burn",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  288,
+                  288,
+                  288,
+                  288
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
+          }
         },
         {
           "className": "components.LightComponent",
           "data": {
             "radius": 220.0,
-            "intensity": 0.8,
+            "intensity": 0.85,
             "color": "#FFFF8C3C",
             "flicker": true,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": true
           }
         },
@@ -1537,25 +2375,247 @@
     },
     {
       "x": 560,
-      "y": 40,
+      "y": 36,
       "Name": "Torch 2",
-      "renderLayer": 3,
+      "renderLayer": 2,
       "active": true,
       "children": [],
       "scripts": [
         {
-          "className": "demo.DemoTorch",
-          "data": {}
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 288,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 16,
+            "pivotY": 8,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "burn",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "burn": {
+                "name": "burn",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  288,
+                  288,
+                  288,
+                  288
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
+          }
         },
         {
           "className": "components.LightComponent",
           "data": {
             "radius": 220.0,
-            "intensity": 0.8,
+            "intensity": 0.85,
             "color": "#FFFF8C3C",
             "flicker": true,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
+            "castShadows": true
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": true,
+            "particlesPerSecond": 7.0,
+            "burstCount": 1,
+            "shape": "CIRCLE",
+            "lifetimeMin": 0.6,
+            "lifetimeMax": 1.3,
+            "speedMin": 8.0,
+            "speedMax": 28.0,
+            "gravity": -45.0,
+            "startSize": 3.0,
+            "endSize": 1.0,
+            "startColor": "#FFFFA03C",
+            "endColor": "#00FFA03C",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1264,
+      "y": 36,
+      "Name": "Torch 3",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 288,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 16,
+            "pivotY": 8,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "burn",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "burn": {
+                "name": "burn",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  288,
+                  288,
+                  288,
+                  288
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
+          }
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 220.0,
+            "intensity": 0.85,
+            "color": "#FFFF8C3C",
+            "flicker": true,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.18,
+            "castShadows": true
+          }
+        },
+        {
+          "className": "components.ParticleEffectComponent",
+          "data": {
+            "emitOnUpdate": true,
+            "particlesPerSecond": 7.0,
+            "burstCount": 1,
+            "shape": "CIRCLE",
+            "lifetimeMin": 0.6,
+            "lifetimeMax": 1.3,
+            "speedMin": 8.0,
+            "speedMax": 28.0,
+            "gravity": -45.0,
+            "startSize": 3.0,
+            "endSize": 1.0,
+            "startColor": "#FFFFA03C",
+            "endColor": "#00FFA03C",
+            "fadeOut": true
+          }
+        }
+      ]
+    },
+    {
+      "x": 1648,
+      "y": 36,
+      "Name": "Torch 4",
+      "renderLayer": 2,
+      "active": true,
+      "children": [],
+      "scripts": [
+        {
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 288,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 16,
+            "pivotY": 8,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "burn",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "burn": {
+                "name": "burn",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  288,
+                  288,
+                  288,
+                  288
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
+          }
+        },
+        {
+          "className": "components.LightComponent",
+          "data": {
+            "radius": 220.0,
+            "intensity": 0.85,
+            "color": "#FFFF8C3C",
+            "flicker": true,
+            "flickerSpeed": 7.0,
+            "flickerAmount": 0.18,
             "castShadows": true
           }
         },
@@ -1582,115 +2642,69 @@
     },
     {
       "x": 880,
-      "y": 320,
-      "Name": "Torch 3",
-      "renderLayer": 3,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoTorch",
-          "data": {}
-        },
-        {
-          "className": "components.LightComponent",
-          "data": {
-            "radius": 220.0,
-            "intensity": 0.8,
-            "color": "#FFFF8C3C",
-            "flicker": true,
-            "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
-            "castShadows": true
-          }
-        },
-        {
-          "className": "components.ParticleEffectComponent",
-          "data": {
-            "emitOnUpdate": true,
-            "particlesPerSecond": 7.0,
-            "burstCount": 1,
-            "shape": "CIRCLE",
-            "lifetimeMin": 0.6,
-            "lifetimeMax": 1.3,
-            "speedMin": 8.0,
-            "speedMax": 28.0,
-            "gravity": -45.0,
-            "startSize": 3.0,
-            "endSize": 1.0,
-            "startColor": "#FFFFA03C",
-            "endColor": "#00FFA03C",
-            "fadeOut": true
-          }
-        }
-      ]
-    },
-    {
-      "x": 1250,
-      "y": 40,
-      "Name": "Torch 4",
-      "renderLayer": 3,
-      "active": true,
-      "children": [],
-      "scripts": [
-        {
-          "className": "demo.DemoTorch",
-          "data": {}
-        },
-        {
-          "className": "components.LightComponent",
-          "data": {
-            "radius": 220.0,
-            "intensity": 0.8,
-            "color": "#FFFF8C3C",
-            "flicker": true,
-            "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
-            "castShadows": true
-          }
-        },
-        {
-          "className": "components.ParticleEffectComponent",
-          "data": {
-            "emitOnUpdate": true,
-            "particlesPerSecond": 7.0,
-            "burstCount": 1,
-            "shape": "CIRCLE",
-            "lifetimeMin": 0.6,
-            "lifetimeMax": 1.3,
-            "speedMin": 8.0,
-            "speedMax": 28.0,
-            "gravity": -45.0,
-            "startSize": 3.0,
-            "endSize": 1.0,
-            "startColor": "#FFFFA03C",
-            "endColor": "#00FFA03C",
-            "fadeOut": true
-          }
-        }
-      ]
-    },
-    {
-      "x": 1650,
-      "y": 40,
+      "y": 356,
       "Name": "Torch 5",
-      "renderLayer": 3,
+      "renderLayer": 2,
       "active": true,
       "children": [],
       "scripts": [
         {
-          "className": "demo.DemoTorch",
-          "data": {}
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 288,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 16,
+            "pivotY": 8,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "burn",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "burn": {
+                "name": "burn",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  288,
+                  288,
+                  288,
+                  288
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
+          }
         },
         {
           "className": "components.LightComponent",
           "data": {
             "radius": 220.0,
-            "intensity": 0.8,
+            "intensity": 0.85,
             "color": "#FFFF8C3C",
             "flicker": true,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": true
           }
         },
@@ -1716,26 +2730,70 @@
       ]
     },
     {
-      "x": 60,
-      "y": 600,
+      "x": 144,
+      "y": 932,
       "Name": "Torch 6",
-      "renderLayer": 3,
+      "renderLayer": 2,
       "active": true,
       "children": [],
       "scripts": [
         {
-          "className": "demo.DemoTorch",
-          "data": {}
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 288,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 16,
+            "pivotY": 8,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "burn",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "burn": {
+                "name": "burn",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  288,
+                  288,
+                  288,
+                  288
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
+          }
         },
         {
           "className": "components.LightComponent",
           "data": {
             "radius": 220.0,
-            "intensity": 0.8,
+            "intensity": 0.85,
             "color": "#FFFF8C3C",
             "flicker": true,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": true
           }
         },
@@ -1761,26 +2819,70 @@
       ]
     },
     {
-      "x": 800,
-      "y": 920,
+      "x": 816,
+      "y": 932,
       "Name": "Torch 7",
-      "renderLayer": 3,
+      "renderLayer": 2,
       "active": true,
       "children": [],
       "scripts": [
         {
-          "className": "demo.DemoTorch",
-          "data": {}
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 288,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 16,
+            "pivotY": 8,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "burn",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "burn": {
+                "name": "burn",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  288,
+                  288,
+                  288,
+                  288
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
+          }
         },
         {
           "className": "components.LightComponent",
           "data": {
             "radius": 220.0,
-            "intensity": 0.8,
+            "intensity": 0.85,
             "color": "#FFFF8C3C",
             "flicker": true,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": true
           }
         },
@@ -1806,26 +2908,70 @@
       ]
     },
     {
-      "x": 1460,
-      "y": 920,
+      "x": 1904,
+      "y": 676,
       "Name": "Torch 8",
-      "renderLayer": 3,
+      "renderLayer": 2,
       "active": true,
       "children": [],
       "scripts": [
         {
-          "className": "demo.DemoTorch",
-          "data": {}
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 288,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 16,
+            "pivotY": 8,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "burn",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "burn": {
+                "name": "burn",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  288,
+                  288,
+                  288,
+                  288
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
+          }
         },
         {
           "className": "components.LightComponent",
           "data": {
             "radius": 220.0,
-            "intensity": 0.8,
+            "intensity": 0.85,
             "color": "#FFFF8C3C",
             "flicker": true,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": true
           }
         },
@@ -1851,26 +2997,70 @@
       ]
     },
     {
-      "x": 1900,
-      "y": 660,
+      "x": 1168,
+      "y": 548,
       "Name": "Torch 9",
-      "renderLayer": 3,
+      "renderLayer": 2,
       "active": true,
       "children": [],
       "scripts": [
         {
-          "className": "demo.DemoTorch",
-          "data": {}
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 288,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 16,
+            "pivotY": 8,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "burn",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "burn": {
+                "name": "burn",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  288,
+                  288,
+                  288,
+                  288
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
+          }
         },
         {
           "className": "components.LightComponent",
           "data": {
             "radius": 220.0,
-            "intensity": 0.8,
+            "intensity": 0.85,
             "color": "#FFFF8C3C",
             "flicker": true,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": true
           }
         },
@@ -1896,26 +3086,70 @@
       ]
     },
     {
-      "x": 1180,
-      "y": 520,
+      "x": 400,
+      "y": 868,
       "Name": "Torch 10",
-      "renderLayer": 3,
+      "renderLayer": 2,
       "active": true,
       "children": [],
       "scripts": [
         {
-          "className": "demo.DemoTorch",
-          "data": {}
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 288,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 16,
+            "pivotY": 8,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "burn",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "burn": {
+                "name": "burn",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  288,
+                  288,
+                  288,
+                  288
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
+          }
         },
         {
           "className": "components.LightComponent",
           "data": {
             "radius": 220.0,
-            "intensity": 0.8,
+            "intensity": 0.85,
             "color": "#FFFF8C3C",
             "flicker": true,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": true
           }
         },
@@ -1941,26 +3175,70 @@
       ]
     },
     {
-      "x": 450,
-      "y": 920,
+      "x": 1392,
+      "y": 772,
       "Name": "Torch 11",
-      "renderLayer": 3,
+      "renderLayer": 2,
       "active": true,
       "children": [],
       "scripts": [
         {
-          "className": "demo.DemoTorch",
-          "data": {}
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 288,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 16,
+            "pivotY": 8,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "burn",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "burn": {
+                "name": "burn",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  288,
+                  288,
+                  288,
+                  288
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
+          }
         },
         {
           "className": "components.LightComponent",
           "data": {
             "radius": 220.0,
-            "intensity": 0.8,
+            "intensity": 0.85,
             "color": "#FFFF8C3C",
             "flicker": true,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": true
           }
         },
@@ -1986,26 +3264,70 @@
       ]
     },
     {
-      "x": 1760,
-      "y": 1050,
+      "x": 1648,
+      "y": 1060,
       "Name": "Torch 12",
-      "renderLayer": 3,
+      "renderLayer": 2,
       "active": true,
       "children": [],
       "scripts": [
         {
-          "className": "demo.DemoTorch",
-          "data": {}
+          "className": "components.SpriteComponent",
+          "data": {
+            "texturePath": "demo/ember_cave_sprites.png",
+            "width": 32,
+            "height": 32,
+            "sourceX": 0,
+            "sourceY": 288,
+            "sourceWidth": 32,
+            "sourceHeight": 32,
+            "pivotX": 16,
+            "pivotY": 8,
+            "scale": 1.0,
+            "rotation": 0.0,
+            "flipX": false,
+            "flipY": false,
+            "visible": true
+          }
+        },
+        {
+          "className": "components.AnimationComponent",
+          "data": {
+            "currentClip": "burn",
+            "playing": true,
+            "defaultFrameDuration": 0.1,
+            "clips": {
+              "burn": {
+                "name": "burn",
+                "frameX": [
+                  0,
+                  32,
+                  64,
+                  96
+                ],
+                "frameY": [
+                  288,
+                  288,
+                  288,
+                  288
+                ],
+                "frameWidth": 32,
+                "frameHeight": 32,
+                "frameDuration": 0.12,
+                "loop": true
+              }
+            }
+          }
         },
         {
           "className": "components.LightComponent",
           "data": {
             "radius": 220.0,
-            "intensity": 0.8,
+            "intensity": 0.85,
             "color": "#FFFF8C3C",
             "flicker": true,
             "flickerSpeed": 7.0,
-            "flickerAmount": 0.12,
+            "flickerAmount": 0.18,
             "castShadows": true
           }
         },

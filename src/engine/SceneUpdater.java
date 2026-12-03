@@ -33,7 +33,8 @@ public final class SceneUpdater {
             cs.clear();
 
             components.TilemapComponent found = null;
-            for (GameObject obj : activeScene.getAllGameObjectsFlat()) {
+            for (GameObject obj : activeScene.getCachedFlatList()) {
+                if (!obj.isActiveInHierarchy()) continue;
                 components.TilemapComponent tm = obj.GetComponent(components.TilemapComponent.class);
                 if (tm != null) {
                     found = tm;

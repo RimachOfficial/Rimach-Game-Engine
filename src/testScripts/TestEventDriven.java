@@ -14,6 +14,8 @@ import engine.GameObject;
 import engine.PlayerSpawning;
 import engine.Scene;
 import engine.SceneListener;
+import engine.commands.CommandManager;
+import engine.commands.MoveObjectCommand;
 import engine.net.ClientNetworkManager;
 import engine.net.NetworkIdentity;
 import engine.net.PacketBuffer;
@@ -89,6 +91,8 @@ public class TestEventDriven {
         // 4. Editor repaint
         testSceneAnnouncesChanges();
         testEditorRepaintsOnlyOnEvents();
+        testCommandsAnnounceWhenApplied();
+        testEditorRepaintsAfterEditUndoAndRedo();
 
         // 5. Player spawner
         testPrefabRoundTrip();
@@ -500,6 +504,65 @@ public class TestEventDriven {
             }
         }
         check(!timerRunning, "The scene view has no repeating timer");
+    }
+
+    private void testCommandsAnnounceWhenApplied() {
+        CommandManager commands = CommandManager.getInstance();
+        commands.clear();
+        AtomicInteger applied = new AtomicInteger();
+        CommandManager.CommandListener listener = (cmd, change) -> applied.incrementAndGet();
+        commands.addListener(listener);
+        try {
+            GameObject obj = new GameObject(0, 0, "Moved");
+            commands.executeCommand(new MoveObjectCommand(obj, 0, 0, 40, 0));
+            check(applied.get() == 1, "Running a command tells listeners");
+            commands.undo();
+            check(applied.get() == 2, "Undo tells listeners");
+            commands.redo();
+            check(applied.get() == 3, "Redo tells listeners");
+            commands.removeListener(listener);
+            commands.undo();
+            check(applied.get() == 3, "A removed listener hears nothing more");
+        } finally {
+            commands.removeListener(listener);
+            commands.clear();
+        }
+    }
+
+    private void testEditorRepaintsAfterEditUndoAndRedo() {
+        AtomicInteger repaints = new AtomicInteger();
+        main.EditorPanel panel = new main.EditorPanel() {
+            private static final long serialVersionUID = 1L;
+            @Override public void repaint() { repaints.incrementAndGet(); }
+        };
+        Scene scene = new Scene();
+        GameObject obj = new GameObject(0, 0, "Box");
+        scene.Add_GameObjects(obj);
+        scene.addListener(new main.EditorSceneListener(null, panel));
+        AtomicInteger inspectorRefreshes = new AtomicInteger();
+        main.EditorCommandListener refresher =
+            new main.EditorCommandListener(() -> scene, inspectorRefreshes::incrementAndGet);
+        CommandManager commands = CommandManager.getInstance();
+        commands.clear();
+        commands.addListener(refresher);
+        try {
+            repaints.set(0);
+            commands.executeCommand(new MoveObjectCommand(obj, 0, 0, 64, 32));
+            check(repaints.get() > 0, "The scene view repaints after an edit");
+            repaints.set(0);
+            inspectorRefreshes.set(0);
+            commands.undo();
+            check(obj.getGameObject_XPos() == 0 && repaints.get() > 0,
+                "The scene view repaints right after Ctrl+Z, without clicking anything");
+            check(inspectorRefreshes.get() > 0, "The inspector shows the undone values");
+            repaints.set(0);
+            commands.redo();
+            check(obj.getGameObject_XPos() == 64 && repaints.get() > 0,
+                "The scene view repaints right after Ctrl+Y");
+        } finally {
+            commands.removeListener(refresher);
+            commands.clear();
+        }
     }
 
     // ==========================================

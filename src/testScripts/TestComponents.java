@@ -1,5 +1,7 @@
 package testScripts;
 
+import java.awt.image.BufferedImage;
+
 import components.AnimationComponent;
 import components.CameraFollowComponent;
 import components.FollowParentTransform;
@@ -68,6 +70,10 @@ public class TestComponents {
         testTilemapComponent_Defaults();
         testTilemapComponent_EmptyFile();
         testTilemapComponent_CoordinateConversions();
+        testTilemapComponent_CollisionGridIsBuiltOncePerMap();
+        testTilemapComponent_StillMapIsDrawnFromPreparedChunks();
+        testTilemapComponent_ChunksLookLikeTiles();
+        testTilemapComponent_ReloadRebuildsChunks();
 
         // UIButtonComponent
         testUIButtonComponent_Defaults();
@@ -291,6 +297,158 @@ public class TestComponents {
         assertEqual("TilemapComponent: getTileHeight with no file", 32, tc.getTileHeight());
         assertEqual("TilemapComponent: getMapWidth with no file", 0, tc.getMapWidth());
         assertEqual("TilemapComponent: getMapHeight with no file", 0, tc.getMapHeight());
+    }
+
+    /**
+     * Movement asks for the collision grid twice per step for every moving
+     * object; merging the layers each time made a new grid on every call.
+     */
+    private void testTilemapComponent_CollisionGridIsBuiltOncePerMap() {
+        try {
+            java.io.File file = java.io.File.createTempFile("layered", ".json");
+            file.deleteOnExit();
+            String json = "{\"tileWidth\":32,\"tileHeight\":32,\"mapWidth\":2,\"mapHeight\":2,\"layers\":["
+                + "{\"name\":\"Floor\",\"tiles\":[[0,0],[0,0]],\"hasCollision\":false},"
+                + "{\"name\":\"Walls\",\"tiles\":[[1,-1],[-1,-1]],\"hasCollision\":true}]}";
+            java.nio.file.Files.write(file.toPath(), json.getBytes());
+            TilemapComponent tc = new TilemapComponent();
+            tc.loadTilemap(file.getPath());
+            boolean[][] a = tc.getCollisionGrid();
+            boolean[][] b = tc.getCollisionGrid();
+            assertTrue("TilemapComponent: merged collision marks the wall tile", a[0][0] && !a[1][0] && !a[0][1]);
+            assertTrue("TilemapComponent: the merged collision grid is reused, not rebuilt per call", a == b);
+            json = json.replace("[[1,-1],[-1,-1]]", "[[-1,-1],[-1,1]]");
+            java.nio.file.Files.write(file.toPath(), json.getBytes());
+            tc.loadTilemap(file.getPath());
+            boolean[][] c = tc.getCollisionGrid();
+            assertTrue("TilemapComponent: loading a new map rebuilds the collision grid", !c[0][0] && c[1][1]);
+        } catch (java.io.IOException e) {
+            assertTrue("TilemapComponent: temp tilemap written (" + e.getMessage() + ")", false);
+        }
+    }
+
+    /**
+     * A 40x24 map of 8x8 tiles over two layers, using a 4-tile tileset written
+     * to a temp folder. The wall layer leaves holes, so the floor shows through.
+     */
+    private java.io.File writeChunkTestMap() throws java.io.IOException {
+        java.io.File dir = java.nio.file.Files.createTempDirectory("tiles").toFile();
+        dir.deleteOnExit();
+        BufferedImage set = new BufferedImage(32, 8, BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g = set.createGraphics();
+        java.awt.Color[] colors = {java.awt.Color.DARK_GRAY, java.awt.Color.GRAY, new java.awt.Color(200, 60, 40), new java.awt.Color(40, 160, 220, 160)};
+        for (int i = 0; i < 4; i++) {
+            g.setColor(colors[i]);
+            g.fillRect(i * 8, 0, 8, 8);
+            g.setColor(java.awt.Color.BLACK);
+            g.drawLine(i * 8, 0, i * 8 + 7, 7);
+        }
+        g.dispose();
+        java.io.File png = new java.io.File(dir, "set.png");
+        javax.imageio.ImageIO.write(set, "png", png);
+        StringBuilder floor = new StringBuilder("["), walls = new StringBuilder("[");
+        for (int c = 0; c < 40; c++) {
+            floor.append(c > 0 ? "," : "").append('[');
+            walls.append(c > 0 ? "," : "").append('[');
+            for (int r = 0; r < 24; r++) {
+                floor.append(r > 0 ? "," : "").append((c + r) % 2);
+                walls.append(r > 0 ? "," : "").append((c * 7 + r * 3) % 5 == 0 ? 2 : (c + r) % 9 == 0 ? 3 : -1);
+            }
+            floor.append(']');
+            walls.append(']');
+        }
+        floor.append(']');
+        walls.append(']');
+        String path = png.getAbsolutePath().replace("\\", "/");
+        String json = "{\"tileWidth\":8,\"tileHeight\":8,\"mapWidth\":40,\"mapHeight\":24,\"layers\":["
+            + "{\"name\":\"Floor\",\"tiles\":" + floor + ",\"tileSetTexturePath\":\"" + path + "\",\"tileSetColumns\":4,\"hasCollision\":false},"
+            + "{\"name\":\"Walls\",\"tiles\":" + walls + ",\"tileSetTexturePath\":\"" + path + "\",\"tileSetColumns\":4,\"hasCollision\":true}]}";
+        java.io.File map = new java.io.File(dir, "map.json");
+        java.nio.file.Files.write(map.toPath(), json.getBytes());
+        map.deleteOnExit();
+        png.deleteOnExit();
+        return map;
+    }
+
+    private BufferedImage drawTilemap(TilemapComponent tc) {
+        BufferedImage img = new BufferedImage(320, 192, BufferedImage.TYPE_INT_ARGB);
+        java.awt.Graphics2D g = img.createGraphics();
+        try {
+            tc.Render(g, new GameObject(0, 0, "Map"));
+        } finally {
+            g.dispose();
+        }
+        return img;
+    }
+
+    private void testTilemapComponent_StillMapIsDrawnFromPreparedChunks() {
+        engine.Camera old = engine.Camera.getCurrent();
+        engine.Camera.setCurrent(null);
+        try {
+            TilemapComponent tc = new TilemapComponent();
+            tc.loadTilemap(writeChunkTestMap().getPath());
+            drawTilemap(tc);
+            int built = tc.getChunkBuilds();
+            assertTrue("TilemapComponent: the first frame prepares the map's chunks (" + built + ")", built > 0);
+            drawTilemap(tc);
+            drawTilemap(tc);
+            assertEqual("TilemapComponent: a still map reuses its prepared chunks", built, tc.getChunkBuilds());
+        } catch (java.io.IOException e) {
+            assertTrue("TilemapComponent: temp tilemap written (" + e.getMessage() + ")", false);
+        } finally {
+            engine.Camera.setCurrent(old);
+        }
+    }
+
+    private void testTilemapComponent_ChunksLookLikeTiles() {
+        engine.Camera old = engine.Camera.getCurrent();
+        engine.Camera.setCurrent(null);
+        try {
+            java.io.File map = writeChunkTestMap();
+            TilemapComponent chunked = new TilemapComponent();
+            chunked.loadTilemap(map.getPath());
+            TilemapComponent tiled = new TilemapComponent();
+            tiled.cacheChunks = false;
+            tiled.loadTilemap(map.getPath());
+            BufferedImage a = drawTilemap(chunked), b = drawTilemap(tiled);
+            int diff = 0;
+            for (int y = 0; y < a.getHeight(); y++) {
+                for (int x = 0; x < a.getWidth(); x++) {
+                    if (a.getRGB(x, y) != b.getRGB(x, y)) diff++;
+                }
+            }
+            int drawn = 0;
+            for (int y = 0; y < b.getHeight(); y++) {
+                for (int x = 0; x < b.getWidth(); x++) {
+                    if ((b.getRGB(x, y) >>> 24) != 0) drawn++;
+                }
+            }
+            assertTrue("TilemapComponent: the test map draws (" + drawn + " pixels)", drawn == 320 * 192);
+            assertEqual("TilemapComponent: drawing from chunks looks exactly like drawing tile by tile", 0, diff);
+        } catch (java.io.IOException e) {
+            assertTrue("TilemapComponent: temp tilemap written (" + e.getMessage() + ")", false);
+        } finally {
+            engine.Camera.setCurrent(old);
+        }
+    }
+
+    private void testTilemapComponent_ReloadRebuildsChunks() {
+        engine.Camera old = engine.Camera.getCurrent();
+        engine.Camera.setCurrent(null);
+        try {
+            java.io.File map = writeChunkTestMap();
+            TilemapComponent tc = new TilemapComponent();
+            tc.loadTilemap(map.getPath());
+            drawTilemap(tc);
+            int built = tc.getChunkBuilds();
+            tc.loadTilemap(map.getPath());
+            drawTilemap(tc);
+            assertTrue("TilemapComponent: loading the map again prepares its chunks again", tc.getChunkBuilds() > built);
+        } catch (java.io.IOException e) {
+            assertTrue("TilemapComponent: temp tilemap written (" + e.getMessage() + ")", false);
+        } finally {
+            engine.Camera.setCurrent(old);
+        }
     }
 
     private void testTilemapComponent_CoordinateConversions() {

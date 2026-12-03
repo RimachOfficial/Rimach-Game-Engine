@@ -4,7 +4,16 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
+import java.awt.Color;
+import java.awt.Graphics2D;
+import java.awt.event.KeyEvent;
+import java.awt.image.BufferedImage;
+
+import components.AnimationComponent;
+import components.LightComponent;
 import components.PlayerSpawner;
+import components.SpriteComponent;
+import components.TilemapComponent;
 import components.UIColliderComponent;
 import demo.DemoGame;
 import demo.DemoGem;
@@ -13,10 +22,16 @@ import demo.DemoPortal;
 import demo.DemoSlime;
 import engine.CollisionSystem;
 import engine.EngineContext;
+import engine.Camera;
 import engine.GameObject;
+import engine.InputManager;
+import engine.LightSystem;
 import engine.PlayerSpawning;
 import engine.Scene;
+import engine.SceneRenderer;
 import engine.SceneUpdater;
+import engine.ScriptHooks;
+import engine.TextureManager;
 
 /**
  * Rules of the demo game in {@code src/demo} and the shipped demo scene.
@@ -36,6 +51,25 @@ public class TestDemoGame {
 
     public void run() {
         results.add("=== TestDemoGame ===");
+        // Other tests point the asset folders at exports; the demo uses the project's own
+        String[] savedDirs = {engine.EngineSettings.texturesDir, engine.EngineSettings.tilemapsDir,
+            engine.EngineSettings.tilemapConfigsDir, engine.EngineSettings.slicingConfigsDir,
+            engine.EngineSettings.audioDir, engine.EngineSettings.prefabsDir};
+        engine.EngineSettings.configureForStandalone("assets");
+        try {
+            runAll();
+        } finally {
+            engine.EngineSettings.texturesDir = savedDirs[0];
+            engine.EngineSettings.tilemapsDir = savedDirs[1];
+            engine.EngineSettings.tilemapConfigsDir = savedDirs[2];
+            engine.EngineSettings.slicingConfigsDir = savedDirs[3];
+            engine.EngineSettings.audioDir = savedDirs[4];
+            engine.EngineSettings.prefabsDir = savedDirs[5];
+        }
+        results.add("TestDemoGame: " + passed + " passed, " + failed + " failed");
+    }
+
+    private void runAll() {
         testCollectingEveryGemOpensThePortal();
         testPortalOnlyWinsWhenOpen();
         testHitsCostHealthAndGrantInvulnerability();
@@ -47,7 +81,14 @@ public class TestDemoGame {
         testAFrameOfTheEngineCollectsAGem();
         testAFrameOfTheEngineHurtsThePlayerOnSlimeContact();
         testDemoSceneShipsReadyToPlay();
-        results.add("TestDemoGame: " + passed + " passed, " + failed + " failed");
+        testDemoIsBuiltFromTilemapAndSpriteSheets();
+        testDemoTexturesShipWithTheEngine();
+        testDemoScriptsLeaveDrawingToSprites();
+        testTilemapWallsBlockThePlayer();
+        testCollectedGemDisappearsFromTheFrame();
+        testCollectedGemStopsGlowingAndColliding();
+        testPressingRRestartsTheLevel();
+        testPressingRAfterLosingStartsOver();
     }
 
     public List<String> getResults() {
@@ -274,5 +315,329 @@ public class TestDemoGame {
         GameObject player = PlayerSpawning.prepareLocalPlay(scene);
         check(player != null && player.GetComponent(DemoPlayer.class) != null,
             "Pressing Play creates the player from the demo prefab");
+    }
+
+    // ==========================================
+    // THE SHIPPED SCENE, PLAYED THROUGH THE ENGINE
+    // ==========================================
+
+    private static final String SCENE = "scenes/DEMO_scene.json";
+
+    /** The shipped scene after pressing Play, driven by real engine frames and key events. */
+    private static final class Play {
+        final Scene scene = Scene.loadScene(SCENE);
+        final CollisionSystem cs = new CollisionSystem();
+        final InputManager input = new InputManager();
+        final javax.swing.JPanel keySource = new javax.swing.JPanel();
+        final GameObject playerObj;
+        final DemoGame game;
+
+        Play() {
+            playerObj = PlayerSpawning.prepareLocalPlay(scene);
+            EngineContext.initialize(cs, scene);
+            EngineContext.setDeltaSec(DT);
+            InputManager.setCurrent(input);
+            Camera.setCurrent(new Camera(768, 432));
+            LightSystem.setCollisionSystem(cs);
+            frames(2);
+            game = scene.findGameObject("Game").GetComponent(DemoGame.class);
+        }
+
+        DemoPlayer player() { return playerObj.GetComponent(DemoPlayer.class); }
+
+        void frames(int n) {
+            for (int i = 0; i < n; i++) SceneUpdater.updateFrame(cs, scene);
+        }
+
+        void key(int code, boolean down) {
+            KeyEvent e = new KeyEvent(keySource, down ? KeyEvent.KEY_PRESSED : KeyEvent.KEY_RELEASED,
+                System.currentTimeMillis(), 0, code, KeyEvent.CHAR_UNDEFINED);
+            if (down) input.keyPressed(e); else input.keyReleased(e);
+        }
+
+        void tap(int code) {
+            key(code, true);
+            frames(1);
+            key(code, false);
+            frames(1);
+        }
+
+        void walkOnto(GameObject target) {
+            PlayerSpawning.moveTo(playerObj, target.getGameObject_XPos(), target.getGameObject_YPos());
+            cs.syncColliderPosition(playerObj);
+            frames(2);
+        }
+
+        /** Lights that took part in drawing one frame. */
+        int litLights() {
+            LightSystem.clearLights();
+            draw(scene, 0, 0, 64, 64);
+            int n = LightSystem.getRegisteredLightCount();
+            LightSystem.clearLights();
+            return n;
+        }
+
+        void stop() {
+            ScriptHooks.notifyPlayStopped(scene);
+            InputManager.setCurrent(null);
+            LightSystem.clearLights();
+            LightSystem.setCollisionSystem(null);
+        }
+    }
+
+    /** Draws the world rectangle (x, y, w, h) of a scene, without lighting or particles. */
+    private static BufferedImage draw(Scene scene, int x, int y, int w, int h) {
+        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = img.createGraphics();
+        try {
+            g.translate(-x, -y);
+            SceneRenderer.renderScene(g, null, scene, new ArrayList<>(), false, w, h);
+        } finally {
+            g.dispose();
+        }
+        return img;
+    }
+
+    private static boolean samePixels(BufferedImage a, BufferedImage b) {
+        for (int y = 0; y < a.getHeight(); y++) {
+            for (int x = 0; x < a.getWidth(); x++) {
+                if (a.getRGB(x, y) != b.getRGB(x, y)) return false;
+            }
+        }
+        return true;
+    }
+
+    private static List<GameObject> withScript(Scene scene, Class<? extends engine.ScriptObject> type) {
+        List<GameObject> out = new ArrayList<>();
+        for (GameObject o : scene.getAllGameObjectsFlat()) {
+            if (o.GetComponent(type) != null) out.add(o);
+        }
+        return out;
+    }
+
+    private static boolean animated(GameObject o, String... clips) {
+        SpriteComponent sprite = o.GetComponent(SpriteComponent.class);
+        AnimationComponent anim = o.GetComponent(AnimationComponent.class);
+        if (sprite == null || anim == null || sprite.texturePath == null
+            || !sprite.texturePath.startsWith("demo/")) return false;
+        for (String clip : clips) {
+            if (anim.getClip(clip) == null) return false;
+        }
+        return true;
+    }
+
+    private void testDemoIsBuiltFromTilemapAndSpriteSheets() {
+        Scene scene = Scene.loadScene(SCENE);
+        if (scene == null) { check(false, "The demo scene loads"); return; }
+        List<GameObject> maps = withScript(scene, TilemapComponent.class);
+        check(maps.size() == 1, "The cave's floor and walls are one TilemapComponent (" + maps.size() + ")");
+        if (maps.size() == 1) {
+            TilemapComponent map = maps.get(0).GetComponent(TilemapComponent.class);
+            map.loadTilemap(map.tilemapFilePath);
+            check(map.tilemapLayeredData != null && map.tilemapLayeredData.layers.size() >= 2,
+                "The tilemap has separate floor and wall layers");
+            boolean walls = false;
+            if (map.tilemapLayeredData != null) {
+                for (engine.TilemapLayeredData.Layer layer : map.tilemapLayeredData.layers) {
+                    if (layer.hasCollision) walls = true;
+                }
+            }
+            check(walls, "The wall layer is marked solid");
+            DemoGame game = scene.findGameObject("Game").GetComponent(DemoGame.class);
+            check(map.getMapPixelWidth() >= game.worldWidth && map.getMapPixelHeight() >= game.worldHeight,
+                "The tilemap covers the whole level");
+        }
+        boolean gems = !withScript(scene, DemoGem.class).isEmpty();
+        for (GameObject o : withScript(scene, DemoGem.class)) gems &= animated(o, "spin");
+        check(gems, "Gems are sprites with a spin animation");
+        boolean slimes = !withScript(scene, DemoSlime.class).isEmpty();
+        for (GameObject o : withScript(scene, DemoSlime.class)) slimes &= animated(o, "hop", "chase");
+        check(slimes, "Slimes are sprites with hop and chase animations");
+        boolean portal = !withScript(scene, DemoPortal.class).isEmpty();
+        for (GameObject o : withScript(scene, DemoPortal.class)) portal &= animated(o, "closed", "open");
+        check(portal, "The portal is a sprite with closed and open animations");
+        int torches = 0;
+        boolean torchSprites = true;
+        for (GameObject o : scene.getAllGameObjectsFlat()) {
+            if (o.Get_GameObjectName().startsWith("Torch")) {
+                torches++;
+                torchSprites &= animated(o, "burn") && o.GetComponent(LightComponent.class) != null;
+            }
+        }
+        check(torches >= 8 && torchSprites, "Torches are animated sprites with a light (" + torches + ")");
+        GameObject hero = PlayerSpawning.prepareLocalPlay(scene);
+        check(hero != null && animated(hero, "idle", "walk", "dash"),
+            "The hero prefab is a sprite with idle, walk and dash animations");
+    }
+
+    private void testDemoTexturesShipWithTheEngine() {
+        Scene scene = Scene.loadScene(SCENE);
+        if (scene == null) return;
+        PlayerSpawning.prepareLocalPlay(scene);
+        java.util.Set<String> textures = new java.util.TreeSet<>();
+        for (GameObject o : scene.getAllGameObjectsFlat()) {
+            SpriteComponent sprite = o.GetComponent(SpriteComponent.class);
+            if (sprite != null) textures.add(sprite.texturePath);
+        }
+        boolean allLoad = !textures.isEmpty();
+        for (String t : textures) {
+            allLoad &= new File("assets/textures/" + t).isFile() && TextureManager.getOrLoadTexture(t) != null;
+        }
+        check(allLoad, "Every demo texture is in assets/textures and loads " + textures);
+        TilemapComponent map = withScript(scene, TilemapComponent.class).isEmpty() ? null
+            : withScript(scene, TilemapComponent.class).get(0).GetComponent(TilemapComponent.class);
+        boolean tilesets = map != null;
+        if (map != null) {
+            map.loadTilemap(map.tilemapFilePath);
+            if (map.tilemapLayeredData == null) tilesets = false;
+            else for (engine.TilemapLayeredData.Layer layer : map.tilemapLayeredData.layers) {
+                tilesets &= new File("assets/textures/" + layer.tileSetTexturePath).isFile();
+            }
+        }
+        check(tilesets, "The tilemap's tilesets are in assets/textures");
+        String ignore = "";
+        try {
+            ignore = new String(java.nio.file.Files.readAllBytes(new File(".gitignore").toPath()));
+        } catch (java.io.IOException e) {
+            // no .gitignore: nothing is ignored
+        }
+        check(ignore.isEmpty() || (ignore.contains("!assets/textures/demo/") && ignore.contains("!assets/tilemap_configs/ember_cave.json")),
+            "The demo's images and tilemap are not git-ignored");
+    }
+
+    private void testDemoScriptsLeaveDrawingToSprites() {
+        Scene scene = Scene.loadScene(SCENE);
+        if (scene == null) return;
+        GameObject hero = PlayerSpawning.prepareLocalPlay(scene);
+        boolean ok = true;
+        StringBuilder drew = new StringBuilder();
+        for (GameObject o : scene.getAllGameObjectsFlat()) {
+            SpriteComponent sprite = o.GetComponent(SpriteComponent.class);
+            boolean demoScript = o.GetComponent(DemoGem.class) != null || o.GetComponent(DemoSlime.class) != null
+                || o.GetComponent(DemoPortal.class) != null || o == hero;
+            if (sprite == null || !demoScript) continue;
+            sprite.visible = false;
+            Scene alone = new Scene();
+            GameObject copy = o;
+            alone.Add_GameObjects(copy);
+            BufferedImage img = draw(alone, o.getGameObject_XPos() - 48, o.getGameObject_YPos() - 48, 160, 160);
+            boolean empty = true;
+            for (int y = 0; y < img.getHeight() && empty; y++) {
+                for (int x = 0; x < img.getWidth() && empty; x++) {
+                    if ((img.getRGB(x, y) >>> 24) != 0) empty = false;
+                }
+            }
+            if (!empty) { ok = false; drew.append(o.Get_GameObjectName()).append(' '); }
+        }
+        LightSystem.clearLights();
+        check(ok, "The hero, gems, slimes and portal are drawn only by their sprites " + drew.toString().trim());
+    }
+
+    private void testTilemapWallsBlockThePlayer() {
+        Play p = new Play();
+        try {
+            List<GameObject> maps = withScript(p.scene, TilemapComponent.class);
+            if (maps.isEmpty()) {
+                check(false, "Walking into the cave wall stops at the wall (no tilemap)");
+                return;
+            }
+            int tile = maps.get(0).GetComponent(TilemapComponent.class).getTileWidth();
+            PlayerSpawning.moveTo(p.playerObj, tile + 4, p.playerObj.getGameObject_YPos());
+            p.cs.syncColliderPosition(p.playerObj);
+            p.key(KeyEvent.VK_LEFT, true);
+            p.frames(40);
+            p.key(KeyEvent.VK_LEFT, false);
+            check(p.playerObj.getGameObject_XPos() >= tile,
+                "Walking into the cave wall stops at the wall (x=" + p.playerObj.getGameObject_XPos() + ")");
+        } finally {
+            p.stop();
+        }
+    }
+
+    private void testCollectedGemDisappearsFromTheFrame() {
+        Play p = new Play();
+        try {
+            GameObject gem = p.scene.findGameObject("Gem 1");
+            int gx = gem.getGameObject_XPos() - 24, gy = gem.getGameObject_YPos() - 24;
+            p.walkOnto(gem);
+            PlayerSpawning.moveTo(p.playerObj, 3000, 3000);
+            check(p.game.getGemsCollected() == 1, "Walking onto a gem in a real frame collects it");
+            BufferedImage after = draw(p.scene, gx, gy, 72, 72);
+            Scene without = Scene.loadScene(SCENE);
+            without.remove_GameObject(without.findGameObject("Gem 1"));
+            BufferedImage expected = draw(without, gx, gy, 72, 72);
+            check(samePixels(after, expected),
+                "A collected gem is gone from the picture, exactly as if it had never been placed");
+        } finally {
+            p.stop();
+        }
+    }
+
+    private void testCollectedGemStopsGlowingAndColliding() {
+        Play p = new Play();
+        try {
+            int lightsBefore = p.litLights();
+            GameObject gem = p.scene.findGameObject("Gem 2");
+            p.walkOnto(gem);
+            check(p.litLights() == lightsBefore - 1, "A collected gem's glow goes out");
+            check(!p.cs.getOverlapping(p.playerObj).contains(gem),
+                "A collected gem no longer collides with anything");
+        } finally {
+            p.stop();
+        }
+    }
+
+    private void testPressingRRestartsTheLevel() {
+        Play p = new Play();
+        try {
+            int lightsAtStart = p.litLights();
+            int startX = p.playerObj.getGameObject_XPos(), startY = p.playerObj.getGameObject_YPos();
+            GameObject gem1 = p.scene.findGameObject("Gem 1"), gem2 = p.scene.findGameObject("Gem 2");
+            GameObject slime = p.scene.findGameObject("Slime 1");
+            int slimeX = slime.getGameObject_XPos(), slimeY = slime.getGameObject_YPos();
+            p.walkOnto(gem1);
+            p.walkOnto(gem2);
+            p.player().takeHit(p.playerObj, 0, 0);
+            slime.setGameObject_XPos(slimeX + 90);
+            PlayerSpawning.moveTo(p.playerObj, 900, 600);
+            check(p.game.getGemsCollected() == 2 && p.litLights() == lightsAtStart - 2,
+                "Before R: two gems taken and their glow gone");
+
+            p.tap(KeyEvent.VK_R);
+
+            check(p.game.getGemsCollected() == 0 && p.game.getState() == DemoGame.State.PLAYING,
+                "R starts the run over");
+            check(gem1.isActiveInHierarchy() && gem2.isActiveInHierarchy() && p.litLights() == lightsAtStart,
+                "R puts the collected gems back, glowing");
+            BufferedImage back = draw(p.scene, gem1.getGameObject_XPos() - 8, gem1.getGameObject_YPos() - 8, 40, 40);
+            Scene without = Scene.loadScene(SCENE);
+            without.remove_GameObject(without.findGameObject("Gem 1"));
+            check(!samePixels(back, draw(without, gem1.getGameObject_XPos() - 8, gem1.getGameObject_YPos() - 8, 40, 40)),
+                "R makes the gem visible again");
+            check(p.player().getHealth() == p.player().maxHealth, "R heals the hero");
+            int px = p.playerObj.getGameObject_XPos(), py = p.playerObj.getGameObject_YPos();
+            check(Math.abs(px - startX) <= 4 && Math.abs(py - startY) <= 4,
+                "R puts the hero back at the start (" + px + "," + py + ")");
+            check(Math.abs(slime.getGameObject_XPos() - slimeX) <= 6 && Math.abs(slime.getGameObject_YPos() - slimeY) <= 6,
+                "R sends the slimes home");
+        } finally {
+            p.stop();
+        }
+    }
+
+    private void testPressingRAfterLosingStartsOver() {
+        Play p = new Play();
+        try {
+            for (int i = 0; i < p.player().maxHealth; i++) {
+                p.player().takeHit(p.playerObj, 0, 0);
+                for (int t = 0; t < 80; t++) p.player().advanceTimers(DT);
+            }
+            check(p.game.getState() == DemoGame.State.LOST, "Losing every heart ends the run");
+            p.tap(KeyEvent.VK_R);
+            check(p.game.getState() == DemoGame.State.PLAYING && p.player().getHealth() == p.player().maxHealth,
+                "R after losing starts a fresh run");
+        } finally {
+            p.stop();
+        }
     }
 }

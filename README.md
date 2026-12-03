@@ -77,8 +77,10 @@ cd Rimach-Game-Engine
  - Play it on its own with `./run_demo.sh`, or open `scenes/DEMO_scene.json` in the editor and press **Play**.
  - Controls: **WASD / arrow keys** move, **Space** dashes (the meter refills), **R** restarts.
  - It shows the engine's main systems working together:
+   - The cave is a `TilemapComponent` (`assets/tilemap_configs/ember_cave.json`): a floor layer and a solid wall layer, editable in the Tilemap Editor.
+   - The hero, gems, slimes, torches and portal are `SpriteComponent`s animated by `AnimationComponent` clips from the sprite sheets in `assets/textures/demo` (slicing configs for the Sprite Sheet Editor are in `assets/slicing_configs`).
    - A `PlayerSpawner` creates the player from `assets/prefabs/DemoHero.prefab.json`.
-   - Collisions use move-and-slide against walls, and triggers handle gems, slimes and the portal.
+   - Collisions use move-and-slide against the tilemap's walls, and triggers handle gems, slimes and the portal. A collected gem switches its object off, which hides it and its light and collider.
    - Lighting: a dark ambient level, flickering torches, and the walls casting shadows.
    - Particles and screen shake on pickups and hits.
    - A camera that follows the player and stays inside the level.

@@ -1,10 +1,7 @@
 package demo;
 
-import java.awt.Color;
-import java.awt.Font;
-import java.awt.Graphics2D;
-import java.awt.RenderingHints;
-
+import components.AnimationComponent;
+import components.SpriteComponent;
 import engine.CollisionSystem;
 import engine.EngineContext;
 import engine.GameObject;
@@ -14,6 +11,11 @@ import engine.ScriptObject;
  * A slime that wanders near its home, chases the player who comes close,
  * and gives up when the player leads it too far from home. Touching it costs
  * the player a heart. Give it a trigger collider so it can reach the player.
+ * <p>
+ * Its {@link SpriteComponent} and {@link AnimationComponent} ("hop" while
+ * wandering, "chase" while chasing) draw it, and a child object named
+ * "Alert" is switched on for a moment when it spots the player.
+ * </p>
  */
 public class DemoSlime implements ScriptObject {
 
@@ -27,7 +29,6 @@ public class DemoSlime implements ScriptObject {
     public float leashRange = 340f;
     /** Radius of the area it wanders in. */
     public float wanderRadius = 80f;
-    public String color = "#7CD957";
     public int width = 30;
     public int height = 24;
 
@@ -40,6 +41,7 @@ public class DemoSlime implements ScriptObject {
     private transient float anim = 0f;
     private transient DemoGame game;
     private transient long seed = 0;
+    private transient float lastDx = 1f;
 
     /** Called by {@link DemoGame} when a run starts; the current position becomes home. */
     void bind(DemoGame game, GameObject self) {
@@ -123,6 +125,7 @@ public class DemoSlime implements ScriptObject {
     private void step(GameObject self, float dx, float dy, float spd, CollisionSystem cs) {
         float len = (float) Math.hypot(dx, dy);
         if (len < 0.001f) return;
+        if (Math.abs(dx) > 0.5f) lastDx = dx;
         // Slimes hop: they move in pulses, which reads as a squishy jump
         float pulse = 0.55f + 0.9f * (float) Math.max(0, Math.sin(anim * 9f));
         moveAccX += dx / len * spd * pulse;
@@ -151,60 +154,16 @@ public class DemoSlime implements ScriptObject {
 
     @Override
     public void Update(GameObject parent) {
-        // Movement happens in FixedUpdate.
-    }
-
-    @Override
-    public int getRenderOrder() { return 5; }
-
-    @Override
-    public void Render(Graphics2D g2, GameObject parent) {
-        float x = parent.getGameObject_XPos(), y = parent.getGameObject_YPos();
-        float squash = (float) Math.sin(anim * 9f) * 0.14f;
-        float w = width * (1f + squash), h = height * (1f - squash);
-        float cx = x + width / 2f, bottom = y + height;
-        Color base = DemoArt.color(color, new Color(0x7CD957));
-        if (chasing) base = blend(base, new Color(0xFF6B4A), 0.35f);
-        Graphics2D g = (Graphics2D) g2.create();
-        try {
-            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            DemoArt.shadow(g, cx, bottom + 2, width * 1.0f);
-            int bx = Math.round(cx - w / 2), byTop = Math.round(bottom - h);
-            g.setColor(base.darker());
-            g.fillRoundRect(bx - 1, byTop - 1, Math.round(w) + 2, Math.round(h) + 2, Math.round(w * 0.9f), Math.round(h * 1.2f));
-            g.setColor(new Color(base.getRed(), base.getGreen(), base.getBlue(), 230));
-            g.fillRoundRect(bx, byTop, Math.round(w), Math.round(h), Math.round(w * 0.9f), Math.round(h * 1.2f));
-            g.setColor(new Color(255, 255, 255, 110));
-            g.fillOval(Math.round(bx + w * 0.18f), Math.round(byTop + h * 0.15f), Math.round(w * 0.25f), Math.round(h * 0.22f));
-            // Eyes
-            int eyeY = Math.round(byTop + h * 0.42f);
-            g.setColor(Color.WHITE);
-            g.fillOval(Math.round(cx - w * 0.28f), eyeY, 7, 7);
-            g.fillOval(Math.round(cx + w * 0.08f), eyeY, 7, 7);
-            g.setColor(new Color(20, 20, 30));
-            g.fillOval(Math.round(cx - w * 0.28f) + 2, eyeY + 2, 4, 4);
-            g.fillOval(Math.round(cx + w * 0.08f) + 2, eyeY + 2, 4, 4);
-            if (chasing) {
-                g.setColor(new Color(20, 20, 30));
-                g.drawLine(Math.round(cx - w * 0.3f), eyeY - 2, Math.round(cx - w * 0.08f), eyeY + 1);
-                g.drawLine(Math.round(cx + w * 0.3f), eyeY - 2, Math.round(cx + w * 0.08f), eyeY + 1);
-            }
-            if (alert > 0f) {
-                g.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 16));
-                g.setColor(new Color(0, 0, 0, 160));
-                g.drawString("!", Math.round(cx) - 2, byTop - 5);
-                g.setColor(new Color(0xFFD54F));
-                g.drawString("!", Math.round(cx) - 3, byTop - 6);
-            }
-        } finally {
-            g.dispose();
+        // Movement happens in FixedUpdate; here the sprite catches up.
+        AnimationComponent animation = parent.GetComponent(AnimationComponent.class);
+        if (animation != null) {
+            String clip = chasing ? "chase" : "hop";
+            if (!clip.equals(animation.currentClip)) animation.play(clip);
         }
-    }
-
-    private static Color blend(Color a, Color b, float t) {
-        return new Color(
-            Math.round(a.getRed() + (b.getRed() - a.getRed()) * t),
-            Math.round(a.getGreen() + (b.getGreen() - a.getGreen()) * t),
-            Math.round(a.getBlue() + (b.getBlue() - a.getBlue()) * t));
+        SpriteComponent sprite = parent.GetComponent(SpriteComponent.class);
+        if (sprite != null) sprite.flipX = lastDx < 0f;
+        for (GameObject child : parent.getChildren()) {
+            if (child.Get_GameObjectName().startsWith("Alert")) child.setActive(alert > 0f);
+        }
     }
 }
