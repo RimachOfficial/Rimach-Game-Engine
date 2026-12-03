@@ -36,9 +36,10 @@ import java.util.List;
  * </p>
  *
  * <p>
- * Sizing is driven only by the manual {@link #hudScale} multiplier
- * (1.0 = default), exactly like {@code DebugOverlay}'s fixed pixel font —
- * it does <em>not</em> auto-scale with the gameplay resolution. The anchor is
+ * Sizes are in design pixels ({@code EngineSettings.designHeight}) and scale
+ * with the game view, so the HUD keeps the same size next to the rest of the
+ * game at every window size; {@link #hudScale} (1.0 = default) multiplies
+ * that. The text stays sharp because it is drawn after the upscale. The anchor is
  * configurable in the inspector ({@link #anchor}: TOP_LEFT / TOP_RIGHT /
  * BOTTOM_LEFT / BOTTOM_RIGHT / CENTER), with margins {@link #hudX} /
  * {@link #hudY} from the anchored edges.
@@ -98,8 +99,8 @@ public class SurvivalHUDScript implements ScriptObject, ScreenSpaceRenderer {
 
     /**
      * Manual HUD size multiplier (1.0 = default). Raise to make the HUD
-     * larger, lower to shrink it — the only scale control, applied to the
-     * fixed pixel sizes like {@code DebugOverlay}'s fixed font.
+     * larger, lower to shrink it. Applied on top of the scaling that keeps
+     * the HUD the same size relative to the game view.
      */
     @InspectorRange(min = 0f, max = 3f, step = 0.01f)
     public float hudScale = 1.0f;
@@ -169,15 +170,19 @@ public class SurvivalHUDScript implements ScriptObject, ScreenSpaceRenderer {
         String goodHex = getString(hud, "goodHex", "#50FF78");
         float hudScale = getFloat(hud, "hudScale", 1.0f);
 
+        // The title and pause menus cover the middle of the view: wait until they close
+        if (menuOpen(scene)) return;
+
         List<HudLine> lines = buildLines(scene);
         if (lines.isEmpty()) return;
 
-        // Only the manual hudScale drives size — fixed pixel sizes, exactly
-        // like DebugOverlay's fixed 13px font. No resolution auto-scaling.
-        // ONLY NaN is coerced to 1.0: a user-set small or even zero value is
-        // legitimate (shrink the HUD down rather than silently magnifying it
-        // back up to full size).
-        float s = Float.isNaN(hudScale) ? 1f : hudScale;
+        // Sizes are in design pixels, scaled with the game view so the HUD
+        // keeps its size next to the rest of the game at every window size,
+        // times the manual hudScale. ONLY NaN is coerced to 1.0: a user-set
+        // small or even zero value is legitimate (shrink the HUD down rather
+        // than silently magnifying it back up to full size).
+        float s = (Float.isNaN(hudScale) ? 1f : hudScale)
+            * viewH / (float) Math.max(1, engine.EngineSettings.designHeight);
 
         int fs = Math.max(1, Math.round(fontSize * s));
         g2.setFont(new Font("Monospaced", Font.BOLD, fs));
@@ -560,6 +565,17 @@ public class SurvivalHUDScript implements ScriptObject, ScreenSpaceRenderer {
             return f.getFloat(target);
         } catch (IllegalAccessException | IllegalArgumentException e) {
             return def;
+        }
+    }
+
+    /** Whether the scene's menu (a MenuController) is showing. */
+    private static boolean menuOpen(Scene scene) {
+        ScriptObject menu = findScript(scene, "userScripts.MenuController");
+        if (menu == null) return false;
+        try {
+            return Boolean.TRUE.equals(menu.getClass().getMethod("isMenuOpen").invoke(menu));
+        } catch (ReflectiveOperationException | RuntimeException e) {
+            return false;
         }
     }
 

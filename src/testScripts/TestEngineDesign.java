@@ -787,10 +787,22 @@ public class TestEngineDesign {
         check(allOnce, "Threaded rendering calls each script's Render exactly once per frame");
     }
 
-    /** The editor's Game Preview and the standalone player draw into an image buffer of known size. */
+    /**
+     * The editor's Game Preview and the standalone player draw through
+     * GameView, which draws into an image buffer of known size.
+     */
     private void testGameViewsRenderOnSeveralThreads() {
-        java.util.regex.Pattern call = java.util.regex.Pattern.compile("SceneRenderer\\.renderScene\\(([^;]*)\\);");
         for (String path : new String[] {"src/main/GamePanel.java", "src/main/StandalonePlayer.java"}) {
+            try {
+                String src = new String(Files.readAllBytes(new File(path).toPath()));
+                check(src.contains("gameView.renderFrame(") && !src.contains("SceneRenderer.renderScene("),
+                    path + " draws its frames through GameView");
+            } catch (java.io.IOException e) {
+                check(false, "Could not read " + path);
+            }
+        }
+        java.util.regex.Pattern call = java.util.regex.Pattern.compile("SceneRenderer\\.renderScene\\(([^;]*)\\);");
+        for (String path : new String[] {"src/engine/GameView.java"}) {
             String src;
             try {
                 src = new String(Files.readAllBytes(new File(path).toPath()));

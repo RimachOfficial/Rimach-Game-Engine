@@ -177,7 +177,9 @@ private static ScriptObject findScript(Scene scene, String className) {
 // then: int phase = getInt(nm, "phase"); float timeLeft = getFloat(nm, "timeLeft");
 ```
 
-Rendered in **panel pixel space** after the letterboxed buffer blit (`renderScreenSpace(Scene, Graphics2D, viewX, viewY, viewW, viewH)`), exactly like `DebugOverlay` — never upscaled.
+Rendered in **panel pixel space** after the letterboxed buffer blit (`renderScreenSpace(Scene, Graphics2D, viewX, viewY, viewW, viewH)`), so text stays sharp. Size it in design pixels scaled by `viewH / EngineSettings.designHeight`, so it keeps its size next to the rest of the game at every window size.
+
+**Resolution:** the game is laid out in its design resolution (`EngineSettings.designWidth` x `designHeight`, 768 x 432). The camera always sees that many world pixels at zoom 1, screen UI is placed in those pixels, and the mouse reports them. The render resolution in Preferences only changes sharpness. `engine.GameView` does the fitting for both the editor's Game Preview and the standalone player, and works it out again only when the window is resized.
 
 ---
 

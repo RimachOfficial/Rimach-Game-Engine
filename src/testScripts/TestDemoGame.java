@@ -112,6 +112,7 @@ public class TestDemoGame {
         guard("testNightZombiesHeadForTheCamp", this::testNightZombiesHeadForTheCamp);
         guard("testShotsGoWhereYouClick", this::testShotsGoWhereYouClick);
         guard("testTheHudExplainsItself", this::testTheHudExplainsItself);
+        guard("testTheHudStaysOffTheMenu", this::testTheHudStaysOffTheMenu);
         guard("testTheStoryBoxGetsOutOfTheWay", this::testTheStoryBoxGetsOutOfTheWay);
     }
 
@@ -818,6 +819,32 @@ public class TestDemoGame {
         } finally {
             p.stop();
         }
+    }
+
+    /** The title and pause menus cover the middle of the view; the HUD waits until they close. */
+    private void testTheHudStaysOffTheMenu() {
+        Play p = new Play(SCENE);
+        try {
+            SurvivalHUDScript hud = p.script("HUD", SurvivalHUDScript.class);
+            boolean onMenu = hudDraws(hud, p.scene);
+            p.start();
+            boolean inGame = hudDraws(hud, p.scene);
+            check(!onMenu && inGame, "The HUD is hidden while the menu is open and shows once the game starts (menu "
+                + onMenu + ", game " + inGame + ")");
+        } finally {
+            p.stop();
+        }
+    }
+
+    private static boolean hudDraws(SurvivalHUDScript hud, Scene scene) {
+        java.awt.image.BufferedImage img = new java.awt.image.BufferedImage(768, 432, java.awt.image.BufferedImage.TYPE_INT_RGB);
+        java.awt.Graphics2D g = img.createGraphics();
+        hud.renderScreenSpace(scene, g, 0, 0, 768, 432);
+        g.dispose();
+        for (int y = 0; y < 432; y++) for (int x = 0; x < 768; x++) {
+            if ((img.getRGB(x, y) & 0xFFFFFF) != 0) return true;
+        }
+        return false;
     }
 
     private void testTheStoryBoxGetsOutOfTheWay() {

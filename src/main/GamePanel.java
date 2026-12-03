@@ -4,9 +4,7 @@ import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Graphics2D;
-import java.awt.RenderingHints;
 import java.awt.event.MouseEvent;
-import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -23,13 +21,16 @@ import engine.GameLoopRunner;
 import engine.GameObject;
 import engine.InputManager;
 import engine.LightSystem;
-import engine.SceneRenderer;
 
 @SuppressWarnings("this-escape")
 public class GamePanel extends JPanel {
     private static final long serialVersionUID = 1L;
 
-    /** Fixed internal game resolution — independent of window size (set via Preferences). */
+    /**
+     * Render resolution (set via Preferences): how many pixels a frame is drawn
+     * with. It only changes sharpness; what the game shows is set by the design
+     * resolution ({@link engine.EngineSettings#designWidth}).
+     */
     public static int GAME_WIDTH  = SettingsManager.gameResWidth;
     public static int GAME_HEIGHT = SettingsManager.gameResHeight;
 
@@ -69,7 +70,8 @@ public class GamePanel extends JPanel {
     private boolean restoreSceneOnStop = false;
 
     /** The game camera for smooth follow, coordinate conversion, and view culling. */
-    private final transient Camera camera = new Camera(screenWidth, screenHeight);
+    private final transient Camera camera =
+        new Camera(engine.EngineSettings.designWidth, engine.EngineSettings.designHeight);
 
     /** The shared fixed-timestep game loop. */
     private transient GameLoop gameLoop;
@@ -86,14 +88,11 @@ public class GamePanel extends JPanel {
     private transient engine.net.ClientNetworkManager clientManager;
 
     // ==========================================
-    // FIXED-RESOLUTION BUFFER
+    // GAME VIEW (design resolution, fitted to the panel)
     // ==========================================
-    /** Off-screen buffer rendered at fixed game resolution, then scaled to panel. */
-    private transient BufferedImage gameBuffer;
-
-    /** Scale factor from game coords to screen coords (set each paint). */
-    private float pixelScaleX = 1f;
-    private float pixelScaleY = 1f;
+    /** Draws the game at the render resolution and fits it into this panel. */
+    private final transient engine.GameView gameView =
+        new engine.GameView(engine.EngineSettings.designWidth, engine.EngineSettings.designHeight);
 
     /** Returns the FPS tracker so external canvases can record frames too. */
     public FpsTracker getFpsTracker() {
@@ -111,6 +110,14 @@ public class GamePanel extends JPanel {
 
         // Wire collision system for light shadow extrusion
         LightSystem.setCollisionSystem(main.Main.getCollisionSystem());
+
+        // Fit the game view to the panel when it is resized (not every frame)
+        addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override public void componentResized(java.awt.event.ComponentEvent e) {
+                gameView.setPanelSize(getWidth(), getHeight());
+                repaint();
+            }
+        });
 
         // Wire FPS tracker to update the label when paintComponent completes
         fpsTracker.setListener(fps -> {
@@ -718,35 +725,14 @@ public class GamePanel extends JPanel {
         };
     }
 
-    /**
-     * Converts a panel-x coordinate to game-buffer x,
-     * accounting for letterbox offset and pixel scale.
-     */
+    /** A panel x as a design x (the game pixels the mouse reports). */
     private int screenToGameX(int screenX) {
-        int pw = getWidth();
-        int gw = screenWidth;
-        // Letterboxed width in panel coords
-        int drawW = Math.round(gw * pixelScaleX);
-        int offsetX = (pw - drawW) / 2;
-        int inDrawX = screenX - offsetX;
-        if (inDrawX < 0) inDrawX = 0;
-        if (inDrawX >= drawW) inDrawX = drawW - 1;
-        return Math.round(inDrawX / pixelScaleX);
+        return gameView.toDesignX(screenX);
     }
 
-    /**
-     * Converts a panel-y coordinate to game-buffer y,
-     * accounting for letterbox offset and pixel scale.
-     */
+    /** A panel y as a design y (the game pixels the mouse reports). */
     private int screenToGameY(int screenY) {
-        int ph = getHeight();
-        int gh = screenHeight;
-        int drawH = Math.round(gh * pixelScaleY);
-        int offsetY = (ph - drawH) / 2;
-        int inDrawY = screenY - offsetY;
-        if (inDrawY < 0) inDrawY = 0;
-        if (inDrawY >= drawH) inDrawY = drawH - 1;
-        return Math.round(inDrawY / pixelScaleY);
+        return gameView.toDesignY(screenY);
     }
 
     // ==========================================
@@ -759,74 +745,18 @@ public class GamePanel extends JPanel {
         if (main.Main.activeScene == null || main.Main.activeScene.GetGameObjects() == null)
             return;
 
-        int panelW = getWidth();
-        int panelH = getHeight();
-        if (panelW <= 0 || panelH <= 0) return;
+        // The fit is normally worked out on resize; this only catches the first
+        // paint and a changed render resolution (both no-ops when unchanged).
+        gameView.setPanelSize(getWidth(), getHeight());
+        gameView.setRenderSize(screenWidth, screenHeight);
+        if (gameView.getViewWidth() <= 0 || gameView.getViewHeight() <= 0) return;
 
-        // --- Compute letterboxed draw rect (maintain 768:432 = 16:9 aspect ratio) ---
-        float gameAspect = (float) screenWidth / screenHeight;
-        float panelAspect = (float) panelW / panelH;
-
-        int drawW, drawH, drawX, drawY;
-        if (panelAspect > gameAspect) {
-            // Panel is wider — letterbox left/right
-            drawH = panelH;
-            drawW = Math.round(drawH * gameAspect);
-            drawX = (panelW - drawW) / 2;
-            drawY = 0;
-        } else {
-            // Panel is taller — letterbox top/bottom
-            drawW = panelW;
-            drawH = Math.round(drawW / gameAspect);
-            drawX = 0;
-            drawY = (panelH - drawH) / 2;
-        }
-
-        // --- Update pixel scale for mouse conversion ---
-        pixelScaleX = (float) drawW / screenWidth;
-        pixelScaleY = (float) drawH / screenHeight;
-
-        // --- Ensure off-screen buffer exists ---
-        if (gameBuffer == null || gameBuffer.getWidth() != screenWidth
-                               || gameBuffer.getHeight() != screenHeight) {
-            gameBuffer = new BufferedImage(screenWidth, screenHeight, BufferedImage.TYPE_INT_ARGB);
-        }
-
-        // --- Render scene into the fixed-resolution buffer ---
-        Graphics2D bg = gameBuffer.createGraphics();
-        try {
-            bg.setBackground(Color.BLACK);
-            bg.clearRect(0, 0, screenWidth, screenHeight);
-
-            // Camera always sees the fixed game resolution
-            camera.setViewportSize(screenWidth, screenHeight);
-
-            boolean isGameplay = gameLoop != null && gameLoop.isRunning();
-            SceneRenderer.renderScene(bg, camera, main.Main.activeScene, flatList, isGameplay,
-                                      screenWidth, screenHeight);
-
-            if (isGameplay) {
-                LightSystem.render(bg, screenWidth, screenHeight, camera);
-            }
-        } finally {
-            bg.dispose();
-        }
-
-        // --- Scale buffer to panel with nearest-neighbor ---
+        boolean isGameplay = gameLoop != null && gameLoop.isRunning();
+        gameView.renderFrame(main.Main.activeScene, camera, flatList, isGameplay);
         Graphics2D g2 = (Graphics2D) g;
-        Object oldAA = g2.getRenderingHint(RenderingHints.KEY_ANTIALIASING);
-        Object oldInterp = g2.getRenderingHint(RenderingHints.KEY_INTERPOLATION);
-        g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
-        g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
-
-        // Clear the panel to black (for letterbox bars)
-        g2.setColor(Color.BLACK);
-        g2.fillRect(0, 0, panelW, panelH);
-
-        g2.drawImage(gameBuffer, drawX, drawY, drawW, drawH, null);
-
-        if (oldAA != null) g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, oldAA);
-        if (oldInterp != null) g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION, oldInterp);
+        gameView.present(g2);
+        int drawX = gameView.getViewX(), drawY = gameView.getViewY();
+        int drawW = gameView.getViewWidth(), drawH = gameView.getViewHeight();
 
         fpsTracker.recordFrame();
 

@@ -60,7 +60,7 @@ public final class PreferencesDialog {
         prefsDialog.add(heightField);
 
         // --- Game resolution ---
-        prefsDialog.add(new JLabel(" Game Resolution (16:9):"));
+        prefsDialog.add(new JLabel(" Render Resolution (sharpness):"));
         JComboBox<String> resCombo = new JComboBox<>();
         int selectedIdx = 0;
         for (int i = 0; i < SIXTEEN_NINE_RES.length; i++) {

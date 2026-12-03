@@ -15,6 +15,15 @@ public final class EngineSettings {
 
     private EngineSettings() {}
 
+    /**
+     * Width of the game's design resolution: the size, in game pixels, that the
+     * camera's view and screen UI are laid out in. The window and the render
+     * resolution scale this up or down, so the game looks the same at any size.
+     */
+    public static int designWidth = 768;
+    /** Height of the game's design resolution (see {@link #designWidth}). */
+    public static int designHeight = 432;
+
     /** Master volume (0.0 to 1.0). */
     public static float masterVolume = 1.0f;
     /** Sound effects volume (0.0 to 1.0). */
