@@ -224,6 +224,12 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
         JsonObject result = new JsonObject();
         result.addProperty("className", src.getClass().getName());
         result.add("data", context.serialize(src, src.getClass()));
+        java.util.Map<String, String> refs = ComponentReferences.referencesOf(src);
+        if (!refs.isEmpty()) {
+            JsonObject refsJson = new JsonObject();
+            new java.util.TreeMap<>(refs).forEach(refsJson::addProperty);
+            result.add(ComponentReferences.REFS_KEY, refsJson);
+        }
         return result;
     }
 
@@ -237,7 +243,16 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
             // Use the shared class loader to grab the freshest compiled version
             ScriptClassLoader loader = ScriptClassLoader.getInstance();
             Class<?> clazz = loader.loadClass(className);
-            return context.deserialize(data, clazz);
+            ScriptObject script = context.deserialize(data, clazz);
+            JsonElement refs = jsonObject.get(ComponentReferences.REFS_KEY);
+            if (refs != null && refs.isJsonObject()) {
+                java.util.Map<String, String> byField = new java.util.HashMap<>();
+                for (java.util.Map.Entry<String, JsonElement> e : refs.getAsJsonObject().entrySet()) {
+                    byField.put(e.getKey(), e.getValue().getAsString());
+                }
+                ComponentReferences.recordLoaded(script, byField);
+            }
+            return script;
         } catch (ClassNotFoundException e) {
             throw new JsonParseException("Unknown element type: " + className, e);
         }

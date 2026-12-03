@@ -62,6 +62,8 @@ public class GamePanel extends JPanel {
 
     private String prePlayScenePath = null;
     private final String BACKUP_FILE = "play_backup_scene.json";
+    /** The editor's scene as it was when Play was pressed; Stop gives it back. */
+    private final PlaySnapshot playSnapshot = new PlaySnapshot(BACKUP_FILE);
 
     /** True when stopGame() should reload the scene from prePlayScenePath (network sessions). */
     private boolean restoreSceneOnStop = false;
@@ -163,10 +165,9 @@ public class GamePanel extends JPanel {
                     }
                 }
 
-                // 1. Store original file path and auto-save the backup
+                // 1. Remember the editor's scene (unsaved edits included) so Stop can give it back
                 prePlayScenePath = main.Main.activeScene.getFilePath();
-                main.Main.activeScene.saveScene(BACKUP_FILE);
-                main.Main.activeScene.setFilePath(prePlayScenePath); // Revert internal path immediately
+                playSnapshot.take(main.Main.activeScene);
 
                 // 2. Compile any IDE changes
                 compileAllScripts();
@@ -214,14 +215,25 @@ public class GamePanel extends JPanel {
             stopBtn.setEnabled(false);
             editorToolbar.setBackground(Color.DARK_GRAY);
 
-            // Full scene reload exactly like double-clicking a scene file.
-            String scenePath = prePlayScenePath;
-            if (scenePath == null || (main.Main.activeScene != null
-                    && !scenePath.equals(main.Main.activeScene.getFilePath()))) {
-                scenePath = main.Main.activeScene != null ? main.Main.activeScene.getFilePath() : null;
-            }
-            if (scenePath != null) {
-                main.Main.loadSceneFromFile(scenePath);
+            if (playSnapshot.isPlaying()) {
+                // Back to the scene being edited when Play was pressed, unsaved edits included,
+                // even if the game switched to other scenes meanwhile
+                engine.Scene edited = playSnapshot.restore();
+                if (edited != null) {
+                    main.Main.showSceneInEditor(edited);
+                } else if (prePlayScenePath != null) {
+                    main.Main.loadSceneFromFile(prePlayScenePath);
+                }
+            } else {
+                // Full scene reload exactly like double-clicking a scene file.
+                String scenePath = prePlayScenePath;
+                if (scenePath == null || (main.Main.activeScene != null
+                        && !scenePath.equals(main.Main.activeScene.getFilePath()))) {
+                    scenePath = main.Main.activeScene != null ? main.Main.activeScene.getFilePath() : null;
+                }
+                if (scenePath != null) {
+                    main.Main.loadSceneFromFile(scenePath);
+                }
             }
 
             if (Main.getViewportTabs() != null) {
@@ -439,6 +451,11 @@ public class GamePanel extends JPanel {
     private void attachSceneListener(engine.Scene scene) {
         scene.clearListeners();
         scene.addListener(new EditorSceneListener(main.Main.objpl, main.Main.editorPanel));
+    }
+
+    /** @return the editor's scene as it was when Play was pressed (playing until Stop) */
+    public PlaySnapshot getPlaySnapshot() {
+        return playSnapshot;
     }
 
     public JPanel getEditorToolbar() {

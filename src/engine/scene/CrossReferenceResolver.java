@@ -1,5 +1,6 @@
 package engine.scene;
 
+import engine.ComponentReferences;
 import engine.GameObject;
 import engine.Scene;
 import engine.ScriptObject;
@@ -52,6 +53,13 @@ public final class CrossReferenceResolver {
                 if (detachedValue == null) continue;
 
                 Class<?> targetType = detachedValue.getClass();
+                // The saved location wins; files without one fall back to matching by content
+                ScriptObject atPath = ComponentReferences.find(scene,
+                        ComponentReferences.loadedReference(script, field.getName()));
+                if (atPath != null && field.getType().isInstance(atPath)) {
+                    field.set(script, atPath);
+                    continue;
+                }
                 ScriptObject realComponent = findMatchingComponent(scene, targetType, detachedValue, script);
 
                 if (realComponent != null) {

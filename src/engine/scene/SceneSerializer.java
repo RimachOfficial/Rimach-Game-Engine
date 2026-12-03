@@ -1,10 +1,10 @@
 package engine.scene;
 
 import com.google.gson.Gson;
+import engine.ComponentReferences;
 import engine.Scene;
 import engine.ScriptObjectAdapter;
 
-import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 
@@ -29,8 +29,8 @@ public final class SceneSerializer {
     /**
      * Saves the given scene to a JSON file.
      * <p>
-     * Updates the scene's name from the filename and sets its file path
-     * before serializing. After saving, the scene's dirty flag is cleared.
+     * References between components are written as the referenced component's
+     * location in the scene. After saving, the scene's dirty flag is cleared.
      * </p>
      *
      * @param scene     the scene to save
@@ -40,20 +40,8 @@ public final class SceneSerializer {
         Gson gson = ScriptObjectAdapter.createGson(true);
 
         try (FileWriter writer = new FileWriter(filePathWithFileName)) {
-            String cleanName = new File(filePathWithFileName).getName();
-
-            if (cleanName.contains(".")) {
-                cleanName = cleanName.substring(0, cleanName.lastIndexOf("."));
-            }
-
-            // Use reflection to set name since it has a package-private setter pattern
-            // Scene has a getName() but no setName(). We use the internal field approach.
-            // The method saveScene on Scene also sets name directly.
-            // Since Scene.saveScene now delegates, we update the scene's state here.
-            // We need to access Scene's name field. Scene doesn't have a public setName,
-            // but its saveScene method sets the name internally.
-            // We'll call the same logic via the Scene delegate.
-
+            // Component references are written as locations so they come back to the same component
+            ComponentReferences.beginSave(scene);
             gson.toJson(scene, writer);
             System.out.println("Scene saved via JSON!");
 
@@ -61,6 +49,8 @@ public final class SceneSerializer {
             scene.clearDirty();
         } catch (IOException e) {
             e.printStackTrace();
+        } finally {
+            ComponentReferences.endSave();
         }
     }
 
@@ -77,17 +67,13 @@ public final class SceneSerializer {
     public static Scene loadScene(String filePathWithFileName) {
         Gson gson = ScriptObjectAdapter.createGson(true);
 
+        ComponentReferences.beginOpen();
         try (java.io.FileReader reader = new java.io.FileReader(filePathWithFileName)) {
 
             Scene loadedScene = gson.fromJson(reader, Scene.class);
             System.out.println("Scene loaded successfully from JSON!");
 
             if (loadedScene != null) {
-                String cleanName = new File(filePathWithFileName).getName();
-                if (cleanName.contains(".")) {
-                    cleanName = cleanName.substring(0, cleanName.lastIndexOf("."));
-                }
-
                 loadedScene.setFilePath(filePathWithFileName);
 
                 loadedScene.restoreParents();
@@ -105,6 +91,8 @@ public final class SceneSerializer {
             System.err.println("Error: Could not load the scene file.");
             e.printStackTrace();
             return null;
+        } finally {
+            ComponentReferences.endOpen();
         }
     }
 }

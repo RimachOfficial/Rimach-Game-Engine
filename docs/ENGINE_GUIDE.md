@@ -869,13 +869,18 @@ Main.activeScene.addListener(new SceneListener() {
 Press the **▶ Play** button in the toolbar:
 
 1. **Check for unsaved changes** — prompts to save if dirty
-2. **Create backup** — auto-saves the current scene to `play_backup_scene.json`
+2. **Create backup** — `PlaySnapshot` writes a copy of the scene to `play_backup_scene.json` (the scene's own file is not touched, so edits you chose not to save stay unsaved)
 3. **Compile all scripts** — runs `javac` on every `.java` file in `src/userScripts/` and `src/playerScripts/`
 4. **Reload the scene** — deserializes the backup, injecting freshly compiled classes
 5. **Discard old classloaders** — prevents Metaspace leaks (both `URLClassLoader` and `ScriptObjectAdapter.ScriptClassLoader` are refreshed)
 6. **Switch to Game Preview tab** — viewport shows the runtime rendering
 7. **Place the player** — a `PlayerSpawner` creates or moves the player (see PlayerSpawner)
 8. **Start the game loop** — a dedicated thread runs at ~60 FPS
+
+### Saving and Stopping
+
+- **Ctrl+S while playing** does not save: the scene in the editor is the running game, so a message asks you to press Stop first. Changes made while playing are not kept.
+- **⏹ Stop** gives back the scene as it was when Play was pressed, with unsaved edits still marked unsaved, even if the game switched to other scenes.
 
 ### The Game Loop
 

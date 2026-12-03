@@ -191,10 +191,10 @@ Ticks and frames share one lock, `EngineContext.getSceneLock()`. `GameLoopRunner
 
 A scene file is one `Scene` serialized by Gson. Each script is stored as `{"className": "…", "data": {…public fields…}}`, and each color as a `#AARRGGBB` string.
 
-1. **Save.** `Scene.saveScene` calls `SceneSerializer.saveScene`, which runs Gson configured by `ScriptObjectAdapter.createGson` and then clears the scene's dirty flag.
+1. **Save.** `Scene.saveScene` names the scene after its file and calls `SceneSerializer.saveScene`, which runs Gson configured by `ScriptObjectAdapter.createGson` and then clears the scene's dirty flag. A field that points at another component is also written as that component's location (`"refs": {"startButton": "0/2#1"}`: object indexes from the root down, then the component's index on its object), collected by `ComponentReferences`.
 2. **Load, step 1.** Gson rebuilds the object tree. For each script record, `ScriptObjectAdapter` loads the class by name. Classes in `userScripts.*` come from the fresh `.class` files in `bin/`, and all other classes come from the normal classpath.
 3. **Step 2.** `restoreParents()` links each child back to its parent, because the JSON only stores children.
-4. **Step 3.** `CrossReferenceResolver` repairs fields that point at another component, such as `UILabelComponent scoreLabel`. Gson creates detached copies of those, and the resolver replaces them with the real instances from the scene.
+4. **Step 3.** `CrossReferenceResolver` repairs fields that point at another component, such as `UILabelComponent scoreLabel`. Gson creates detached copies of those, and the resolver replaces them with the real instances from the scene: the component at the saved location, or, for files saved before locations were written, the first component whose fields match.
 5. **Step 4.** The cached flat list of objects is cleared so that it is rebuilt on first use.
 
 Scenes are stored as `scenes/*_scene.json`. That pattern is in `.gitignore`, so a fresh clone contains no scenes.

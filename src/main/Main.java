@@ -476,6 +476,7 @@ public class Main {
     // ==========================================
 
     public static void saveSceneAction() {
+        if (refuseSaveWhilePlaying()) return;
         if (activeScene.getFilePath() != null) {
             activeScene.saveScene(activeScene.getFilePath());
             System.out.println("Quick Saved: " + activeScene.getFilePath());
@@ -485,6 +486,7 @@ public class Main {
     }
     
     public static void saveSceneAsAction() {
+        if (refuseSaveWhilePlaying()) return;
         JFileChooser fileChooser = new JFileChooser(System.getProperty("user.dir"));
         fileChooser.setDialogTitle("Select Where to Save Scene");
         
@@ -573,31 +575,26 @@ public class Main {
      *
      * @param filePath Absolute path to the _scene.json file.
      */
+    /**
+     * While the game is playing, the scene in the editor is the running game,
+     * so saving would write the game's state into the scene file. Saving waits
+     * for Stop, which gives the edited scene back.
+     *
+     * @return true when the save was refused
+     */
+    private static boolean refuseSaveWhilePlaying() {
+        if (gp == null || !gp.getPlaySnapshot().isPlaying()) return false;
+        JOptionPane.showMessageDialog(window,
+                "The game is playing. Press Stop, then save.\nChanges made while playing are not kept.",
+                "Save Scene",
+                JOptionPane.INFORMATION_MESSAGE);
+        return true;
+    }
+
     public static void loadSceneFromFile(String filePath) {
         Scene loadedScene = Scene.loadScene(filePath);
         if (loadedScene != null) {
-            // Clear undo/redo history when loading a new scene
-            CommandManager.getInstance().clear();
-            
-            // Replace the active scene
-            setActiveScene(loadedScene);
-            
-            // Wire the editor refresh callback
-            activeScene.setEditorRefreshCallback(() -> editorPanel.markDirty());
-            
-            // Mark editor as dirty so it rebuilds the flat list
-            editorPanel.markDirty();
-
-            // Re‑attach the hierarchy listener to keep the tree in sync
-            activeScene.addListener(new EditorSceneListener(objpl, editorPanel));
-
-            // Refresh the object tree and clear the inspector
-            objpl.RefreshList();
-            pwp.showObject(null);
-
-            // Update the window title to reflect the loaded scene name
-            window.setTitle("Rimach Engine - " + activeScene.getName());
-
+            showSceneInEditor(loadedScene);
             System.out.println("Scene loaded: " + filePath);
         } else {
             // Inform the user that loading failed
@@ -606,6 +603,31 @@ public class Main {
                     "Load Error",
                     JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    /** Makes a scene the one being edited: hierarchy, inspector, viewport and title follow it. */
+    public static void showSceneInEditor(Scene loadedScene) {
+        // Clear undo/redo history when loading a new scene
+        CommandManager.getInstance().clear();
+        
+        // Replace the active scene
+        setActiveScene(loadedScene);
+        
+        // Wire the editor refresh callback
+        activeScene.setEditorRefreshCallback(() -> editorPanel.markDirty());
+        
+        // Mark editor as dirty so it rebuilds the flat list
+        editorPanel.markDirty();
+
+        // Re‑attach the hierarchy listener to keep the tree in sync
+        activeScene.addListener(new EditorSceneListener(objpl, editorPanel));
+
+        // Refresh the object tree and clear the inspector
+        objpl.RefreshList();
+        pwp.showObject(null);
+
+        // Update the window title to reflect the loaded scene name
+        window.setTitle("Rimach Engine - " + activeScene.getName());
     }
 
     public static JTabbedPane getViewportTabs() {
