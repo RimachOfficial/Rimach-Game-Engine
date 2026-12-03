@@ -33,6 +33,7 @@ public class TestPlaytestBugs {
             testSettingsAScriptDoesNotKnowAreKeptOnSave();
             testLightRevealsTheSceneInsteadOfPaintingOverIt();
             testHudTextIsCenteredInItsPanelAndThePanelIsOnScreen();
+            testBuildScriptRebuildsTheUserScripts();
         } catch (Exception e) {
             check(false, "threw " + e);
         } finally {
@@ -142,4 +143,66 @@ public class TestPlaytestBugs {
         check(py0 > 0 && px1 < w - 1, "The HUD panel is fully inside the game view (top edge at y=" + py0 + ")");
     }
 
+    /**
+     * The cause of bugs 2, 3, 4, 6 and 8: bin/ kept scripts compiled by an older
+     * version. {@code ./build.sh --user-scripts} rebuilds them from src/ and
+     * removes compiled scripts whose source is gone.
+     */
+    private void testBuildScriptRebuildsTheUserScripts() throws Exception {
+        File script = new File("build.sh");
+        File classes = new File("build/classes/engine");
+        if (!script.isFile() || !classes.isDirectory() || !onPath("bash") || !onPath("javac")) {
+            results.add("  SKIP: ./build.sh --user-scripts (needs bash, javac and a built engine)");
+            return;
+        }
+        File root = Files.createTempDirectory("user_scripts_build").toFile();
+        try {
+            Files.copy(script.toPath(), new File(root, "build.sh").toPath());
+            for (String link : new String[] { "src", "lib", "build" }) {
+                Files.createSymbolicLink(new File(root, link).toPath(), new File(link).getAbsoluteFile().toPath());
+            }
+            File bin = new File(root, "bin/userScripts");
+            bin.mkdirs();
+            File gone = new File(bin, "ScriptThatWasDeleted.class");
+            File old = new File(bin, "HealthSystem.class");
+            Files.write(gone.toPath(), new byte[] { 1 });
+            Files.write(old.toPath(), new byte[] { 1 });
+
+            for (String flag : new String[] { "--user-scripts", "--user_scripts" }) {
+                Process p = new ProcessBuilder("bash", "build.sh", flag)
+                    .directory(root).redirectErrorStream(true).start();
+                String out = new String(p.getInputStream().readAllBytes());
+                int code = p.waitFor();
+                check(code == 0, "./build.sh " + flag + " succeeds" + (code == 0 ? "" : ": " + out));
+            }
+            check(!gone.exists(), "./build.sh --user-scripts removes compiled scripts whose source is gone");
+            check(old.length() > 1, "./build.sh --user-scripts recompiles the scripts in bin/ from src/");
+            File[] sources = new File("src/userScripts").listFiles((d, n) -> n.endsWith(".java"));
+            int missing = 0;
+            for (File src : sources) {
+                if (!new File(bin, src.getName().replace(".java", ".class")).isFile()) missing++;
+            }
+            check(missing == 0, "./build.sh --user-scripts compiles every user script into bin/ (" + missing + " missing)");
+        } finally {
+            deleteTree(root);
+        }
+    }
+
+    private static boolean onPath(String tool) {
+        String path = System.getenv("PATH");
+        if (path == null) return false;
+        for (String dir : path.split(File.pathSeparator)) {
+            if (new File(dir, tool).canExecute()) return true;
+        }
+        return false;
+    }
+
+    /** Deletes a folder without following its symbolic links. */
+    private static void deleteTree(File f) {
+        if (!Files.isSymbolicLink(f.toPath())) {
+            File[] kids = f.listFiles();
+            if (kids != null) for (File k : kids) deleteTree(k);
+        }
+        f.delete();
+    }
 }

@@ -63,6 +63,7 @@ cd Rimach-Game-Engine
 | **Test only** | `./test.sh --test-only` |
 | **Validate scene JSON** | `./build.sh --validate` |
 | **Clean build** | `./build.sh --clean --run-tests` |
+| **Rebuild user scripts** (after `git pull`) | `./build.sh --user-scripts` |
 | **Run the editor** | `java -cp "build/classes:lib/gson-2.14.0.jar" main.Main` |
 | **Play the demo (Last Light)** | `./run_demo.sh` |
 | **Run a dedicated server** | `./run_server.sh scenes/your_scene.json` |

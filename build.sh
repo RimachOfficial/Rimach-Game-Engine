@@ -9,6 +9,8 @@
 #   ./build.sh --test-only  # Only run tests (skip build)
 #   ./build.sh --clean      # Clean build directory first
 #   ./build.sh --validate   # Only validate JSON scene files
+#   ./build.sh --user-scripts  # Rebuild the editor's compiled scripts in bin/
+#                              # (run after git pull; builds the engine first if needed)
 # =============================================
 
 set -euo pipefail
@@ -64,6 +66,7 @@ SKIP_TESTS=true
 TEST_ONLY=false
 DO_CLEAN=false
 VALIDATE_ONLY=false
+USER_SCRIPTS=false
 
 for arg in "$@"; do
     case "$arg" in
@@ -72,6 +75,7 @@ for arg in "$@"; do
         --test-only)  TEST_ONLY=true ;;
         --clean)      DO_CLEAN=true ;;
         --validate)   VALIDATE_ONLY=true ;;
+        --user-scripts|--user_scripts) USER_SCRIPTS=true ;;
         *)            echo "Unknown argument: $arg"; exit 1 ;;
     esac
 done
@@ -95,7 +99,17 @@ fi
 if $DO_CLEAN; then
     echo "  Mode: Clean build"
 fi
+if $USER_SCRIPTS; then
+    echo "  Mode: Rebuild user scripts in bin/"
+fi
 echo ""
+
+# --user-scripts on its own only rebuilds the scripts, unless the engine
+# hasn't been built yet (the scripts are compiled against it).
+SKIP_MAIN_BUILD=false
+if $USER_SCRIPTS && ! $DO_CLEAN && [ -d "$CLASSES_DIR/engine" ]; then
+    SKIP_MAIN_BUILD=true
+fi
 
 # =============================================
 # VALIDATE JSON SCENE FILES
@@ -157,7 +171,7 @@ fi
 # BUILD
 # =============================================
 
-if ! $TEST_ONLY && ! $VALIDATE_ONLY; then
+if ! $TEST_ONLY && ! $VALIDATE_ONLY && ! $SKIP_MAIN_BUILD; then
     echo -e "${COLOR_YELLOW}[2/5] Setting up build directories...${COLOR_RESET}"
     mkdir -p "$CLASSES_DIR"
     mkdir -p "$ASSETS_DIR/textures"
@@ -235,6 +249,38 @@ if ! $TEST_ONLY && ! $VALIDATE_ONLY; then
 
     # Validate JSON after copying
     validate_scenes
+fi
+
+# =============================================
+# USER SCRIPTS (bin/)
+# =============================================
+# The editor loads userScripts and playerScripts from bin/ before anything
+# else, and only recompiles them there when Play is pressed. After a git pull,
+# bin/ still holds the old scripts, which drop the scene's newer settings when
+# a scene is opened. This rebuilds bin/ from src/ so it matches the code.
+
+SCRIPT_BIN_DIR="bin"
+SCRIPT_PACKAGES=("userScripts" "playerScripts")
+
+if $USER_SCRIPTS; then
+    echo -e "${COLOR_YELLOW}[Scripts] Rebuilding user scripts in $SCRIPT_BIN_DIR/...${COLOR_RESET}"
+    SCRIPT_FILES=()
+    for pkg in "${SCRIPT_PACKAGES[@]}"; do
+        rm -rf "${SCRIPT_BIN_DIR:?}/${pkg:?}"
+        if [ -d "src/$pkg" ]; then
+            while IFS= read -r f; do SCRIPT_FILES+=("$f"); done < <(find "src/$pkg" -maxdepth 1 -name "*.java" | sort)
+        fi
+    done
+    if [ "${#SCRIPT_FILES[@]}" -eq 0 ]; then
+        step_info "No user scripts found"
+    else
+        mkdir -p "$SCRIPT_BIN_DIR"
+        javac -d "$SCRIPT_BIN_DIR" -cp "$CLASSES_DIR:$CLASSPATH" "${SCRIPT_FILES[@]}" 2>&1 || {
+            step_fail "User script compilation failed"
+            exit 1
+        }
+        step_done "User scripts rebuilt in $SCRIPT_BIN_DIR/ (${#SCRIPT_FILES[@]} files)"
+    fi
 fi
 
 # =============================================
