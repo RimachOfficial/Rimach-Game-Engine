@@ -167,6 +167,13 @@ public class TestRunner {
         }
 
         try {
+            runTest("TestInput", TestInput.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestInput failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
+        try {
             runTest("TestDemoGame", TestDemoGame.class, filter);
         } catch (Exception e) {
             System.err.println("ERROR: TestDemoGame failed to run: " + e.getMessage());

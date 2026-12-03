@@ -94,6 +94,7 @@ public class TestDemoGame {
         testHoldingRReloadsOnlyOnce();
         testBestTimeSurvivesR();
         testTheReloadedLevelIsReadyBeforeItIsDrawn();
+        testAQuickTapOfRRestarts();
     }
 
     public List<String> getResults() {
@@ -707,6 +708,21 @@ public class TestDemoGame {
             check(p.game.getGemsTotal() == withScript(p.scene, DemoGem.class).size(),
                 "The reloaded run counts its gems from its first drawn frame");
             p.key(KeyEvent.VK_R, false);
+        } finally {
+            p.stop();
+        }
+    }
+
+    private void testAQuickTapOfRRestarts() {
+        Play p = new Play();
+        try {
+            Scene played = p.scene;
+            // A touch keyboard sends the press and release together, between two frames
+            p.key(KeyEvent.VK_R, true);
+            p.key(KeyEvent.VK_R, false);
+            p.frames(2);
+            check(p.scene != played && p.game.getState() == DemoGame.State.PLAYING,
+                "A quick tap of R, pressed and released between two frames, restarts the level");
         } finally {
             p.stop();
         }

@@ -89,7 +89,6 @@ public class DemoGame implements ScriptObject, ScreenSpaceRenderer, PlayStartLis
     private transient String toast = null;
     private transient float toastTime = 0f;
     private transient float runTime = 0f;
-    private transient boolean restartHeld = false;
 
     // ==========================================
     // SET UP
@@ -144,10 +143,6 @@ public class DemoGame implements ScriptObject, ScreenSpaceRenderer, PlayStartLis
         LightSystem.setAmbientLevel(caveLight);
         Camera cam = Camera.getCurrent();
         if (cam != null) cam.setBounds(0, 0, worldWidth, worldHeight);
-
-        // R may still be held from restarting: only a fresh press restarts again
-        InputManager input = InputManager.getCurrent();
-        restartHeld = input != null && input.isKeyDown(KeyEvent.VK_R);
 
         beginRun();
     }
@@ -239,9 +234,7 @@ public class DemoGame implements ScriptObject, ScreenSpaceRenderer, PlayStartLis
         if (toastTime > 0) toastTime -= dt;
 
         InputManager input = InputManager.getCurrent();
-        boolean restartDown = input != null && input.isKeyDown(KeyEvent.VK_R);
-        if (restartDown && !restartHeld) startOver();
-        restartHeld = restartDown;
+        if (input != null && input.wasKeyPressed(KeyEvent.VK_R)) startOver();
     }
 
     /** R: loads the level again from its file; restarts in place if it has none. */

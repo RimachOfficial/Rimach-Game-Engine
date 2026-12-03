@@ -41,6 +41,7 @@ public final class GameLoopRunner {
             EngineContext.setDeltaSec(dt);
             if (inputManager != null) {
                 InputManager.setCurrent(inputManager);
+                inputManager.beginFrame();
             }
             camera.update();
             SceneUpdater.updateFrame(collisionSystem, scene);
