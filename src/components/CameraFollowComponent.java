@@ -59,6 +59,15 @@ public class CameraFollowComponent implements ScriptObject {
      */
     public float zoom = 0f;
 
+    /**
+     * Keeps the camera inside this rectangle of the world (usually the level's
+     * size). 0 width or height = no limit.
+     */
+    public int boundsX = 0;
+    public int boundsY = 0;
+    public int boundsWidth = 0;
+    public int boundsHeight = 0;
+
     // ==========================================
     // INTERNAL STATE
     // ==========================================
@@ -89,6 +98,11 @@ public class CameraFollowComponent implements ScriptObject {
 
         // Bind the camera's follow target to this GameObject
         cam.setFollowTarget(parent);
+
+        // Keep the view inside the level
+        if (boundsWidth > 0 && boundsHeight > 0) {
+            cam.setBounds(boundsX, boundsY, boundsX + boundsWidth, boundsY + boundsHeight);
+        }
 
         // Snapping on start — teleport the camera to the target instantly
         if (snapOnStart && !hasSnapped) {

@@ -100,20 +100,26 @@ public class GameObject {
      * halving recursion overhead.
      * </p>
      */
+    /** Whether a script of this object runs this frame (not a remote copy, not paused). */
+    private boolean runs(ScriptObject s) {
+        if (engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) return false;
+        return !EngineContext.isGamePaused() || s.runsWhilePaused();
+    }
+
     public void runCombinedPhases() {
         if (!active) return; // an inactive object and everything under it sleeps
         for (ScriptObject s : this.scripts) {
-            if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
+            if (runs(s)) {
                 s.FixedUpdate(this);
             }
         }
         for (ScriptObject s : this.scripts) {
-            if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
+            if (runs(s)) {
                 s.Update(this);
             }
         }
         for (ScriptObject s : this.scripts) {
-            if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
+            if (runs(s)) {
                 s.LateUpdate(this);
             }
         }
@@ -146,7 +152,7 @@ public class GameObject {
     public void runPhaseEarlyUpdate() {
         if (!active) return; // an inactive object and everything under it sleeps
         for (ScriptObject s : this.scripts) {
-            if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
+            if (runs(s)) {
                 s.EarlyUpdate(this);
             }
         }
@@ -159,7 +165,7 @@ public class GameObject {
     public void runPhaseUpdate() {
         if (!active) return; // an inactive object and everything under it sleeps
         for (ScriptObject s : this.scripts) {
-            if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
+            if (runs(s)) {
                 s.Update(this);
             }
         }
@@ -172,7 +178,7 @@ public class GameObject {
     public void runPhaseLateUpdate() {
         if (!active) return; // an inactive object and everything under it sleeps
         for (ScriptObject s : this.scripts) {
-            if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
+            if (runs(s)) {
                 s.LateUpdate(this);
             }
         }
@@ -185,7 +191,7 @@ public class GameObject {
     public void runPhaseFixedUpdate() {
         if (!active) return; // an inactive object and everything under it sleeps
         for (ScriptObject s : this.scripts) {
-            if (!engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) {
+            if (runs(s)) {
                 s.FixedUpdate(this);
             }
         }

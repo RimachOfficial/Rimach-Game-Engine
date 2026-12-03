@@ -174,6 +174,20 @@ public class TestRunner {
         }
 
         try {
+            runTest("TestPauseAndScreenUI", TestPauseAndScreenUI.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestPauseAndScreenUI failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
+        try {
+            runTest("TestShowcaseScripts", TestShowcaseScripts.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestShowcaseScripts failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
+        try {
             runTest("TestDemoGame", TestDemoGame.class, filter);
         } catch (Exception e) {
             System.err.println("ERROR: TestDemoGame failed to run: " + e.getMessage());

@@ -44,6 +44,13 @@ import java.util.List;
  */
 public class UpgradePoint implements ScriptObject {
 
+    /** Draw the REPAIR / REPAIRED box and label. */
+    public boolean showDebug = true;
+
+    /** Animation clips shown while broken and once repaired, if the object has an AnimationComponent. */
+    public String brokenClip = "broken";
+    public String repairedClip = "repaired";
+
     // ==========================================
     // INSPECTOR VARIABLES (auto-synced)
     // ==========================================
@@ -150,6 +157,7 @@ public class UpgradePoint implements ScriptObject {
         if (costFood > 0) inv.remove("food", costFood);
         repaired = true;
         durabilityLeft = durability;
+        showClip(repairedClip);
         applyEffects();
         log("UpgradePoint: " + upgradeId + " REPAIRED (" + targetObjectName + ")");
     }
@@ -232,6 +240,7 @@ public class UpgradePoint implements ScriptObject {
 
     /** Reverses the effect when an upgrade breaks. */
     private void onBreak() {
+        showClip(brokenClip);
         if (targetObjectName == null || targetObjectName.isEmpty()) return;
         String id = upgradeId == null ? "" : upgradeId.toLowerCase();
         GameObject target = findGameObject(targetObjectName);
@@ -288,6 +297,22 @@ public class UpgradePoint implements ScriptObject {
     // HELPERS
     // ==========================================
 
+    /** Plays a clip on this object's AnimationComponent, if it has that clip. */
+    private void showClip(String clip) {
+        GameObject self = parentGo != null ? parentGo : findSelf();
+        if (self == null || clip == null) return;
+        components.AnimationComponent anim = self.GetComponent(components.AnimationComponent.class);
+        if (anim != null && anim.getClip(clip) != null) anim.play(clip);
+    }
+
+    private GameObject findSelf() {
+        if (EngineContext.getActiveScene() == null) return null;
+        for (GameObject go : EngineContext.getActiveScene().getAllGameObjectsFlat()) {
+            if (go.getGameObjectScripts().contains(this)) return parentGo = go;
+        }
+        return null;
+    }
+
     private GameObject findGameObject(String name) {
         if (EngineContext.getActiveScene() == null) return null;
         for (GameObject go : EngineContext.getActiveScene().getAllGameObjectsFlat()) {
@@ -335,6 +360,7 @@ public class UpgradePoint implements ScriptObject {
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
+        if (!showDebug) return;
         int x = parent.getGameObject_XPos();
         int y = parent.getGameObject_YPos();
         if (repaired) {

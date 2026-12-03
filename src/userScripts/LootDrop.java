@@ -26,6 +26,18 @@ import java.awt.Graphics2D;
  */
 public class LootDrop implements ScriptObject {
 
+    /** Draw the "LOOT item xN" label. */
+    public boolean showDebug = true;
+
+    /** Switch the object off once looted (a pickup that disappears). */
+    public boolean removeWhenLooted = false;
+
+    /** Animation clip played once looted (an opened crate), if the object has one. */
+    public String lootedClip = "looted";
+
+    /** How many times this drop has been looted (0 or 1). */
+    public transient int timesLooted = 0;
+
     // ==========================================
     // INSPECTOR VARIABLES (auto-synced)
     // ==========================================
@@ -76,12 +88,37 @@ public class LootDrop implements ScriptObject {
 
         if (inv.add(itemId, quantity)) {
             looted = true;
+            timesLooted++;
+            playLootedEffects(findOwner());
             main.ConsolePanel.writeLine("LootDrop: " + target.Get_GameObjectName() +
                     " picked up " + quantity + "x " + itemId);
         }
     }
 
     /** Player discovery — exact EnemyAI pattern. */
+    private transient GameObject owner;
+
+    /** The looted feedback: the object's sound, particles and looted clip, then hide it if asked. */
+    private void playLootedEffects(GameObject self) {
+        if (self == null) return;
+        components.SFXPlayerComponent sfx = self.GetComponent(components.SFXPlayerComponent.class);
+        if (sfx != null) sfx.trigger = true;
+        components.ParticleEffectComponent fx = self.GetComponent(components.ParticleEffectComponent.class);
+        if (fx != null) fx.emitBurst(self);
+        components.AnimationComponent anim = self.GetComponent(components.AnimationComponent.class);
+        if (anim != null && anim.getClip(lootedClip) != null) anim.play(lootedClip);
+        if (removeWhenLooted) self.setActive(false);
+    }
+
+    private GameObject findOwner() {
+        if (owner != null) return owner;
+        if (EngineContext.getActiveScene() == null) return null;
+        for (GameObject go : EngineContext.getActiveScene().getAllGameObjectsFlat()) {
+            if (go.getGameObjectScripts().contains(this)) return owner = go;
+        }
+        return null;
+    }
+
     private GameObject resolveTriggeringPlayer() {
         if (EngineContext.getActiveScene() == null) return null;
         if (EngineContext.getServerNetwork() != null) {
@@ -94,6 +131,7 @@ public class LootDrop implements ScriptObject {
 
     @Override
     public void FixedUpdate(GameObject parent) {
+        owner = parent;
         // Event-driven via OnTrigger / OnZoneTrigger.
     }
 
@@ -104,6 +142,7 @@ public class LootDrop implements ScriptObject {
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
+        if (!showDebug) return;
         int x = parent.getGameObject_XPos();
         int y = parent.getGameObject_YPos();
         g2.setColor(looted ? new Color(120, 120, 120) : new Color(255, 255, 0, 160));

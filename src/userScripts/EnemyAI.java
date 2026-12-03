@@ -30,6 +30,9 @@ import engine.EngineContext;
  */
 public class EnemyAI implements ScriptObject, PlayStopListener {
 
+    /** Draw the IDLE / WANDER / CHASE label above the enemy. */
+    public boolean showDebug = true;
+
     // ==========================================
     // INSPECTOR VARIABLES
     // ==========================================
@@ -191,6 +194,10 @@ public class EnemyAI implements ScriptObject, PlayStopListener {
     public void FixedUpdate(GameObject parent) {
         deltaSec = EngineContext.getDeltaSec();
         this.gameObject = parent;
+
+        // The dead neither chase nor bite
+        HealthSystem health = parent.GetComponent(HealthSystem.class);
+        if (health != null && health.isDead) return;
 
         // Lazy init tilemap
         if (!tilemapReady) {
@@ -503,8 +510,10 @@ public class EnemyAI implements ScriptObject, PlayStopListener {
                 stateColor = Color.BLUE;
                 break;
         }
-        g2.setColor(stateColor);
-        g2.drawString(stateLabel, x - 15, y - 25);
+        if (showDebug) {
+            g2.setColor(stateColor);
+            g2.drawString(stateLabel, x - 15, y - 25);
+        }
 
         if (showDetectionRadius) {
             g2.setColor(new Color(255, 0, 0, 30));
@@ -663,6 +672,11 @@ public class EnemyAI implements ScriptObject, PlayStopListener {
         int totalX = moveX + Math.round(sepX);
         int totalY = moveY + Math.round(sepY);
         if (totalX == 0 && totalY == 0) return;
+        if (totalX != 0) {
+            // Face the way we walk
+            components.SpriteComponent sprite = parent.GetComponent(components.SpriteComponent.class);
+            if (sprite != null) sprite.flipX = totalX < 0;
+        }
 
         engine.CollisionSystem cs = EngineContext.getCollisionSystem();
         if (cs != null) {

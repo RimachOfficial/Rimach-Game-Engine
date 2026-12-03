@@ -84,9 +84,10 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
                 
                 // First, try loading from the filesystem (bin/ directory) for hot-reload
                 try {
-                    String path = "bin/" + name.replace('.', '/') + ".class";
-                    File file = new File(path);
-                    if (file.exists()) {
+                    String dir = scriptClassDir;
+                    File file = dir == null || dir.isEmpty() ? null
+                            : new File(dir, name.replace('.', '/') + ".class");
+                    if (file != null && file.exists()) {
                         byte[] bytes = Files.readAllBytes(file.toPath());
                         // Define the class fresh from the new bytes
                         return defineClass(name, bytes, 0, bytes.length);
@@ -112,6 +113,24 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
      * deserialization picks up the latest bytecode.
      */
     public static void reloadClassLoader() {
+        ScriptClassLoader.reload();
+    }
+
+    /** Folder the editor compiles scripts into (hot reload); empty = always use the built classes. */
+    private static volatile String scriptClassDir = "bin";
+
+    /** @return the folder scripts are hot-reloaded from */
+    public static String getScriptClassDir() {
+        return scriptClassDir;
+    }
+
+    /**
+     * Sets the folder scripts are hot-reloaded from, and starts a fresh class
+     * loader. Tests set it to "" so scenes they load use the classes they
+     * were built with.
+     */
+    public static void setScriptClassDir(String dir) {
+        scriptClassDir = dir;
         ScriptClassLoader.reload();
     }
 

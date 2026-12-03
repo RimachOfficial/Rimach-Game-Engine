@@ -226,6 +226,13 @@ public class SurvivalHUDScript implements ScriptObject, ScreenSpaceRenderer {
     // CONTENT
     // ==========================================
 
+    /** The text of each line the HUD shows for this scene, top to bottom. */
+    public List<String> lineTexts(Scene scene) {
+        List<String> out = new ArrayList<>();
+        for (HudLine line : buildLines(scene)) out.add(line.text);
+        return out;
+    }
+
     private static List<HudLine> buildLines(Scene scene) {
         List<HudLine> lines = new ArrayList<>();
 
@@ -275,6 +282,36 @@ public class SurvivalHUDScript implements ScriptObject, ScreenSpaceRenderer {
             lines.add(new HudLine("Wave " + getInt(nm, "waveBudget")
                     + "   Fuel " + getInt(nm, "fuelLeft")
                     + "   Ammo " + getInt(nm, "ammoLeft"), Color.WHITE));
+        }
+
+        // ---- The player: health and what they carry ----
+        GameObject player = scene.findGameObject("Player");
+        if (player != null) {
+            ScriptObject hs = scriptOn(player, "userScripts.HealthSystem");
+            if (hs != null) {
+                int hp = getInt(hs, "currentHealth");
+                int max = Math.max(1, getInt(hs, "maxHealth"));
+                Color c = hp * 3 < max ? color(dangerHex) : hp * 3 < max * 2 ? color(warnHex) : color(goodHex);
+                lines.add(new HudLine("Health " + hp + "/" + max, c));
+            }
+            ScriptObject inv = scriptOn(player, "userScripts.InventorySystem");
+            Field itemsField = inv != null ? field(inv, "items") : null;
+            Field qtyField = inv != null ? field(inv, "quantities") : null;
+            if (itemsField != null && qtyField != null) {
+                try {
+                    String[] items = (String[]) itemsField.get(inv);
+                    int[] qty = (int[]) qtyField.get(inv);
+                    StringBuilder bag = new StringBuilder();
+                    for (int i = 0; i < items.length && i < qty.length; i++) {
+                        if (items[i] == null || qty[i] <= 0) continue;
+                        if (bag.length() > 0) bag.append("   ");
+                        bag.append(items[i]).append(' ').append(qty[i]);
+                    }
+                    lines.add(new HudLine("Bag: " + (bag.length() == 0 ? "empty" : bag), Color.WHITE));
+                } catch (ReflectiveOperationException | ClassCastException ignored) {
+                    // not an inventory we can read
+                }
+            }
         }
 
         // ---- Objective ----
@@ -417,6 +454,13 @@ public class SurvivalHUDScript implements ScriptObject, ScreenSpaceRenderer {
      * engine package, which is always loaded by the app class loader), so the
      * caller can read fields reflectively regardless of the script's own loader.
      */
+    private static ScriptObject scriptOn(GameObject go, String className) {
+        for (ScriptObject script : go.getGameObjectScripts()) {
+            if (script != null && className.equals(script.getClass().getName())) return script;
+        }
+        return null;
+    }
+
     private static ScriptObject findScript(Scene scene, String className) {
         for (GameObject go : scene.getAllGameObjectsFlat()) {
             for (ScriptObject script : go.getGameObjectScripts()) {

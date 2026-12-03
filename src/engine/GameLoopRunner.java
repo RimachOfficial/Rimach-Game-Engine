@@ -45,8 +45,10 @@ public final class GameLoopRunner {
             }
             camera.update();
             SceneUpdater.updateFrame(collisionSystem, scene);
-            TimerManager.update();
-            ScreenShake.update();
+            if (!EngineContext.isGamePaused()) {
+                TimerManager.update();
+                ScreenShake.update();
+            }
             AudioManager.processPendingSFX();
             // A scene a script asked for replaces this one between frames
             return SceneLoader.applyPending(scene, collisionSystem);
@@ -134,6 +136,8 @@ public final class GameLoopRunner {
             loop.stop();
         }
         SceneLoader.reset();
+        EngineContext.setGamePaused(false);
+        LightSystem.setAmbientLevel(1f);
         ParallelRenderer.playStopped();
         engine.particles.ParticleSimulator.setPaused(false);
         ParticleEmitter.clear();

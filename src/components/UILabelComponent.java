@@ -1,6 +1,8 @@
 package components;
 
 import engine.GameObject;
+import engine.Scene;
+import engine.ScreenSpaceRenderer;
 import engine.ScriptObject;
 import engine.math.ColorUtils;
 import java.awt.Color;
@@ -9,7 +11,29 @@ import java.awt.Graphics2D;
 import engine.EditorHooks;
 import engine.TypewriterEffect;
 
-public class UILabelComponent implements ScriptObject {
+public class UILabelComponent implements ScriptObject, ScreenSpaceRenderer {
+
+    /** Sit on the screen (laid out in game pixels) instead of in the world. */
+    public boolean screenSpace = false;
+
+    private transient GameObject owner;
+
+    @Override
+    public boolean runsWhilePaused() { return true; }
+
+    @Override
+    public void renderScreenSpace(Scene scene, Graphics2D g2, int viewX, int viewY, int viewW, int viewH) {
+        if (!screenSpace) return;
+        if (owner == null) owner = ScreenUI.findOwner(scene, this);
+        if (owner == null) return;
+        Graphics2D g = ScreenUI.open(g2, viewX, viewY, viewW, viewH);
+        try {
+            draw(g, owner);
+        } finally {
+            g.dispose();
+        }
+    }
+
     
     // =========================================================================
     // Editor Fields (These get serialized to JSON scene)
@@ -29,6 +53,7 @@ public class UILabelComponent implements ScriptObject {
     
     @Override
     public void Update(GameObject parent) {
+        owner = parent;
         if (!effectStarted) {
             effectStarted = true;
             // Start typewriter effect in editor Game Preview tab only.
@@ -45,6 +70,10 @@ public class UILabelComponent implements ScriptObject {
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
+        if (ScreenUI.drawsInWorld(screenSpace)) draw(g2, parent);
+    }
+
+    private void draw(Graphics2D g2, GameObject parent) {
         // Reset lifecycle in Editor view. Standalone never touches main.Main.
         if (EditorHooks.isSceneEditorVisible()) {
             effectStarted = false;

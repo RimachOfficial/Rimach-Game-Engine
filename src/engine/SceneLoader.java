@@ -129,6 +129,8 @@ public final class SceneLoader {
             ? played.getFilePath() : source);
 
         ScriptHooks.notifyPlayStopped(played);
+        EngineContext.setGamePaused(false);
+        LightSystem.setAmbientLevel(1f);   // each scene starts in daylight; its scripts set their own light
         PlayerSpawning.prepareLocalPlay(loaded);
         EngineContext.initialize(cs, loaded);
         ScriptHooks.notifyPlayStarted(loaded);

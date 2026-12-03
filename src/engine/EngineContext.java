@@ -71,6 +71,26 @@ public final class EngineContext {
         ParallelRenderer.sceneLoaded(scene);
     }
 
+    private static volatile boolean gamePaused = false;
+
+    /**
+     * Pauses or resumes the game from a script, say for a pause menu. While
+     * paused, only scripts whose {@link ScriptObject#runsWhilePaused()} is true
+     * are updated; game timers, screen shake and particles stand still.
+     * Frames keep being drawn.
+     *
+     * @param paused true to pause, false to resume
+     */
+    public static void setGamePaused(boolean paused) {
+        gamePaused = paused;
+        engine.particles.ParticleSimulator.setPaused(paused);
+    }
+
+    /** @return {@code true} while a script has the game paused */
+    public static boolean isGamePaused() {
+        return gamePaused;
+    }
+
     /** Returns the current collision system, or {@code null} if not initialised. */
     public static CollisionSystem getCollisionSystem() {
         return collisionSystem;

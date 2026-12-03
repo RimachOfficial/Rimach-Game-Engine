@@ -197,6 +197,8 @@ public class StandalonePlayer {
         final boolean resolvedServer = serverMode;
         final String resolvedConnect = connectAddress;
         engine.EngineSettings.configureForStandalone(resolvedAssets);
+        // A standalone game plays the scripts it was built with, never an old copy the editor compiled into bin/
+        engine.ScriptObjectAdapter.setScriptClassDir("");
 
         if (resolvedServer) {
             // === Dedicated server mode (no window) ===

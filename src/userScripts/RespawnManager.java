@@ -48,6 +48,12 @@ import java.util.Map;
  */
 public class RespawnManager implements ScriptObject {
 
+    /** Draw the altar status text at the manager's position. */
+    public boolean showDebug = true;
+
+    /** Name of the player object in a standalone game (no server). */
+    public String playerObjectName = "Player";
+
     // ==========================================
     // INSPECTOR VARIABLES (auto-synced)
     // ==========================================
@@ -178,14 +184,7 @@ public class RespawnManager implements ScriptObject {
 
     /** Finds the spirit whose player GameObject was added first. */
     private GameObject findOldestSpirit() {
-        List<GameObject> players = new ArrayList<>();
-        if (EngineContext.getActiveScene() != null) {
-            for (GameObject go : EngineContext.getActiveScene().GetGameObjects()) {
-                if (go.Get_GameObjectName().startsWith("ClientPlayer_")) {
-                    players.add(go);
-                }
-            }
-        }
+        List<GameObject> players = gatherServerPlayers();
         // Scene order is authoritative-enough for "oldest first".
         for (GameObject p : players) {
             if (spiritState.containsKey(p.Get_GameObjectName())) {
@@ -206,14 +205,7 @@ public class RespawnManager implements ScriptObject {
             spiritCount = 0;
             return;
         }
-        List<GameObject> players = new ArrayList<>();
-        if (EngineContext.getActiveScene() != null) {
-            for (GameObject go : EngineContext.getActiveScene().GetGameObjects()) {
-                if (go.Get_GameObjectName().startsWith("ClientPlayer_")) {
-                    players.add(go);
-                }
-            }
-        }
+        List<GameObject> players = gatherServerPlayers();
         int revived = 0;
         for (GameObject p : players) {
             String key = p.Get_GameObjectName();
@@ -241,6 +233,7 @@ public class RespawnManager implements ScriptObject {
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
+        if (!showDebug) return;
         int x = parent.getGameObject_XPos();
         int y = parent.getGameObject_YPos();
         g2.setColor(permanentDeath ? new Color(80, 80, 80) : new Color(255, 80, 80));
@@ -254,9 +247,18 @@ public class RespawnManager implements ScriptObject {
     // HELPERS
     // ==========================================
 
+    /**
+     * The players: every {@code ClientPlayer_*} on a server, or the one
+     * {@link #playerObjectName} object in a standalone game.
+     */
     private List<GameObject> gatherServerPlayers() {
         List<GameObject> players = new ArrayList<>();
         if (EngineContext.getActiveScene() == null) return players;
+        if (EngineContext.getServerNetwork() == null) {
+            GameObject p = GameObject.Find(playerObjectName);
+            if (p != null) players.add(p);
+            return players;
+        }
         for (GameObject go : EngineContext.getActiveScene().GetGameObjects()) {
             if (go.Get_GameObjectName().startsWith("ClientPlayer_")) {
                 players.add(go);

@@ -28,6 +28,9 @@ import java.util.List;
  */
 public class TriggerZone implements ScriptObject {
 
+    /** Draw the zone's circle and label (turn off in a finished game). */
+    public boolean showDebug = true;
+
     // ==========================================
     // INSPECTOR VARIABLES (auto-synced)
     // ==========================================
@@ -106,7 +109,7 @@ public class TriggerZone implements ScriptObject {
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
         // Client-local HUD / editor highlight — reads the synced `active` field.
-        if (!active) return;
+        if (!active || !showDebug) return;
         int x = parent.getGameObject_XPos();
         int y = parent.getGameObject_YPos();
         int r = (int) radius;

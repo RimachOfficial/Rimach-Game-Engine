@@ -4,6 +4,7 @@ import engine.EditorHooks;
 import components.UIColliderComponent;
 import engine.GameObject;
 import engine.Scene;
+import engine.SceneLoader;
 import engine.ScriptObject;
 import java.awt.Color;
 import java.awt.Graphics2D;
@@ -35,6 +36,14 @@ import engine.EngineContext;
  */
 public class SceneSwitcher implements ScriptObject {
 
+    /** Draw the pulsing EXIT portal. Turn off when the exit has its own sprite. */
+    public boolean showPortal = true;
+
+    /** A button that loads the target scene when clicked (optional). */
+    public components.UIButtonComponent button;
+
+    private transient boolean buttonWired = false;
+
     // ==========================================
     // INSPECTOR VARIABLES
     // ==========================================
@@ -61,6 +70,10 @@ public class SceneSwitcher implements ScriptObject {
 
     @Override
     public void Update(GameObject parent) {
+        if (button != null && !buttonWired) {
+            buttonWired = true;
+            button.addClickListener(this::loadNextScene);
+        }
         if (hasTriggered) return;
 
         // ---------------------------------------------------------------
@@ -81,7 +94,7 @@ public class SceneSwitcher implements ScriptObject {
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
-        if (hasTriggered) return;
+        if (hasTriggered || !showPortal) return;
 
         int x = parent.getGameObject_XPos();
         int y = parent.getGameObject_YPos();
@@ -148,39 +161,26 @@ public class SceneSwitcher implements ScriptObject {
             }
         }
 
-        // Load the target scene
-        ConsolePanel.writeLine("SceneSwitcher: Loading scene '" + targetScenePath + "'...");
-        Scene loadedScene = Scene.loadScene(targetScenePath);
-
-        if (loadedScene != null) {
-            // Update EngineContext with the new scene
-            engine.EngineContext.initialize(engine.EngineContext.getCollisionSystem(), loadedScene);
-            
-            // Refresh editor panels only when running inside the editor.
-            // Guarded with EditorHooks so a standalone JVM never initializes
-            // main.Main (which can deadlock against Swing's AWTTreeLock).
-            if (EditorHooks.isEditorActive()) {
-                try {
-                    if (Main.objpl != null) {
-                        Main.objpl.RefreshList();
-                    }
-                    if (Main.pwp != null) {
-                        Main.pwp.showObject(null);
-                    }
-                    if (Main.editorPanel != null) {
-                        Main.editorPanel.markDirty();
-                        Main.editorPanel.repaint();
-                    }
-                } catch (Exception ignored) {
-                    // Silently skip — we're in standalone mode without editor classes
-                }
-            }
-
-            ConsolePanel.writeLine("SceneSwitcher: Scene loaded successfully!");
-        } else {
+        // Load the target scene. The game loop swaps it in after this frame,
+        // and the window (editor game tab or standalone player) shows it.
+        if (!new java.io.File(targetScenePath).isFile()) {
             ConsolePanel.writeLine("SceneSwitcher: FAILED to load scene '" + targetScenePath + "'.");
             hasTriggered = false; // Allow retry
+            return;
         }
+        ConsolePanel.writeLine("SceneSwitcher: Loading scene '" + targetScenePath + "'...");
+        hasTriggered = true;
+        SceneLoader.requestLoad(targetScenePath);
+    }
+
+    /**
+     * Sent by {@link ExtractionManager} on the same object when extraction
+     * ends: loads the target scene (say, the ending).
+     *
+     * @param result "win" or "loss"
+     */
+    public void OnExtractionComplete(String result) {
+        loadNextScene();
     }
 
     @Override

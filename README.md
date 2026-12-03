@@ -64,7 +64,7 @@ cd Rimach-Game-Engine
 | **Validate scene JSON** | `./build.sh --validate` |
 | **Clean build** | `./build.sh --clean --run-tests` |
 | **Run the editor** | `java -cp "build/classes:lib/gson-2.14.0.jar" main.Main` |
-| **Play the demo** | `./run_demo.sh` |
+| **Play the demo (Last Light)** | `./run_demo.sh` |
 | **Run a dedicated server** | `./run_server.sh scenes/your_scene.json` |
 | **Run a networked client** | `./run_client.sh scenes/your_scene.json [server_address]` |
 
@@ -72,20 +72,36 @@ cd Rimach-Game-Engine
 
 ### Try the demo
 
-**Ember Cave** is a small single-player game that ships with the engine. Collect all 10 gems in a dark cave while slimes chase you, then escape through the portal that opens once the last gem is found.
+**Last Light** is a single-player night-survival level that ships with the engine. A rescue helicopter is waiting on the far side of a zombie-filled town: answer the radio, find the crashed ground team, open the east gate, light the flare on the helipad and get on board before the horde gets you. Night falls every few minutes, and the zombies come for anyone outside the camp.
 
  - Play it on its own with `./run_demo.sh`, or open `scenes/DEMO_scene.json` in the editor and press **Play**.
- - Controls: **WASD / arrow keys** move, **Space** dashes (the meter refills), **R** restarts.
- - It shows the engine's main systems working together:
-   - The cave is a `TilemapComponent` (`assets/tilemap_configs/ember_cave.json`): a floor layer and a solid wall layer, editable in the Tilemap Editor.
-   - The hero, gems, slimes, torches and portal are `SpriteComponent`s animated by `AnimationComponent` clips from the sprite sheets in `assets/textures/demo` (slicing configs for the Sprite Sheet Editor are in `assets/slicing_configs`).
-   - A `PlayerSpawner` creates the player from `assets/prefabs/DemoHero.prefab.json`.
-   - Collisions use move-and-slide against the tilemap's walls, and triggers handle gems, slimes and the portal. A collected gem switches its object off, which hides it and its light and collider.
-   - Lighting: a dark ambient level, flickering torches, and the walls casting shadows.
-   - Particles and screen shake on pickups and hits.
-   - A camera that follows the player and stays inside the level.
-   - A screen-space HUD with hearts, gems, a timer and a dash meter.
- - The game's scripts are in `src/demo`, and `testScripts/TestDemoGame` checks its rules.
+ - Controls: **WASD / arrow keys** move, **Shift** sprints, **Space / left click** shoots, **Esc** opens the pause menu, **R** restarts.
+ - It is built only from the engine's components and the scripts in `src/userScripts` (no demo-only code), and shows every engine feature except networking:
+
+| Feature | Where you see it |
+|---|---|
+| Layered tilemap with solid walls (`TilemapComponent`) | The town: a ground layer and a solid layer of houses, fences and hedges (`assets/tilemap_configs/last_light.json`) |
+| Sprites and animation (`SpriteComponent`, `AnimationComponent`) | Survivor and zombies walking, crates that show when they're empty, barricades and the floodlight that change when repaired, burning barrels, the radio, the flare, the helicopter's rotor |
+| Player spawner (`PlayerSpawner`) | The player is the spawner's child in the camp |
+| Movement and collisions (`CollisionSystem`, `UIColliderComponent`) | Walking and sliding along walls, bullets stopping at walls, the locked east gate |
+| Input (`InputManager`) | WASD, Shift, Space, mouse clicks, Esc, R |
+| Object pools (`ObjectPool`) | The gun fires bullets from a pool of sleeping bullets (`PlayerController` + `BulletController`); `NightManager` keeps its zombies in a pool off the map too |
+| Enemy AI and pathfinding (`EnemyAI`) | Zombies that wander, chase around houses, wake when you get close (dormant ones) and come at gunfire |
+| Health, damage and screen shake (`HealthSystem`, `ScreenShake`) | Zombie health bars, getting bitten shakes the screen |
+| Inventory and loot (`InventorySystem`, `LootDrop`, `TriggerZone`) | Crates of materials and food, medicine bags that disappear when taken |
+| Upgrades (`UpgradePoint`) | Spend materials on barbed-wire barricades, the camp floodlight and the gate lock |
+| Day and night (`NightManager`, `DayNightCycle`, `LightSystem`) | Dusk, night waves, dawn; the town goes dark and the lights matter |
+| Lights and shadows (`LightComponent`) | The player's light, street lamps (one flickers), burning barrels, the floodlight, the flare; walls and the gate cast shadows |
+| Particles (`ParticleEffectComponent`) | Muzzle flash, loot sparkles, fire embers, wreck smoke, flare sparks |
+| Sound (`SFXPlayerComponent`, `MusicPlayerComponent`) | Gunshots, loot chimes, the music loop (`assets/audio/demo`) |
+| Story and dialogue (`StoryManager`, `UIChatBoxComponent`, `TypewriterEffect`) | Radio messages typed out in the story box |
+| Respawning (`RespawnManager`) | Die and you come back at dawn, or revive at the altar with medicine and food |
+| Screen-space UI and HUD (`UILabelComponent`, `UIButtonComponent`, `UIShapeComponent`, `SurvivalHUDScript`) | The main menu, the HUD with day, wave, health, bag and objective |
+| Pause (`MenuController`) | Esc pauses the game behind the menu; Start, Resume and Quit buttons; the title drops in with an easing bounce |
+| Scene loading (`SceneLoader`, `SceneSwitcher`, `ExtractionManager`) | R reloads the level; boarding the helicopter loads `scenes/DEMO_ending_scene.json`, whose Play Again button loads the town again |
+| Camera (`CameraFollowComponent`) | Follows the player and stays inside the town |
+
+ - `testScripts/TestDemoGame` plays both scenes through, and `testScripts/TestShowcaseScripts` checks the scripts it is built from.
 
 ---
 

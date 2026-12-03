@@ -2,6 +2,8 @@ package components;
 
 import engine.GameObject;
 import engine.InputManager;
+import engine.Scene;
+import engine.ScreenSpaceRenderer;
 import engine.ScriptObject;
 import engine.math.ColorUtils;
 import java.awt.Color;
@@ -10,7 +12,7 @@ import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.event.MouseEvent;
 
-public class UIButtonComponent implements ScriptObject {
+public class UIButtonComponent implements ScriptObject, ScreenSpaceRenderer {
     
     // ==========================================
     // INSPECTOR VARIABLES
@@ -32,12 +34,27 @@ public class UIButtonComponent implements ScriptObject {
     public transient boolean isHovered = false;
     public transient boolean isPressed = false;
 
+    /** Sit on the screen (laid out in game pixels) instead of in the world. */
+    public boolean screenSpace = false;
+
+    private transient boolean clicked = false;
+    private transient GameObject owner;
+
+    /** @return {@code true} in the frame the button was clicked (once per click) */
+    public boolean wasClicked() { return clicked; }
+
+    @Override
+    public boolean runsWhilePaused() { return true; }
+
     @Override
     public void Update(GameObject parent) {
+        owner = parent;
         InputManager input = InputManager.getCurrent();
-        
-        int mouseX = input.getMouseX();
-        int mouseY = input.getMouseY();
+        clicked = false;
+        if (input == null) return;
+
+        int mouseX = ScreenUI.mouseX(input, screenSpace);
+        int mouseY = ScreenUI.mouseY(input, screenSpace);
         int px = parent.getGameObject_XPos() + offsetX;
         int py = parent.getGameObject_YPos() + offsetY;
         
@@ -45,22 +62,62 @@ public class UIButtonComponent implements ScriptObject {
         isHovered = (mouseX >= px && mouseX <= px + width && mouseY >= py && mouseY <= py + height);
         
         // 2. Check Click State (MouseEvent.BUTTON1 is Left-Click)
-        if (isHovered && input.isMouseDown(MouseEvent.BUTTON1)) {
-            if (!isPressed) {
-                isPressed = true;
-                onClick(); 
-            }
-        } else {
-            isPressed = false;
+        // A click is a press that happened over the button, however quick
+        if (isHovered && input.wasMousePressed(MouseEvent.BUTTON1)) {
+            clicked = true;
+            onClick();
         }
+        isPressed = isHovered && input.isMouseDown(MouseEvent.BUTTON1);
+    }
+
+    private transient java.util.List<Runnable> clickListeners;
+
+    /**
+     * Calls {@code listener} whenever the button is clicked, in the frame of the click.
+     *
+     * @param listener what to do on a click
+     */
+    public void addClickListener(Runnable listener) {
+        if (listener == null) return;
+        if (clickListeners == null) clickListeners = new java.util.concurrent.CopyOnWriteArrayList<>();
+        clickListeners.add(listener);
+    }
+
+    /** Removes a listener added with {@link #addClickListener}. */
+    public void removeClickListener(Runnable listener) {
+        if (clickListeners != null) clickListeners.remove(listener);
     }
 
     private void onClick() {
-        System.out.println("Button Clicked: " + text);
+        if (clickListeners != null) {
+            for (Runnable r : clickListeners) r.run();
+        }
     }
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
+        if (ScreenUI.drawsInWorld(screenSpace)) draw(g2, parent);
+    }
+
+    @Override
+    public void renderScreenSpace(Scene scene, Graphics2D g2, int viewX, int viewY, int viewW, int viewH) {
+        if (!screenSpace) return;
+        GameObject parent = owner(scene);
+        if (parent == null) return;
+        Graphics2D g = ScreenUI.open(g2, viewX, viewY, viewW, viewH);
+        try {
+            draw(g, parent);
+        } finally {
+            g.dispose();
+        }
+    }
+
+    private GameObject owner(Scene scene) {
+        if (owner == null) owner = ScreenUI.findOwner(scene, this);
+        return owner;
+    }
+
+    private void draw(Graphics2D g2, GameObject parent) {
         int x = parent.getGameObject_XPos() + offsetX;
         int y = parent.getGameObject_YPos() + offsetY;
 

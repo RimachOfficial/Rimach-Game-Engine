@@ -52,6 +52,13 @@ import java.util.List;
  */
 public class NightManager implements ScriptObject {
 
+    /** Night wave size: baseWave + wavePerNight x the night number (capped by the pool). */
+    public int baseWave = 20;
+    public int wavePerNight = 10;
+
+    /** Draw the phase, timer and wave text at the manager's position. */
+    public boolean showDebug = true;
+
     // ==========================================
     // PHASE CONSTANTS (mirrored in HUD)
     // ==========================================
@@ -226,7 +233,8 @@ public class NightManager implements ScriptObject {
 
         if (!initialized) {
             initialized = true;
-            if (phase != PHASE_DAY || timeLeft <= 0f) {
+            // A day longer than dayLength means the timer still holds an old default
+            if (phase != PHASE_DAY || timeLeft <= 0f || timeLeft > dayLength) {
                 phase = PHASE_DAY;
                 timeLeft = dayLength;
                 isNight = false;
@@ -239,6 +247,9 @@ public class NightManager implements ScriptObject {
 
         // M9 — flare countdown ticks in EVERY phase (flare may be lit at any time).
         updateFlareSurge(delta, parent);
+
+        // The dead go back into the pool, by day as well as by night
+        updateCorpseSweep();
 
         switch (phase) {
             case PHASE_DAY:
@@ -259,7 +270,6 @@ public class NightManager implements ScriptObject {
                 break;
 
             case PHASE_NIGHT:
-                updateNightCorpseSweep();
                 updateOutsideHunt(delta);
                 if (timeLeft <= 0f) {
                     phase = PHASE_RECOVERY;
@@ -428,12 +438,13 @@ public class NightManager implements ScriptObject {
     // CORPSE SWEEP
     // ==========================================
 
-    private void updateNightCorpseSweep() {
+    private void updateCorpseSweep() {
         for (GameObject z : poolZombies) {
             HealthSystem hs = z.GetComponent(HealthSystem.class);
             if (hs != null && hs.isDead && z.getGameObject_XPos() != hiddenX) {
                 z.setGameObject_XPos(hiddenX);
                 z.setGameObject_YPos(hiddenY);
+                dayRovers.remove(z);
             }
         }
     }
@@ -443,7 +454,7 @@ public class NightManager implements ScriptObject {
         phase = PHASE_NIGHT;
         timeLeft = nightLength;
         isNight = true;
-        waveBudget = 20 + currentNight * 10;
+        waveBudget = baseWave + currentNight * wavePerNight;
         fuelLeft = Math.max(0, fuelLeft - fuelPerNight);
         ammoLeft = Math.max(0, ammoLeft - ammoPerNight);
         // M7 escalation — spawn points creep closer each night.
@@ -472,6 +483,7 @@ public class NightManager implements ScriptObject {
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
+        if (!showDebug) return;
         int x = parent.getGameObject_XPos();
         int y = parent.getGameObject_YPos();
         g2.setColor(isNight ? new Color(20, 20, 60) : new Color(255, 220, 120));

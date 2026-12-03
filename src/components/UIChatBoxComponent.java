@@ -1,6 +1,8 @@
 package components;
 
 import engine.GameObject;
+import engine.Scene;
+import engine.ScreenSpaceRenderer;
 import engine.ScriptObject;
 import engine.math.ColorUtils;
 import java.awt.BasicStroke;
@@ -11,7 +13,43 @@ import java.awt.Graphics2D;
 import engine.EditorHooks;
 import engine.TypewriterEffect;
 
-public class UIChatBoxComponent implements ScriptObject {
+public class UIChatBoxComponent implements ScriptObject, ScreenSpaceRenderer {
+
+    /** Sit on the screen (laid out in game pixels) instead of in the world. */
+    public boolean screenSpace = false;
+
+    private transient GameObject owner;
+
+    @Override
+    public boolean runsWhilePaused() { return true; }
+
+    private transient javax.swing.Timer typing;
+
+    /**
+     * Shows new text, typed out a character at a time.
+     *
+     * @param text what the box says now
+     */
+    public void say(String text) {
+        fullText = text != null ? text : "";
+        effectStarted = true;
+        if (typing != null) typing.stop();
+        typing = TypewriterEffect.start(fullText, shown -> currentText = shown);
+    }
+
+    @Override
+    public void renderScreenSpace(Scene scene, Graphics2D g2, int viewX, int viewY, int viewW, int viewH) {
+        if (!screenSpace) return;
+        if (owner == null) owner = ScreenUI.findOwner(scene, this);
+        if (owner == null) return;
+        Graphics2D g = ScreenUI.open(g2, viewX, viewY, viewW, viewH);
+        try {
+            draw(g, owner);
+        } finally {
+            g.dispose();
+        }
+    }
+
     
     // ==========================================
     // INSPECTOR VARIABLES
@@ -34,32 +72,33 @@ public class UIChatBoxComponent implements ScriptObject {
 
     @Override
     public void Update(GameObject parent) {
+        owner = parent;
         if (!effectStarted) {
             effectStarted = true;
             // Only run the typewriter effect in the editor's Game Preview tab.
             // Guard with EditorHooks so a standalone JVM never initializes
             // main.Main (which deadlocks against Swing's AWTTreeLock on the
             // first render of a networked client window).
-            if (EditorHooks.isGamePreviewVisible()) {
-                TypewriterEffect.start(fullText, shown -> currentText = shown);
+            if (EditorHooks.isSceneEditorVisible()) {
+                currentText = fullText;
             } else {
-                currentText = fullText; // Show full text immediately in standalone
+                say(fullText);   // type it out while playing, in the editor and standalone
             }
         }
     }
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
+        if (ScreenUI.drawsInWorld(screenSpace)) draw(g2, parent);
+    }
+
+    private void draw(Graphics2D g2, GameObject parent) {
         // Reset lifecycle in Editor view. Standalone never touches main.Main.
         if (EditorHooks.isSceneEditorVisible()) {
             effectStarted = false;
             currentText = fullText;
-        } else if (!EditorHooks.isEditorActive()) {
-            // Standalone mode: ensure text is set
-            if (currentText == null || currentText.isEmpty()) {
-                currentText = fullText;
-            }
         }
+        if (currentText == null) currentText = "";
 
         int x = parent.getGameObject_XPos() + offsetX;
         int y = parent.getGameObject_YPos() + offsetY;

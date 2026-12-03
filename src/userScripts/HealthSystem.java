@@ -32,6 +32,12 @@ import java.awt.Graphics2D;
  */
 public class HealthSystem implements ScriptObject, engine.net.ServerReplicated {
 
+    /** Draw the "current / max" numbers over the health bar. */
+    public boolean showDebug = true;
+
+    /** Draw the health bar above the object. */
+    public boolean showBar = true;
+
     @Override
     public String debugState() {
         return "Health[current=" + currentHealth + "/" + maxHealth + "]";
@@ -47,6 +53,9 @@ public class HealthSystem implements ScriptObject, engine.net.ServerReplicated {
     
     /** RGB flash color during invincibility frames. */
     public String flashHexColor = "#FF0000";
+
+    /** How hard the screen shakes when this object is hurt (0 = not at all). */
+    public float shakeOnHit = 0f;
 
     /** Horizontal offset for the health bar UI. */
     public int uiOffsetX = 0;
@@ -113,6 +122,7 @@ public class HealthSystem implements ScriptObject, engine.net.ServerReplicated {
             */
 
         // --- Draw health bar above the object ---
+        if (!showBar) return;
         int barWidth = 50;
         int barHeight = 6;
         int barX = parent.getGameObject_XPos() + uiOffsetX;
@@ -138,8 +148,10 @@ public class HealthSystem implements ScriptObject, engine.net.ServerReplicated {
         g2.drawRect(barX, barY, barWidth, barHeight);
 
         // Health text
-        g2.setColor(Color.WHITE);
-        g2.drawString(currentHealth + " / " + maxHealth, barX, barY - 2);
+        if (showDebug) {
+            g2.setColor(Color.WHITE);
+            g2.drawString(currentHealth + " / " + maxHealth, barX, barY - 2);
+        }
     }
 
     // ==========================================
@@ -158,6 +170,7 @@ public class HealthSystem implements ScriptObject, engine.net.ServerReplicated {
 
         currentHealth = Math.max(0, currentHealth - amount);
         main.ConsolePanel.writeLine("HealthSystem: Took " + amount + " damage. HP: " + currentHealth + "/" + maxHealth);
+        if (shakeOnHit > 0f) engine.ScreenShake.shake(shakeOnHit, 0.25f);
 
         // Trigger invincibility frames
         if (invincibilityDuration > 0f && isAlive()) {

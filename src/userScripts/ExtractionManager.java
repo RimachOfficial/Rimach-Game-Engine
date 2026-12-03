@@ -33,6 +33,9 @@ import java.util.Map;
  */
 public class ExtractionManager implements ScriptObject {
 
+    /** Draw the extraction status text at the manager's position. */
+    public boolean showDebug = true;
+
     // ==========================================
     // INSPECTOR VARIABLES (auto-synced)
     // ==========================================
@@ -234,6 +237,7 @@ public class ExtractionManager implements ScriptObject {
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
+        if (!showDebug) return;
         int x = parent.getGameObject_XPos();
         int y = parent.getGameObject_YPos();
         g2.setColor(extractionActive ? new Color(80, 255, 120) : new Color(160, 160, 160));

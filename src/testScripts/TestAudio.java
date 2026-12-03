@@ -43,6 +43,7 @@ public class TestAudio {
         // Shutdown
         testShutdown_DoesNotThrow();
         testShutdown_Twice();
+        testSoundsAfterShutdownAreIgnored();
 
         results.add("Passed: " + passed + "/" + (passed + failed));
     }
@@ -185,6 +186,19 @@ public class TestAudio {
             results.add("  PASS: shutdown() called twice does not throw"); passed++;
         } catch (Exception e) {
             results.add("  FAIL: shutdown() called twice threw " + e.getClass().getSimpleName()); failed++;
+        }
+    }
+
+    /** A script that plays a sound after the audio system shut down must not crash the game. */
+    private void testSoundsAfterShutdownAreIgnored() {
+        try {
+            AudioManager.shutdown();
+            AudioManager.playSFX("assets/audio/demo/loot.wav", 1f);
+            AudioManager.preload("assets/audio/demo/shot.wav");
+            AudioManager.playSFX("assets/audio/demo/shot.wav", 1f);
+            results.add("  PASS: Sounds played after shutdown are ignored"); passed++;
+        } catch (Exception e) {
+            results.add("  FAIL: Sounds played after shutdown threw " + e.getClass().getSimpleName()); failed++;
         }
     }
 }

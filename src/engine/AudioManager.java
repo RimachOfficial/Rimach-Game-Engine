@@ -158,7 +158,8 @@ public final class AudioManager {
         Future<SfxData> future = pendingLoads.get(path);
         if (future == null) {
             // No load in flight — submit one.
-            future = loader.submit(() -> loadSFXData(path));
+            future = submitLoad(path);
+            if (future == null) return;   // audio has shut down
             Future<SfxData> existing = pendingLoads.putIfAbsent(path, future);
             if (existing != null) {
                 // Another thread beat us, cancel ours and use theirs
@@ -229,6 +230,7 @@ public final class AudioManager {
         if (effective <= 0f || muted) return;
 
         // Offload blocking Clip allocation to the player thread.
+        if (sfxPlayer.isShutdown()) return;   // audio has shut down
         sfxPlayer.execute(() -> {
             try {
                 long frameLen = data.format.getFrameSize() > 0
@@ -469,8 +471,8 @@ public final class AudioManager {
         // Already loading?
         if (pendingLoads.containsKey(path)) return;
 
-        Future<SfxData> future = loader.submit(() -> loadSFXData(path));
-        pendingLoads.put(path, future);
+        Future<SfxData> future = submitLoad(path);
+        if (future != null) pendingLoads.put(path, future);
     }
 
     /**
@@ -485,6 +487,15 @@ public final class AudioManager {
         }
         pendingLoads.clear();
         pendingPlayRequests.clear();
+    }
+
+    /** Queues a load on the loader thread; {@code null} once audio has shut down. */
+    private static Future<SfxData> submitLoad(String path) {
+        try {
+            return loader.submit(() -> loadSFXData(path));
+        } catch (java.util.concurrent.RejectedExecutionException e) {
+            return null;
+        }
     }
 
     /**

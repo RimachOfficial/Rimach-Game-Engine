@@ -35,13 +35,13 @@ public final class CrossReferenceResolver {
         if (objects == null) return;
         for (GameObject obj : objects) {
             for (ScriptObject script : obj.getGameObjectScripts()) {
-                resolveFieldsForScript(script, obj, scene);
+                resolveFieldsForScript(script, scene);
             }
             resolveRecursive(scene, obj.getChildren());
         }
     }
 
-    private static void resolveFieldsForScript(ScriptObject script, GameObject owner, Scene scene) {
+    private static void resolveFieldsForScript(ScriptObject script, Scene scene) {
         Field[] fields = script.getClass().getFields();
         for (Field field : fields) {
             if (!ScriptObject.class.isAssignableFrom(field.getType())) continue;
@@ -52,7 +52,7 @@ public final class CrossReferenceResolver {
                 if (detachedValue == null) continue;
 
                 Class<?> targetType = detachedValue.getClass();
-                ScriptObject realComponent = findMatchingComponent(scene, targetType, detachedValue, owner);
+                ScriptObject realComponent = findMatchingComponent(scene, targetType, detachedValue, script);
 
                 if (realComponent != null) {
                     field.set(script, realComponent);
@@ -64,27 +64,24 @@ public final class CrossReferenceResolver {
     }
 
     private static ScriptObject findMatchingComponent(Scene scene, Class<?> targetType,
-                                                       ScriptObject detachedCopy, GameObject owner) {
-        return findMatchingRecursive(scene.GetGameObjects(), targetType, detachedCopy, owner);
+                                                       ScriptObject detachedCopy, ScriptObject referrer) {
+        return findMatchingRecursive(scene.GetGameObjects(), targetType, detachedCopy, referrer);
     }
 
     private static ScriptObject findMatchingRecursive(ArrayList<GameObject> objects,
-                                                       Class<?> targetType, ScriptObject detachedCopy, GameObject owner) {
+                                                       Class<?> targetType, ScriptObject detachedCopy, ScriptObject referrer) {
         if (objects == null) return null;
         for (GameObject obj : objects) {
-            if (obj == owner) {
-                ScriptObject found = findMatchingRecursive(obj.getChildren(), targetType, detachedCopy, owner);
-                if (found != null) return found;
-                continue;
-            }
+            // Components on the referrer's own object count too; only the referrer itself is skipped
             for (ScriptObject script : obj.getGameObjectScripts()) {
+                if (script == referrer) continue;
                 if (targetType.isInstance(script)) {
                     if (fieldsMatch(script, detachedCopy)) {
                         return script;
                     }
                 }
             }
-            ScriptObject found = findMatchingRecursive(obj.getChildren(), targetType, detachedCopy, owner);
+            ScriptObject found = findMatchingRecursive(obj.getChildren(), targetType, detachedCopy, referrer);
             if (found != null) return found;
         }
         return null;

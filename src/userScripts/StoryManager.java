@@ -24,6 +24,17 @@ import java.awt.Graphics2D;
  */
 public class StoryManager implements ScriptObject {
 
+    /** Chat box that speaks each stage's line (optional). */
+    public components.UIChatBoxComponent dialogBox;
+
+    /** What the chat box says at each quest stage, by stage number (optional). */
+    public String[] stageLines = new String[0];
+
+    /** Draw the stage and objective text at the manager's position. */
+    public boolean showDebug = true;
+
+    private transient int spokenStage = -1;
+
     /** Canonical objectives in stage order. */
     public static final String[] OBJECTIVES = {
         "Find the radio",
@@ -63,6 +74,7 @@ public class StoryManager implements ScriptObject {
         if (n <= questStage) return;
         questStage = n;
         activeObjective = OBJECTIVES[n];
+        speak();
 
         // Stage 3 ("Call for extraction") opens the helipad: the extraction
         // manager becomes active only once the story has reached the end-game.
@@ -125,6 +137,7 @@ public class StoryManager implements ScriptObject {
 
     @Override
     public void FixedUpdate(GameObject parent) {
+        if (spokenStage != questStage) speak();
         // Event-driven via SetQuestStage / OnTrigger.
     }
 
@@ -135,12 +148,22 @@ public class StoryManager implements ScriptObject {
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
+        if (!showDebug) return;
         int x = parent.getGameObject_XPos();
         int y = parent.getGameObject_YPos();
         g2.setColor(Color.WHITE);
         g2.drawString("Stage " + questStage, x, y);
         g2.setColor(new Color(255, 220, 120));
         g2.drawString(activeObjective, x, y + 14);
+    }
+
+    /** Says the current stage's line in the chat box, once per stage. */
+    private void speak() {
+        spokenStage = questStage;
+        if (dialogBox == null || stageLines == null) return;
+        if (questStage < 0 || questStage >= stageLines.length) return;
+        String line = stageLines[questStage];
+        if (line != null && !line.isEmpty()) dialogBox.say(line);
     }
 
     @Override

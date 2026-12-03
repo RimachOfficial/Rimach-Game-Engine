@@ -91,6 +91,13 @@ public interface ScriptObject {
     default int getExecutionOrder() { return 0; }
 
     /**
+     * Whether this script keeps updating while the game is paused
+     * ({@link EngineContext#setGamePaused(boolean)}). Menus and UI return true;
+     * game scripts keep the default, false.
+     */
+    default boolean runsWhilePaused() { return false; }
+
+    /**
      * Render priority. Lower values render first (behind).
      * Default is 0.
      * @return render order (negative = behind, positive = in front)

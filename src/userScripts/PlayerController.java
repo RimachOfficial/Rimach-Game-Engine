@@ -1,13 +1,21 @@
 package userScripts;
 
+import components.AnimationComponent;
+import components.ParticleEffectComponent;
+import components.SFXPlayerComponent;
+import components.SpriteComponent;
 import engine.EngineContext;
 import engine.GameObject;
 import engine.InputManager;
+import engine.ObjectPool;
 import engine.ScriptObject;
 import engine.TimerManager;
 import java.awt.Color;
 import java.awt.Graphics2D;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
 import main.ConsolePanel;
 
@@ -20,8 +28,34 @@ import main.ConsolePanel;
  *   - Sprint modifier (hold Shift)
  *   - On-screen status info
  *   - Timer-based messages
+ *   - Shooting (Space or left click) from an ObjectPool of BulletController objects,
+ *     with the player's SFXPlayerComponent as the gun sound and its
+ *     ParticleEffectComponent as the muzzle flash
+ *   - Driving an AnimationComponent (idle / walk clips) and facing the way it walks
  */
 public class PlayerController implements ScriptObject {
+
+    /** Draw the "Player" / "SPRINTING" text above the player. */
+    public boolean showLabel = true;
+
+    /**
+     * Name prefix of the bullets the gun fires. The scene holds them, switched
+     * off, and they form the gun's pool. Empty = no gun.
+     */
+    public String bulletPrefix = "";
+
+    /** Name prefix of what bullets damage. */
+    public String bulletTarget = "Enemy";
+
+    /** How far in front of the player a bullet starts, in pixels (clear of the player's collider). */
+    public int muzzleDistance = 20;
+
+    /** Seconds between shots. */
+    public float fireCooldown = 0.2f;
+
+    /** Animation clips played while standing and walking (if the object has an AnimationComponent). */
+    public String idleClip = "idle";
+    public String walkClip = "walk";
 
     // ==========================================
     // INSPECTOR VARIABLES
@@ -34,6 +68,13 @@ public class PlayerController implements ScriptObject {
     // RUNTIME STATE
     // ==========================================
     private transient boolean welcomeSent = false;
+
+    // Facing direction (last direction moved), used to aim the gun
+    private transient int faceX = 1, faceY = 0;
+    private transient boolean moving = false;
+    private transient float fireTimer = 0f;
+    private transient ObjectPool<GameObject> gun;
+    private transient final Deque<GameObject> inFlight = new ArrayDeque<>();
 
     @Override
     public void EarlyUpdate(GameObject parent) {
@@ -51,7 +92,16 @@ public class PlayerController implements ScriptObject {
         // COLLISION & PHYSICS — runs in FixedUpdate before Update
         // ---------------------------------------------------------------
         InputManager input = InputManager.getCurrent();
+        moving = false;
         if (input == null) return;
+        fireTimer -= EngineContext.getDeltaSec();
+        HealthSystem health = parent.GetComponent(HealthSystem.class);
+        if (health != null && health.isDead) return;   // the dead don't walk or shoot
+
+        if (!bulletPrefix.isEmpty()
+                && (input.wasKeyPressed(KeyEvent.VK_SPACE) || input.wasMousePressed(MouseEvent.BUTTON1))) {
+            shoot(parent);
+        }
 
         // Determine current speed (sprint if Shift held)
         boolean sprinting = input.isKeyDown(KeyEvent.VK_SHIFT);
@@ -65,6 +115,9 @@ public class PlayerController implements ScriptObject {
         if (input.isKeyDown(KeyEvent.VK_DOWN) || input.isKeyDown(KeyEvent.VK_S))  dy = currentSpeed;
 
         if (dx == 0 && dy == 0) return;
+        moving = true;
+        faceX = Integer.signum(dx);
+        faceY = Integer.signum(dy);
 
         // Move with per-axis slide against tilemap and entities — handled by engine
         engine.CollisionSystem cs = EngineContext.getCollisionSystem();
@@ -88,7 +141,69 @@ public class PlayerController implements ScriptObject {
 
     @Override
     public void Update(GameObject parent) {
-        // Gameplay logic — collision is handled in FixedUpdate
+        // Look: walk/idle clip, and face the way we last walked
+        AnimationComponent anim = parent.GetComponent(AnimationComponent.class);
+        if (anim != null) {
+            String clip = moving ? walkClip : idleClip;
+            if (clip != null && !clip.equals(anim.currentClip) && anim.getClip(clip) != null) {
+                anim.play(clip);
+            }
+        }
+        SpriteComponent sprite = parent.GetComponent(SpriteComponent.class);
+        if (sprite != null && faceX != 0) {
+            sprite.flipX = faceX < 0;
+        }
+    }
+
+    // ==========================================
+    // GUN
+    // ==========================================
+
+    /** Fires one bullet from the pool the way the player faces. */
+    private void shoot(GameObject parent) {
+        if (fireTimer > 0f) return;
+        ObjectPool<GameObject> pool = gun();
+        if (pool == null) return;
+        GameObject bullet = pool.request();
+        BulletController bc = bullet != null ? bullet.GetComponent(BulletController.class) : null;
+        if (bc == null) return;
+        fireTimer = fireCooldown;
+        inFlight.remove(bullet);
+        inFlight.addLast(bullet);
+        bullet.setGameObject_XPos(parent.getGameObject_XPos() + faceX * muzzleDistance);
+        bullet.setGameObject_YPos(parent.getGameObject_YPos() + faceY * muzzleDistance);
+        bc.fire(faceX, faceY, bulletTarget, parent, b -> {
+            inFlight.remove(b);
+            gun.returnObject(b);
+        });
+        // Gun sound and a muzzle flash, if the player has them
+        SFXPlayerComponent sfx = parent.GetComponent(SFXPlayerComponent.class);
+        if (sfx != null) sfx.trigger = true;
+        ParticleEffectComponent flash = parent.GetComponent(ParticleEffectComponent.class);
+        if (flash != null) flash.emitDirectional(bullet, (float) Math.atan2(faceY, faceX), 0.6f);
+    }
+
+    /**
+     * The gun's pool: the scene's bullets, all asleep at first. When every
+     * bullet is in flight, the oldest one is fired again.
+     */
+    private ObjectPool<GameObject> gun() {
+        if (gun != null) return gun;
+        if (EngineContext.getActiveScene() == null) return null;
+        gun = new ObjectPool<>(() -> {
+            GameObject oldest = inFlight.pollFirst();
+            if (oldest != null) {
+                BulletController bc = oldest.GetComponent(BulletController.class);
+                if (bc != null) bc.reset();
+            }
+            return oldest;
+        });
+        for (GameObject o : EngineContext.getActiveScene().getAllGameObjectsFlat()) {
+            if (o.Get_GameObjectName().startsWith(bulletPrefix) && o.GetComponent(BulletController.class) != null) {
+                gun.returnObject(o);
+            }
+        }
+        return gun;
     }
 
     @Override
@@ -99,6 +214,7 @@ public class PlayerController implements ScriptObject {
 
     @Override
     public void Render(Graphics2D g2, GameObject parent) {
+        if (!showLabel) return;
         g2.setColor(labelColor);
         g2.drawString("Player", parent.getGameObject_XPos() - 10, parent.getGameObject_YPos() - 25);
 

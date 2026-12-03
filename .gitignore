@@ -8,8 +8,11 @@ assets/**/*.wav
 *_scene.json
 # The demo scene and its art ship with the engine
 !scenes/DEMO_scene.json
+!scenes/DEMO_ending_scene.json
 !assets/textures/demo/
 !assets/textures/demo/*.png
+!assets/audio/demo/
+!assets/audio/demo/*.wav
 *.txt
 play_backup_scene.json
 
@@ -23,7 +26,7 @@ assets/tilemaps/*
 !assets/tilemaps/.gitkeep
 assets/tilemap_configs/*
 !assets/tilemap_configs/.gitkeep
-!assets/tilemap_configs/ember_cave.json
+!assets/tilemap_configs/last_light.json
 
 # =========================================
 # Java compilation output
