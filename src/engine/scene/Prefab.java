@@ -54,7 +54,7 @@ public final class Prefab {
         try {
             String json = new String(Files.readAllBytes(file.toPath()), StandardCharsets.UTF_8);
             GameObject obj = ScriptObjectAdapter.createGson().fromJson(json, GameObject.class);
-            if (obj != null) linkChildren(obj);
+            if (obj != null) HierarchyUtils.linkChildren(obj);
             return obj;
         } catch (IOException | RuntimeException e) {
             engine.EngineLog.info("Prefab: could not load " + path + ": " + e.getMessage());
@@ -75,13 +75,5 @@ public final class Prefab {
         if (direct.isFile()) return direct;
         File inDir = new File(EngineSettings.prefabsDir, direct.getName());
         return inDir.isFile() ? inDir : null;
-    }
-
-    private static void linkChildren(GameObject parent) {
-        for (GameObject child : parent.getChildren()) {
-            child.setParent(parent);
-            Scene.attachFollowParentTransform(child);
-            linkChildren(child);
-        }
     }
 }

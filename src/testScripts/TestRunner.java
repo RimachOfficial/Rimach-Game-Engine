@@ -153,6 +153,13 @@ public class TestRunner {
         }
 
         try {
+            runTest("TestPlayerSpawner", TestPlayerSpawner.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestPlayerSpawner failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
+        try {
             runTest("TestActiveObjects", TestActiveObjects.class, filter);
         } catch (Exception e) {
             System.err.println("ERROR: TestActiveObjects failed to run: " + e.getMessage());

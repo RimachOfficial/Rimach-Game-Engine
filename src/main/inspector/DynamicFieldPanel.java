@@ -243,6 +243,42 @@ public final class DynamicFieldPanel {
             return;
         }
 
+        // A spawner's prefab gets a Browse... button with the prefab open dialog
+        if (field.getName().equals("playerPrefab") && field.getType() == String.class) {
+            JTextField fieldInput = new JTextField();
+            try {
+                Object value = field.get(selectedScript);
+                fieldInput.setText(value != null ? value.toString() : "");
+            } catch (IllegalAccessException e) {
+                return;
+            }
+            attachSubmitBehavior(fieldInput, field, selectedScript);
+
+            JPanel filePickerPanel = new JPanel(new BorderLayout(4, 0));
+            filePickerPanel.setBackground(Color.DARK_GRAY);
+            filePickerPanel.add(fieldInput, BorderLayout.CENTER);
+
+            JButton browseBtn = new JButton("Browse...");
+            browseBtn.setFont(browseBtn.getFont().deriveFont((float) SettingsManager.getScaledSize(10)));
+            browseBtn.addActionListener(evt -> {
+                String stored = main.PrefabFileChooser.choosePrefab(targetPanel);
+                if (stored != null) {
+                    fieldInput.setText(stored);
+                    try {
+                        field.set(selectedScript, stored);
+                    } catch (Exception ex) {
+                        ex.printStackTrace();
+                    }
+                    if (Main.activeScene != null) Main.activeScene.markDirty();
+                }
+            });
+            filePickerPanel.add(browseBtn, BorderLayout.EAST);
+
+            targetPanel.add(fieldLabel);
+            targetPanel.add(filePickerPanel);
+            return;
+        }
+
         // Special case: texturePath fields get a file-picker button to the textures dir
         if (field.getName().equals("texturePath") && field.getType() == String.class) {
             JTextField fieldInput = new JTextField();

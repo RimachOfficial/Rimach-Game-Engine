@@ -120,6 +120,9 @@ public final class MenuBarManager {
             java.awt.event.KeyEvent.VK_D, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         duplicateItem.addActionListener(e -> Main.duplicateSelectedObject());
 
+        JMenuItem savePrefabItem = new JMenuItem("Save as Prefab...");
+        savePrefabItem.addActionListener(e -> Main.savePrefabAction());
+
         editMenu.add(copyItem);
         editMenu.add(cutItem);
         editMenu.addSeparator();
@@ -127,6 +130,8 @@ public final class MenuBarManager {
         editMenu.add(pasteSiblingItem);
         editMenu.addSeparator();
         editMenu.add(duplicateItem);
+        editMenu.addSeparator();
+        editMenu.add(savePrefabItem);
         return editMenu;
     }
 

@@ -2,26 +2,19 @@ package testScripts;
 
 import components.PlayerSpawner;
 import components.ParticleEffectComponent;
-import components.UIColliderComponent;
-import components.UIShapeComponent;
 import engine.Camera;
 import engine.CollisionSystem;
 import engine.EngineContext;
 import engine.EngineSettings;
 import engine.GameLoop;
-import engine.GameLoopRunner;
 import engine.GameObject;
-import engine.PlayerSpawning;
 import engine.Scene;
 import engine.SceneListener;
 import engine.commands.CommandManager;
 import engine.commands.MoveObjectCommand;
 import engine.net.ClientNetworkManager;
-import engine.net.NetworkIdentity;
 import engine.net.PacketBuffer;
-import engine.net.ServerNetworkManager;
 import engine.particles.ParticleSimulator;
-import engine.scene.Prefab;
 import engine.timing.FramePacer;
 import engine.timing.FramePacing;
 import engine.timing.ParkNanosPacer;
@@ -49,7 +42,6 @@ import java.util.regex.Pattern;
  *   <li>a network client waits for the server's join answer without spinning</li>
  *   <li>the particle thread only runs while there are particles to simulate on screen</li>
  *   <li>the editor's scene view repaints only when something changes</li>
- *   <li>players spawn at PlayerSpawner objects, also when no player is placed</li>
  * </ul>
  */
 public class TestEventDriven {
@@ -94,15 +86,7 @@ public class TestEventDriven {
         testCommandsAnnounceWhenApplied();
         testEditorRepaintsAfterEditUndoAndRedo();
 
-        // 5. Player spawner
-        testPrefabRoundTrip();
-        testSpawnerCreatesMissingPlayer();
-        testSpawnerMovesPlacedPlayer();
-        testNoSpawnerLeavesSceneAlone();
-        testPlayStartSpawnsPlayer();
-        testServerSpawnsAtSpawners();
-        testServerSpawnFallbacks();
-        testServerUsesSpawnerPrefabWithoutPlacedPlayer();
+        // 5. Player spawner: see TestPlayerSpawner
 
         results.add("Passed: " + passed + "/" + (passed + failed));
     }
@@ -566,192 +550,8 @@ public class TestEventDriven {
     }
 
     // ==========================================
-    // 5. PLAYER SPAWNER
-    // ==========================================
-
-    private File writePlayerPrefab() throws java.io.IOException {
-        GameObject player = new GameObject(0, 0, "Hero");
-        UIShapeComponent body = new UIShapeComponent();
-        body.hexColor = "#3366FF";
-        player.Add_Script(body);
-        NetworkIdentity id = new NetworkIdentity();
-        id.isLocalPlayer = true;
-        player.Add_Script(id);
-        UIColliderComponent col = new UIColliderComponent();
-        col.width = 32;
-        col.height = 32;
-        player.Add_Script(col);
-        player.addChild(new GameObject(0, -20, "HeroLabel"));
-        File file = File.createTempFile("hero", ".prefab.json");
-        file.deleteOnExit();
-        Prefab.save(player, file);
-        return file;
-    }
-
-    private Scene sceneWithSpawner(String prefabPath, int x, int y) {
-        Scene scene = new Scene();
-        GameObject spawnObj = new GameObject(x, y, "Spawn");
-        PlayerSpawner spawner = new PlayerSpawner();
-        spawner.playerPrefab = prefabPath;
-        spawnObj.Add_Script(spawner);
-        scene.Add_GameObjects(spawnObj);
-        return scene;
-    }
-
-    private void testPrefabRoundTrip() {
-        try {
-            File file = writePlayerPrefab();
-            GameObject a = Prefab.instantiate(file.getPath());
-            GameObject b = Prefab.instantiate(file.getPath());
-            check(a != null && b != null && a != b, "A prefab makes a new object each time");
-            check(a != null && "Hero".equals(a.Get_GameObjectName()) && a.GetComponent(UIColliderComponent.class) != null
-                    && a.GetComponent(UIColliderComponent.class).width == 32 && a.getChildren().size() == 1,
-                "A prefab keeps the object's scripts, field values and children");
-        } catch (Exception e) {
-            check(false, "Prefab round trip: " + e);
-        }
-    }
-
-    private void testSpawnerCreatesMissingPlayer() {
-        try {
-            File prefab = writePlayerPrefab();
-            Scene scene = sceneWithSpawner(prefab.getPath(), 300, 220);
-            GameObject player = PlayerSpawning.prepareLocalPlay(scene);
-            check(player != null && player.getGameObject_XPos() == 300 && player.getGameObject_YPos() == 220,
-                "A spawner creates the player at its position when the scene has none");
-            check(PlayerSpawning.findLocalPlayer(scene) == player, "The spawned player is the scene's local player");
-            PlayerSpawning.prepareLocalPlay(scene);
-            check(countNamed(scene, "Hero") == 1, "Preparing play again doesn't spawn a second player");
-        } catch (Exception e) {
-            check(false, "Spawner creates player: " + e);
-        }
-    }
-
-    private void testSpawnerMovesPlacedPlayer() {
-        try {
-            File prefab = writePlayerPrefab();
-            Scene scene = sceneWithSpawner(prefab.getPath(), 640, 90);
-            GameObject placed = Prefab.instantiate(prefab.getPath());
-            placed.setGameObject_XPos(10);
-            placed.setGameObject_YPos(10);
-            scene.Add_GameObjects(placed);
-            GameObject player = PlayerSpawning.prepareLocalPlay(scene);
-            check(player == placed && placed.getGameObject_XPos() == 640 && placed.getGameObject_YPos() == 90,
-                "A spawner moves a player already placed in the scene to the spawn point");
-
-            Scene keep = sceneWithSpawner(prefab.getPath(), 640, 90);
-            keep.GetGameObjects().get(0).GetComponent(PlayerSpawner.class).movePlacedPlayer = false;
-            GameObject placed2 = Prefab.instantiate(prefab.getPath());
-            placed2.setGameObject_XPos(10);
-            keep.Add_GameObjects(placed2);
-            PlayerSpawning.prepareLocalPlay(keep);
-            check(placed2.getGameObject_XPos() == 10, "With movePlacedPlayer off, a placed player stays where it is");
-        } catch (Exception e) {
-            check(false, "Spawner moves player: " + e);
-        }
-    }
-
-    private void testNoSpawnerLeavesSceneAlone() {
-        Scene scene = new Scene();
-        GameObject p = new GameObject(77, 88, "Player");
-        scene.Add_GameObjects(p);
-        PlayerSpawning.prepareLocalPlay(scene);
-        check(scene.GetGameObjects().size() == 1 && p.getGameObject_XPos() == 77,
-            "Without a spawner, play starts with the scene as it was placed");
-    }
-
-    private void testPlayStartSpawnsPlayer() {
-        try {
-            File prefab = writePlayerPrefab();
-            Scene scene = sceneWithSpawner(prefab.getPath(), 150, 160);
-            CollisionSystem cs = new CollisionSystem();
-            EngineContext.initialize(cs, scene);
-            GameLoop loop = GameLoopRunner.start(new Camera(200, 200), cs, scene, null, () -> {}, null, null);
-            try {
-                GameObject player = PlayerSpawning.findLocalPlayer(scene);
-                check(player != null && countNamed(scene, "Hero") == 1,
-                    "Pressing Play spawns the player at the spawner");
-            } finally {
-                GameLoopRunner.stop(loop, null);
-            }
-        } catch (Exception e) {
-            check(false, "Play spawns player: " + e);
-        }
-    }
-
-    private void testServerSpawnsAtSpawners() {
-        try {
-            File prefab = writePlayerPrefab();
-            Scene scene = sceneWithSpawner(prefab.getPath(), 500, 100);
-            GameObject second = new GameObject(900, 400, "Spawn2");
-            second.Add_Script(new PlayerSpawner());
-            scene.Add_GameObjects(second);
-            GameObject placed = Prefab.instantiate(prefab.getPath());
-            scene.Add_GameObjects(placed);
-
-            ServerNetworkManager server = new ServerNetworkManager();
-            server.stripUnsyncedComponentsFromScene(scene);
-            float[] p1 = server.getSpawnPoint(1);
-            float[] p2 = server.getSpawnPoint(2);
-            float[] p3 = server.getSpawnPoint(3);
-            check(p1[0] == 500 && p1[1] == 100 && p2[0] == 900 && p2[1] == 400 && p3[0] == 500,
-                "The server hands out spawn points from the scene's spawners in turn");
-            GameObject spawned = server.spawnPlayer(scene, 2);
-            check(spawned.getGameObject_XPos() == 900 && spawned.getGameObject_YPos() == 400,
-                "A joining player appears at its spawn point on the server");
-            float[] exact = server.getAuthoritativePosition(2);
-            check(exact != null && exact[0] == 900f && exact[1] == 400f,
-                "The server's exact position starts at the spawn point, so the player doesn't glide from (400, 300)");
-        } catch (Exception e) {
-            check(false, "Server spawners: " + e);
-        }
-    }
-
-    private void testServerSpawnFallbacks() {
-        Scene scene = new Scene();
-        GameObject template = new GameObject(250, 260, "Player");
-        NetworkIdentity id = new NetworkIdentity();
-        id.isLocalPlayer = true;
-        template.Add_Script(id);
-        scene.Add_GameObjects(template);
-        ServerNetworkManager server = new ServerNetworkManager();
-        server.stripUnsyncedComponentsFromScene(scene);
-        float[] p = server.getSpawnPoint(1);
-        check(p[0] == 250 && p[1] == 260, "Without spawners, players spawn where the scene's player was placed");
-
-        ServerNetworkManager empty = new ServerNetworkManager();
-        empty.stripUnsyncedComponentsFromScene(new Scene());
-        float[] d = empty.getSpawnPoint(1);
-        check(d[0] == engine.GameConfig.DEFAULT_SPAWN_X && d[1] == engine.GameConfig.DEFAULT_SPAWN_Y,
-            "Without spawners or a placed player, players spawn at GameConfig's default point");
-    }
-
-    private void testServerUsesSpawnerPrefabWithoutPlacedPlayer() {
-        try {
-            File prefab = writePlayerPrefab();
-            Scene scene = sceneWithSpawner(prefab.getPath(), 120, 130);
-            ServerNetworkManager server = new ServerNetworkManager();
-            server.stripUnsyncedComponentsFromScene(scene);
-            GameObject spawned = server.spawnPlayer(scene, 1);
-            UIColliderComponent col = spawned.GetComponent(UIColliderComponent.class);
-            check(col != null && col.width == 32,
-                "With no player placed, the server builds players from the spawner's prefab");
-        } catch (Exception e) {
-            check(false, "Server spawner prefab: " + e);
-        }
-    }
-
-    // ==========================================
     // HELPERS
     // ==========================================
-
-    private static int countNamed(Scene scene, String prefix) {
-        int n = 0;
-        for (GameObject o : scene.getCachedFlatList()) {
-            if (o.Get_GameObjectName().startsWith(prefix) && !o.Get_GameObjectName().startsWith(prefix + "Label")) n++;
-        }
-        return n;
-    }
 
     private static List<File> javaFiles(File dir) {
         List<File> out = new ArrayList<>();

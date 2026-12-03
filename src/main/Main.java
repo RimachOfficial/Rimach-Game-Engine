@@ -362,6 +362,9 @@ public class Main {
         duplicateItem.setAccelerator(javax.swing.KeyStroke.getKeyStroke(
             java.awt.event.KeyEvent.VK_D, java.awt.event.InputEvent.CTRL_DOWN_MASK));
         duplicateItem.addActionListener(e -> duplicateSelectedObject());
+
+        JMenuItem savePrefabItem = new JMenuItem("Save as Prefab...");
+        savePrefabItem.addActionListener(e -> savePrefabAction());
         
         editMenu.add(copyItem);
         editMenu.add(cutItem);
@@ -370,6 +373,8 @@ public class Main {
         editMenu.add(pasteSiblingItem);
         editMenu.addSeparator();
         editMenu.add(duplicateItem);
+        editMenu.addSeparator();
+        editMenu.add(savePrefabItem);
         
         menuBar.add(editMenu);
         
@@ -507,6 +512,15 @@ public class Main {
             activeScene.saveScene(path);
             JOptionPane.showMessageDialog(window, "Scene saved successfully as:\n" + new File(path).getName());
         }
+    }
+
+    /**
+     * Saves the selected object (with its children) as a prefab, through the
+     * prefab save dialog. Used by Edit &gt; Save as Prefab... and the
+     * hierarchy's right-click menu.
+     */
+    public static void savePrefabAction() {
+        PrefabFileChooser.savePrefab(window, activeScene != null ? activeScene.getSelectedObject() : null);
     }
 
     public static void openSceneAction() {

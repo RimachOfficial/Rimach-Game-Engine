@@ -325,19 +325,19 @@ public class ServerNetworkManager {
     }
 
     /**
-     * Reads the scene's spawners once, and builds the player template from a
-     * spawner's prefab when no player is placed in the scene.
+     * Reads the scene's spawners once, and takes the player template from the
+     * first spawner's player definition when no player is placed in the scene.
      */
     private void captureSpawnSetup(Scene scene) {
         if (spawnPointsCaptured) return;
         spawnPointsCaptured = true;
         spawnPoints = new ArrayList<>(engine.PlayerSpawning.findSpawnPoints(scene));
         if (!hasPlayerTemplate) {
-            String prefab = engine.PlayerSpawning.findPlayerPrefab(scene);
-            GameObject template = prefab != null ? engine.scene.Prefab.instantiate(prefab) : null;
-            if (template != null) {
-                setPlayerTemplate(template);
-                System.out.println("[Server] Player template taken from prefab " + prefab);
+            GameObject definition = engine.PlayerSpawning.findPlayerDefinition(scene);
+            if (definition != null) {
+                setPlayerTemplate(definition);
+                System.out.println("[Server] Player template taken from the spawner's "
+                    + definition.Get_GameObjectName());
             }
         }
     }
@@ -362,6 +362,8 @@ public class ServerNetworkManager {
      * @param scene the active server scene to strip
      */
     public void stripUnsyncedComponentsFromScene(Scene scene) {
+        // Spawner player definitions are templates, not placed players
+        engine.PlayerSpawning.takePlayerDefinitions(scene);
         java.util.List<GameObject> toRemove = new java.util.ArrayList<>();
         for (GameObject go : scene.getAllGameObjectsFlat()) {
             NetworkIdentity identity = go.GetComponent(NetworkIdentity.class);

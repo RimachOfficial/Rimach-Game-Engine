@@ -28,6 +28,35 @@ public final class HierarchyUtils {
     }
 
     /**
+     * Makes an independent copy of an object, with its scripts, field values
+     * and children. The copy is not in any scene and has no parent; its
+     * children are linked to it.
+     *
+     * @param obj the object to copy
+     * @return the copy
+     */
+    public static GameObject deepCopy(GameObject obj) {
+        com.google.gson.Gson gson = engine.ScriptObjectAdapter.createGson();
+        GameObject copy = gson.fromJson(gson.toJson(obj, GameObject.class), GameObject.class);
+        linkChildren(copy);
+        return copy;
+    }
+
+    /**
+     * Points every child in a hierarchy back at its parent, e.g. after the
+     * hierarchy was read from JSON, and attaches the follow component.
+     *
+     * @param parent the root of the hierarchy
+     */
+    public static void linkChildren(GameObject parent) {
+        for (GameObject child : parent.getChildren()) {
+            child.setParent(parent);
+            Scene.attachFollowParentTransform(child);
+            linkChildren(child);
+        }
+    }
+
+    /**
      * Recursively applies a positional offset to a GameObject and all its children.
      *
      * @param obj the root object to offset

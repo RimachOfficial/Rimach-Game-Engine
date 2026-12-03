@@ -267,7 +267,7 @@ The engine ships with a **client-server networking layer** over raw UDP with a f
 | **CollisionSystem** | AABB collisions with `SpatialGrid` spatial partitioning, `MovementResolver` sliding, `TilemapCollider` |
 | **LightSystem** | 2D lighting with point lights and shadow polygons (`LightComponent`) |
 | **Particles** | CPU-friendly `ParticleEmitter` / `ParticleSimulator` with configurable shapes, colors, and snapshots. The simulation thread runs only while particles exist and are in view; emitters outside the camera's reach don't emit |
-| **PlayerSpawner / Prefab** | A `PlayerSpawner` places the player on Play (creating it from a prefab if the scene has none); the server spawns joining players at spawners. Save any object with **Save as Prefab** in the hierarchy menu |
+| **PlayerSpawner / Prefab** | A `PlayerSpawner` places the player on Play. If the scene has none, it creates one from its prefab, or else from its child object (right-click the player > **Make Player Spawner**). The server spawns joining players at spawners. Save any object with **Edit > Save as Prefab...** |
 | **Pathfinding** | Grid-based A* (`Pathfinding`) plus high-performance `AStarSolver` and `FlowField` |
 | **SpriteBatcher** | Per-thread sprite batching; quads queued with `ScriptObject.drawQuad` are drawn in order right after each script renders |
 | **TimerManager** | `delay()` and `repeat()` callbacks with cancel support |

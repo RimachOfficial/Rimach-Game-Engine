@@ -8,19 +8,27 @@ import java.util.List;
 
 /**
  * Places the player when play starts, using the scene's {@link SpawnPoint}s (such as {@code components.PlayerSpawner}).
+ * <h3>The player definition</h3>
+ * A spawner's player definition is its prefab ({@link SpawnPoint#getPlayerPrefab()})
+ * when one is set and loads, and otherwise its first child: an ordinary
+ * GameObject with the player's scripts, edited in the inspector and saved
+ * with the scene. When play starts the child is taken out of the scene (so
+ * it is never updated or drawn) and the definition is kept on the spawner;
+ * the player is a copy of it. The copy keeps the definition's name.
  * <h3>Which object is the player</h3>
  * The object whose {@link NetworkIdentity} has {@code isLocalPlayer} set, or
  * the object a spawner created.
  * <h3>Local play (editor Play, standalone game, network client)</h3>
  * <ul>
  *   <li>No spawner: the scene plays as placed.</li>
- *   <li>A spawner and no player: the player is created from the first
- *       spawner's prefab at the spawner's position.</li>
+ *   <li>A spawner and no player: a copy of the first spawner's definition
+ *       becomes the player, at that spawner.</li>
  *   <li>A spawner and a placed player: the player is moved to the spawner,
  *       unless the spawner's {@code movePlacedPlayer} is off.</li>
  * </ul>
  * <h3>Server</h3>
- * Joining players are placed at the spawners in turn; without spawners, where
+ * Joining players are copies of the first spawner's definition (or of the
+ * placed player), placed at the spawners in turn; without spawners, where
  * the scene's player was placed; without either, at
  * {@link GameConfig#DEFAULT_SPAWN_X}/{@link GameConfig#DEFAULT_SPAWN_Y}.
  * See {@link engine.net.ServerNetworkManager#getSpawnPoint(int)}.
@@ -48,13 +56,69 @@ public final class PlayerSpawning {
         return out;
     }
 
-    /** The first spawner's prefab path, or {@code null} when no spawner names one. */
-    public static String findPlayerPrefab(Scene scene) {
+    /**
+     * A spawner's player definition: the one kept at play start, or else its
+     * prefab (when set and loadable), or else the spawner object's first child.
+     *
+     * @param spawnerObj an object with a {@link SpawnPoint}
+     * @return the definition, or {@code null} when the spawner has none
+     */
+    public static GameObject findPlayerDefinition(GameObject spawnerObj) {
+        if (spawnerObj == null) return null;
+        SpawnPoint spawner = spawnerObj.GetComponent(SpawnPoint.class);
+        if (spawner == null) return null;
+        if (spawner.getPlayerDefinition() != null) return spawner.getPlayerDefinition();
+        GameObject prefab = loadPrefab(spawner);
+        if (prefab != null) return prefab;
+        return spawnerObj.getChildren().isEmpty() ? null : spawnerObj.getChildren().get(0);
+    }
+
+    /** The first spawner's player definition in the scene, or {@code null}. */
+    public static GameObject findPlayerDefinition(Scene scene) {
         for (GameObject s : findSpawners(scene)) {
-            String prefab = s.GetComponent(SpawnPoint.class).getPlayerPrefab();
-            if (prefab != null && !prefab.isBlank()) return prefab;
+            GameObject def = findPlayerDefinition(s);
+            if (def != null) return def;
         }
         return null;
+    }
+
+    /**
+     * Fixes each spawner's definition for play: takes its child out of the
+     * scene (so it is never updated or drawn and doesn't count as a placed
+     * player) and keeps the definition, the prefab or else that child, on the
+     * spawner. Safe to call more than once.
+     *
+     * @param scene the scene about to be played
+     */
+    public static void takePlayerDefinitions(Scene scene) {
+        for (GameObject spawnerObj : findSpawners(scene)) {
+            SpawnPoint spawner = spawnerObj.GetComponent(SpawnPoint.class);
+            if (spawner.getPlayerDefinition() != null) continue;
+            GameObject child = spawnerObj.getChildren().isEmpty() ? null : spawnerObj.getChildren().get(0);
+            if (child != null) {
+                scene.remove_GameObject(child);
+                removeFollow(child);
+            }
+            GameObject prefab = loadPrefab(spawner);
+            spawner.setPlayerDefinition(prefab != null ? prefab : child);
+        }
+    }
+
+    /**
+     * Makes a new player from a spawner's definition, active and standing at
+     * the spawner. It is not added to any scene.
+     *
+     * @param spawnerObj an object with a {@link SpawnPoint}
+     * @return the new player, or {@code null} when the spawner has no definition
+     */
+    public static GameObject createPlayer(GameObject spawnerObj) {
+        GameObject def = findPlayerDefinition(spawnerObj);
+        if (def == null) return null;
+        GameObject player = HierarchyUtils.deepCopy(def);
+        removeFollow(player);
+        player.setActive(true);
+        moveTo(player, spawnerObj.getGameObject_XPos(), spawnerObj.getGameObject_YPos());
+        return player;
     }
 
     /**
@@ -84,30 +148,48 @@ public final class PlayerSpawning {
      */
     public static GameObject prepareLocalPlay(Scene scene) {
         List<GameObject> spawners = findSpawners(scene);
+        if (spawners.isEmpty()) return findLocalPlayer(scene);
+
+        takePlayerDefinitions(scene);
         GameObject player = findLocalPlayer(scene);
-        if (spawners.isEmpty()) return player;
-
-        GameObject spawnObj = spawners.get(0);
-        SpawnPoint spawner = spawnObj.GetComponent(SpawnPoint.class);
-        int x = spawnObj.getGameObject_XPos();
-        int y = spawnObj.getGameObject_YPos();
-
-        if (player == null) {
-            String prefab = findPlayerPrefab(scene);
-            player = prefab != null ? Prefab.instantiate(prefab) : null;
-            if (player == null) return null;
-            moveTo(player, x, y);
-            scene.Add_GameObjects(player);
-            spawner.setSpawnedPlayer(player);
-            EngineLog.info("[Spawn] Created the player from " + prefab + " at (" + x + ", " + y + ")");
-        } else if (spawner.isMovePlacedPlayer()) {
-            moveTo(player, x, y);
+        if (player != null) {
+            GameObject spawnObj = spawners.get(0);
+            if (spawnObj.GetComponent(SpawnPoint.class).isMovePlacedPlayer()) {
+                moveTo(player, spawnObj.getGameObject_XPos(), spawnObj.getGameObject_YPos());
+            }
+            return player;
         }
-        return player;
+
+        for (GameObject spawnObj : spawners) {
+            player = createPlayer(spawnObj);
+            if (player == null) continue;
+            scene.Add_GameObjects(player);
+            spawnObj.GetComponent(SpawnPoint.class).setSpawnedPlayer(player);
+            EngineLog.info("[Spawn] Created " + player.Get_GameObjectName() + " at ("
+                + player.getGameObject_XPos() + ", " + player.getGameObject_YPos() + ")");
+            return player;
+        }
+        EngineLog.info("[Spawn] No player placed and no spawner has a player definition (a prefab or a child object)");
+        return null;
     }
 
     /** Moves an object and its children so the object sits at (x, y). */
     public static void moveTo(GameObject obj, int x, int y) {
         HierarchyUtils.offsetAllObjects(obj, x - obj.getGameObject_XPos(), y - obj.getGameObject_YPos());
+    }
+
+    /** The spawner's prefab as a new object, or {@code null} when none is set or it can't be read. */
+    private static GameObject loadPrefab(SpawnPoint spawner) {
+        String path = spawner.getPlayerPrefab();
+        if (path == null || path.isBlank()) return null;
+        GameObject prefab = Prefab.instantiate(path);
+        if (prefab == null) EngineLog.info("[Spawn] Could not load the prefab " + path + "; using the spawner's child");
+        return prefab;
+    }
+
+    /** A root object shouldn't keep following the spawner it was defined under. */
+    private static void removeFollow(GameObject obj) {
+        ScriptObject follow = obj.GetComponent(components.FollowParentTransform.class);
+        if (follow != null) obj.Remove_Script(follow);
     }
 }

@@ -542,17 +542,22 @@ The particle thread only runs while particles are waiting to spawn or live parti
 
 ### PlayerSpawner
 
-Marks where the player starts. Add it to an empty object and place that object in the scene.
+Marks where the player starts. Add it to an empty object and place that object in the scene. The spawner needs a **player definition**, which can come from either of two places:
+
+- **A prefab.** Set `playerPrefab`, using the **Browse...** button next to it in the inspector.
+- **Its child object.** Leave `playerPrefab` blank and make the player object the spawner's first child. It is an ordinary object that you edit in the inspector, and it is saved inside the scene file, so no prefab file is needed. To set this up in one step, right-click the player in the hierarchy and choose **Make Player Spawner** (Ctrl+Z undoes it).
+
+When both are set, the prefab wins. A prefab that can't be loaded falls back to the child.
 
 | Public Field | Type | Default | Description |
 |---|---|---|---|
-| `playerPrefab` | `String` | `""` | Prefab to create the player from when the scene has none, e.g. `assets/prefabs/Player.prefab.json` |
+| `playerPrefab` | `String` | `""` | Prefab to create the player from. A file name means a file in `assets/prefabs/`; otherwise it is a full path. Blank uses the spawner's first child |
 | `movePlacedPlayer` | `boolean` | true | Move a player that is already placed in the scene to this spawner |
 
-- **Play (local).** If the scene has no player, one is created from `playerPrefab` at the spawner. A placed player is moved to the first spawner. Without any spawner, the scene plays as placed.
-- **Multiplayer.** The server gives joining players the spawners' positions in turn and sends each client its spawn point. Without spawners, players start where the scene's player was placed, or at `GameConfig.DEFAULT_SPAWN_X`/`Y`.
-- **Making the prefab.** Right-click the player in the hierarchy and choose **Save as Prefab...**. It is written to `assets/prefabs/<name>.prefab.json`, and export copies that folder into the game. For multiplayer, the player should have a `NetworkIdentity` with `isLocalPlayer` on (one is added if it's missing).
-- The spawner draws a small green marker in the Scene Editor only.
+- **Play (local).** When play starts, the spawner's child is taken out of the scene, so it is never updated or drawn. If the scene has no player, a copy of the definition becomes the player at the spawner. The copy keeps the definition's name, so scripts that look for `"Player"` find it. A placed player is moved to the first spawner instead. Without any spawner, the scene plays as placed.
+- **Multiplayer.** The server builds joining players from the same definition and gives them the spawners' positions in turn, sending each client its spawn point. A client with no placed player spawns its own copy there. Without spawners, players start where the scene's player was placed, or at `GameConfig.DEFAULT_SPAWN_X`/`Y`. For multiplayer, the player should have a `NetworkIdentity` with `isLocalPlayer` on (one is added if it's missing).
+- **Saving a prefab.** Select any object and choose **Edit > Save as Prefab...** (also in the hierarchy's right-click menu). A save dialog opens in `assets/prefabs/`, lists only `*.prefab.json` files, and suggests the object's name. Typing `Hero` or `Hero.json` saves `Hero.prefab.json`. Export copies `assets/prefabs/` into the game.
+- The spawner draws a small green marker in the Scene Editor only, labelled "Spawn (no player)" when it has neither a prefab nor a child.
 
 ### CameraFollowComponent
 

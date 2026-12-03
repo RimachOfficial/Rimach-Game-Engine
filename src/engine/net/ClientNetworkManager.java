@@ -228,7 +228,7 @@ public class ClientNetworkManager {
         }
         NetworkIdentity ni = player.GetComponent(NetworkIdentity.class);
         if (ni == null) {
-            // A prefab saved without networking still needs to send input
+            // A player defined without networking still needs to send input
             ni = new NetworkIdentity();
             ni.isLocalPlayer = true;
             player.Add_Script(ni);
