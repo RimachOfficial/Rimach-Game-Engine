@@ -35,6 +35,18 @@ public class StoryManager implements ScriptObject {
 
     private transient int spokenStage = -1;
 
+    /** The flare only calls the helicopter from this night on (1 = straight away, 2 = after the first night). */
+    public int flareFromNight = 1;
+
+    /** What the chat box says when the flare is lit too early. */
+    public String tooEarlyLine = "Rescue One: Too dark to fly out there. Hold out through the night, then light the flare at first light.";
+
+    /** Seconds a line stays on screen before the chat box hides (0 = it never hides). */
+    public float boxSeconds = 0f;
+
+    private transient float boxTimeLeft = 0f;
+    private transient GameObject boxObject;
+
     /** Canonical objectives in stage order. */
     public static final String[] OBJECTIVES = {
         "Find the radio",
@@ -113,6 +125,10 @@ public class StoryManager implements ScriptObject {
         } else if (zoneCrashedTeam.equals(zoneId)) {
             SetQuestStage(2);
         } else if (zoneFlare.equals(zoneId)) {
+            if (questStage < 3 && currentNight() < flareFromNight) {
+                say(tooEarlyLine);   // the helicopter can't come yet
+                return;
+            }
             SetQuestStage(3);
             // M9 — flare during the endgame triggers the largest horde yet.
             // The LZ becomes the centre of attack; the countdown is synced.
@@ -135,10 +151,23 @@ public class StoryManager implements ScriptObject {
         }
     }
 
+    private int currentNight() {
+        if (EngineContext.getActiveScene() == null) return Integer.MAX_VALUE;
+        for (GameObject go : EngineContext.getActiveScene().GetGameObjects()) {
+            NightManager nm = go.GetComponent(NightManager.class);
+            if (nm != null) return nm.currentNight;
+        }
+        return Integer.MAX_VALUE;   // no day/night cycle: nothing to wait for
+    }
+
     @Override
     public void FixedUpdate(GameObject parent) {
         if (spokenStage != questStage) speak();
-        // Event-driven via SetQuestStage / OnTrigger.
+        // Event-driven via SetQuestStage / OnTrigger. The chat box hides once its line has been up long enough.
+        if (boxTimeLeft > 0f) {
+            boxTimeLeft -= EngineContext.getDeltaSec();
+            if (boxTimeLeft <= 0f && boxObject() != null) boxObject().setActive(false);
+        }
     }
 
     @Override
@@ -163,7 +192,25 @@ public class StoryManager implements ScriptObject {
         if (dialogBox == null || stageLines == null) return;
         if (questStage < 0 || questStage >= stageLines.length) return;
         String line = stageLines[questStage];
-        if (line != null && !line.isEmpty()) dialogBox.say(line);
+        if (line != null && !line.isEmpty()) say(line);
+    }
+
+    /** Shows a line in the chat box, and hides the box again after {@link #boxSeconds}. */
+    private void say(String line) {
+        if (dialogBox == null) return;
+        GameObject box = boxObject();
+        if (box != null) box.setActive(true);
+        dialogBox.say(line);
+        boxTimeLeft = boxSeconds;
+    }
+
+    /** The object the chat box sits on. */
+    private GameObject boxObject() {
+        if (boxObject != null || dialogBox == null || EngineContext.getActiveScene() == null) return boxObject;
+        for (GameObject go : EngineContext.getActiveScene().getAllGameObjectsFlat()) {
+            if (go.getGameObjectScripts().contains(dialogBox)) return boxObject = go;
+        }
+        return null;
     }
 
     @Override

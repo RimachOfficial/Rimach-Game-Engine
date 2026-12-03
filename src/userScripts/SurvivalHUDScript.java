@@ -182,49 +182,90 @@ public class SurvivalHUDScript implements ScriptObject, ScreenSpaceRenderer {
         int fs = Math.max(1, Math.round(fontSize * s));
         g2.setFont(new Font("Monospaced", Font.BOLD, fs));
 
-        int padX = Math.round(40 * s);
-        int padTop = Math.round(14 * s);
-        int padBottom = Math.round(20 * s);
-        int outerX = Math.max(2, Math.round(6 * s));
+        int pad = Math.max(2, Math.round(10 * s));
         int arc = Math.max(4, Math.round(12 * s));
         int lineHeight = fs + Math.max(1, Math.round(6 * s));
         int marginX = Math.round(hudX * s);
         int marginY = Math.round(hudY * s);
 
-        // ---- Measure the widest line to size the panel ----
+        // ---- Measure the text to size the panel: the same padding on every side ----
+        java.awt.FontMetrics fm = g2.getFontMetrics();
         int textW = 0;
         for (HudLine l : lines) {
-            textW = Math.max(textW, g2.getFontMetrics().stringWidth(l.text));
+            textW = Math.max(textW, fm.stringWidth(l.text));
         }
-        int panelW = textW + padX;
-        int panelH = lines.size() * lineHeight + padTop + padBottom;
+        int textH = (lines.size() - 1) * lineHeight + fm.getAscent() + fm.getDescent();
+        int panelW = textW + 2 * pad;
+        int panelH = textH + 2 * pad;
 
-        // ---- Anchor + clamp inside the camera-view bounds ----
+        // ---- Anchor + clamp the whole panel inside the camera-view bounds ----
         int[] pos = anchorPosition(anchor, marginX, marginY,
                 viewX, viewY, viewW, viewH, panelW, panelH);
-        int px = pos[0];
-        int py = pos[1];
+        int panelX = pos[0];
+        int panelY = pos[1];
 
         Font originalFont = g2.getFont();
         Color originalColor = g2.getColor();
 
         // ---- Background panel ----
         g2.setColor(new Color(0, 0, 0, 150));
-        g2.fillRoundRect(px - outerX, py - padTop, panelW, panelH, arc, arc);
+        g2.fillRoundRect(panelX, panelY, panelW, panelH, arc, arc);
 
-        // ---- Draw the lines ----
+        // ---- Draw the lines (baselines) ----
+        int textX = panelX + pad;
+        int firstBaseline = panelY + pad + fm.getAscent();
         for (int i = 0; i < lines.size(); i++) {
             g2.setColor(lines.get(i).color);
-            g2.drawString(lines.get(i).text, px, py + i * lineHeight);
+            g2.drawString(lines.get(i).text, textX, firstBaseline + i * lineHeight);
         }
 
         g2.setFont(originalFont);
         g2.setColor(originalColor);
+
+        String banner = banner(scene);
+        if (banner != null) drawBanner(banner, g2, viewX, viewY, viewW, viewH, s);
     }
 
     // ==========================================
     // CONTENT
     // ==========================================
+
+    /** The big centred message (such as "You died"), or null when there is none. */
+    public String bannerText(Scene scene) {
+        return banner(scene);
+    }
+
+    private static String banner(Scene scene) {
+        if (scene == null) return null;
+        GameObject player = scene.findGameObject("Player");
+        ScriptObject hs = player != null ? scriptOn(player, "userScripts.HealthSystem") : null;
+        if (hs == null || !getBoolean(hs, "isDead")) return null;
+        ScriptObject rm = findScript(scene, "userScripts.RespawnManager");
+        float left = rm != null ? getFloat(rm, "respawnTimeLeft") : 0f;
+        if (left > 0f) {
+            return "YOU DIED   Your bag is lost. Back at camp in " + (int) Math.ceil(left) + "...";
+        }
+        return "YOU DIED";
+    }
+
+    /** Draws the big message in the middle of the view. */
+    private static void drawBanner(String text, Graphics2D g2, int viewX, int viewY, int viewW, int viewH, float s) {
+        Font originalFont = g2.getFont();
+        Color originalColor = g2.getColor();
+        g2.setFont(new Font("Monospaced", Font.BOLD, Math.max(1, Math.round(18 * s))));
+        java.awt.FontMetrics fm = g2.getFontMetrics();
+        int pad = Math.max(2, Math.round(14 * s));
+        int w = fm.stringWidth(text) + 2 * pad;
+        int h = fm.getAscent() + fm.getDescent() + 2 * pad;
+        int x = viewX + (viewW - w) / 2;
+        int y = viewY + (viewH - h) / 2;
+        g2.setColor(new Color(40, 0, 0, 200));
+        g2.fillRoundRect(x, y, w, h, 12, 12);
+        g2.setColor(new Color(255, 90, 80));
+        g2.drawString(text, x + pad, y + pad + fm.getAscent());
+        g2.setFont(originalFont);
+        g2.setColor(originalColor);
+    }
 
     /** The text of each line the HUD shows for this scene, top to bottom. */
     public List<String> lineTexts(Scene scene) {
@@ -262,26 +303,25 @@ public class SurvivalHUDScript implements ScriptObject, ScreenSpaceRenderer {
             Color phaseColor;
             switch (phase) {
                 case 1: // NightManager.PHASE_WARNING
-                    phaseStr = "SUNSET — get back!";
+                    phaseStr = "SUNSET   " + formatTime(timeLeft) + " to nightfall: get back to camp!";
                     phaseColor = color(warnHex);
                     break;
                 case 2: // NightManager.PHASE_NIGHT
-                    phaseStr = "NIGHT " + night;
+                    phaseStr = "NIGHT " + night + "   " + formatTime(timeLeft) + " to dawn";
                     phaseColor = color(dangerHex);
                     break;
                 case 3: // NightManager.PHASE_RECOVERY
-                    phaseStr = "DAWN";
+                    phaseStr = "DAWN   " + formatTime(timeLeft);
                     phaseColor = color(goodHex);
                     break;
                 default: // NightManager.PHASE_DAY
-                    phaseStr = "DAY " + night;
+                    phaseStr = "DAY " + night + "   " + formatTime(timeLeft) + " to nightfall";
                     phaseColor = color(goodHex);
                     break;
             }
-            lines.add(new HudLine(phaseStr + "   " + formatTime(timeLeft), phaseColor));
-            lines.add(new HudLine("Wave " + getInt(nm, "waveBudget")
-                    + "   Fuel " + getInt(nm, "fuelLeft")
-                    + "   Ammo " + getInt(nm, "ammoLeft"), Color.WHITE));
+            lines.add(new HudLine(phaseStr, phaseColor));
+            lines.add(new HudLine("Camp supplies: fuel " + getInt(nm, "fuelLeft")
+                    + ", ammo " + getInt(nm, "ammoLeft"), Color.WHITE));
         }
 
         // ---- The player: health and what they carry ----
@@ -319,8 +359,8 @@ public class SurvivalHUDScript implements ScriptObject, ScreenSpaceRenderer {
             lines.add(new HudLine("Objective: " + getString(story, "activeObjective"), Color.YELLOW));
         }
 
-        // ---- Respawn / spirit status ----
-        if (rm != null) {
+        // ---- Respawn / spirit status (timed respawns use the big message instead) ----
+        if (rm != null && getFloat(rm, "respawnDelay") <= 0f) {
             if (getBoolean(rm, "permanentDeath")) {
                 lines.add(new HudLine("DEATHS PERMANENT", color(dangerHex)));
             } else {

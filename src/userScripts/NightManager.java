@@ -172,6 +172,9 @@ public class NightManager implements ScriptObject {
     /** Zombies teleported near each exposed player per spike. */
     public int huntPerSpike = 4;
 
+    /** Night zombies walk to the camp (baseX, baseY) instead of waiting where they appear. */
+    public boolean marchOnCamp = false;
+
     // ==========================================
     // M9 — FLARE HORDE (endgame trigger)
     // ==========================================
@@ -326,10 +329,7 @@ public class NightManager implements ScriptObject {
         if (hs != null) hs.Revive();
         if (!daySpawnPoints.isEmpty()) {
             GameObject sp = daySpawnPoints.get(MathUtils.randomRangeInt(0, daySpawnPoints.size() - 1));
-            z.setGameObject_XPos(sp.getGameObject_XPos()
-                    + MathUtils.randomRangeInt((int) -daySpawnRadius, (int) daySpawnRadius));
-            z.setGameObject_YPos(sp.getGameObject_YPos()
-                    + MathUtils.randomRangeInt((int) -daySpawnRadius, (int) daySpawnRadius));
+            placeNear(z, sp.getGameObject_XPos(), sp.getGameObject_YPos(), (int) daySpawnRadius);
         } else {
             // Random point far from the base (minimum 600 px away).
             for (int tries = 0; tries < 8; tries++) {
@@ -392,12 +392,22 @@ public class NightManager implements ScriptObject {
             if (z.getGameObject_XPos() != hiddenX) continue;   // already active
             HealthSystem hs = z.GetComponent(HealthSystem.class);
             if (hs != null) hs.Revive();
-            int ang = MathUtils.randomRangeInt(0, 359);
-            int dist = MathUtils.randomRangeInt(120, 220);
-            z.setGameObject_XPos(p.getGameObject_XPos()
-                    + (int) (Math.cos(Math.toRadians(ang)) * dist));
-            z.setGameObject_YPos(p.getGameObject_YPos()
-                    + (int) (Math.sin(Math.toRadians(ang)) * dist));
+            int x = p.getGameObject_XPos(), y = p.getGameObject_YPos();
+            for (int tries = 0; tries < 12; tries++) {
+                int ang = MathUtils.randomRangeInt(0, 359);
+                int dist = MathUtils.randomRangeInt(120, 220);
+                int tx = p.getGameObject_XPos() + (int) (Math.cos(Math.toRadians(ang)) * dist);
+                int ty = p.getGameObject_YPos() + (int) (Math.sin(Math.toRadians(ang)) * dist);
+                if (isOpen(tx, ty)) {
+                    x = tx;
+                    y = ty;
+                    break;
+                }
+            }
+            z.setGameObject_XPos(x);
+            z.setGameObject_YPos(y);
+            EnemyAI ai = z.GetComponent(EnemyAI.class);
+            if (ai != null) ai.setHome(x, y);
             placed++;
         }
     }
@@ -514,6 +524,8 @@ public class NightManager implements ScriptObject {
             HealthSystem hs = z.GetComponent(HealthSystem.class);
             if (hs != null) hs.Revive();
             placeAtRandomSpawn(z);
+            EnemyAI ai = z.GetComponent(EnemyAI.class);
+            if (ai != null && marchOnCamp) ai.marchTo(baseX, baseY);   // the horde heads for the camp
             dayRovers.remove(z);
             placed++;
         }
@@ -543,11 +555,52 @@ public class NightManager implements ScriptObject {
             return;
         }
         GameObject spawn = spawnPoints.get(MathUtils.randomRangeInt(0, spawnPoints.size() - 1));
-        z.setGameObject_XPos(spawn.getGameObject_XPos()
-                + MathUtils.randomRangeInt((int) -spawnRadius, (int) spawnRadius));
-        z.setGameObject_YPos(spawn.getGameObject_YPos()
-                + MathUtils.randomRangeInt((int) -spawnRadius, (int) spawnRadius));
+        placeNear(z, spawn.getGameObject_XPos(), spawn.getGameObject_YPos(), (int) spawnRadius);
     }
+
+    /**
+     * Puts a zombie at a random open spot (on the map, not in a wall) within
+     * {@code radius} of a point, or on the point itself when none is found,
+     * and makes that spot its home.
+     */
+    private void placeNear(GameObject z, int cx, int cy, int radius) {
+        int x = cx, y = cy;
+        for (int tries = 0; tries < 12; tries++) {
+            int tx = cx + MathUtils.randomRangeInt(-radius, radius);
+            int ty = cy + MathUtils.randomRangeInt(-radius, radius);
+            if (isOpen(tx, ty)) {
+                x = tx;
+                y = ty;
+                break;
+            }
+        }
+        z.setGameObject_XPos(x);
+        z.setGameObject_YPos(y);
+        EnemyAI ai = z.GetComponent(EnemyAI.class);
+        if (ai != null) ai.setHome(x, y);
+    }
+
+    /** True when a world point is on the map and not inside a wall. */
+    private boolean isOpen(int x, int y) {
+        if (solidGrid == null) {
+            if (EngineContext.getActiveScene() == null) return true;
+            for (GameObject go : EngineContext.getActiveScene().getAllGameObjectsFlat()) {
+                components.TilemapComponent tm = go.GetComponent(components.TilemapComponent.class);
+                if (tm != null && tm.getCollisionGrid() != null) {
+                    solidGrid = tm.getCollisionGrid();
+                    tileSize = Math.max(1, tm.getTileWidth());
+                    break;
+                }
+            }
+            if (solidGrid == null) return true;   // no map: anywhere goes
+        }
+        int gx = Math.floorDiv(x, tileSize), gy = Math.floorDiv(y, tileSize);
+        if (gx < 0 || gy < 0 || gx >= solidGrid.length || gy >= solidGrid[0].length) return false;
+        return !solidGrid[gx][gy];
+    }
+
+    private transient boolean[][] solidGrid;
+    private transient int tileSize = 32;
 
     private void cacheSpawns() {
         poolZombies = new ArrayList<>();

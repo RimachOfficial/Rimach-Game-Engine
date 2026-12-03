@@ -196,6 +196,7 @@ public class TestRunner {
 
         try {
             runTest("TestSaveLoad", TestSaveLoad.class, filter);
+            runTest("TestPlaytestBugs", TestPlaytestBugs.class, filter);
         } catch (Exception e) {
             System.err.println("ERROR: TestSaveLoad failed to run: " + e.getMessage());
             totalFailed++;

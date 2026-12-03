@@ -111,6 +111,12 @@ public class EnemyAI implements ScriptObject, PlayStopListener {
 
     private transient int spawnX, spawnY;
     private transient boolean spawnCaptured = false;
+
+    // Marching on a point (the camp at night): a path worked out once, then followed
+    private transient boolean marching = false;
+    private transient int marchX, marchY;
+    private transient List<Pathfinding.Point> marchPath;
+    private transient int marchStep;
     private transient GameObject gameObject;
 
     private enum State { IDLE, WANDER, CHASE }
@@ -296,6 +302,19 @@ public class EnemyAI implements ScriptObject, PlayStopListener {
         }
 
         // ==========================================
+        // MARCH (sent somewhere): walk the path there unless a player is seen on the way
+        // ==========================================
+        if (marching) {
+            if (nearestPlayer != null && nearestDist <= detectionRange) {
+                marching = false;          // a player: the normal chase takes over
+                state = State.CHASE;
+            } else {
+                march(parent);
+                return;
+            }
+        }
+
+        // ==========================================
         // STATE MACHINE (no RETURN — zombies just wander when they lose interest)
         // ==========================================
         if (nearestPlayer == null) {
@@ -466,6 +485,58 @@ public class EnemyAI implements ScriptObject, PlayStopListener {
 
     private transient float noiseOriginX;
     private transient float noiseOriginY;
+
+    /**
+     * Sends this zombie to a point, such as the camp when night falls. It
+     * walks there around walls (the path is worked out once), and stops to
+     * chase a player it sees on the way. Once there, that is its new home.
+     */
+    public void marchTo(int x, int y) {
+        marching = true;
+        marchX = x;
+        marchY = y;
+        marchPath = null;
+        marchStep = 0;
+        state = State.CHASE;
+    }
+
+    /** @return true while the zombie is on its way to a point given by {@link #marchTo} */
+    public boolean isMarching() {
+        return marching;
+    }
+
+    /** Makes a point this zombie's home, where it wanders when it has nothing to chase. */
+    public void setHome(int x, int y) {
+        spawnX = x;
+        spawnY = y;
+        spawnCaptured = true;
+        wanderTimer = 0f;
+        state = State.IDLE;
+    }
+
+    private void march(GameObject parent) {
+        if (marchPath == null) {
+            marchPath = walkableGrid == null || cellSize <= 0 ? java.util.Collections.emptyList()
+                : Pathfinding.findPath(pixelToTileX(parent.getGameObject_XPos()), pixelToTileY(parent.getGameObject_YPos()),
+                    pixelToTileX(marchX), pixelToTileY(marchY), walkableGrid);
+            marchStep = 0;
+        }
+        int tx = marchX, ty = marchY;
+        while (marchStep < marchPath.size()) {
+            Pathfinding.Point wp = marchPath.get(marchStep);
+            tx = tileToPixelCenterX(wp.x);
+            ty = tileToPixelCenterY(wp.y);
+            if (MathUtils.distance(parent.getGameObject_XPos(), parent.getGameObject_YPos(), tx, ty) > 3f) break;
+            marchStep++;
+            tx = marchX;
+            ty = marchY;
+        }
+        chaseToward(parent, tx, ty);
+        if (MathUtils.distance(parent.getGameObject_XPos(), parent.getGameObject_YPos(), marchX, marchY) <= Math.max(16, cellSize)) {
+            marching = false;
+            setHome(parent.getGameObject_XPos(), parent.getGameObject_YPos());
+        }
+    }
 
     private void chaseToward(GameObject parent, float tx, float ty) {
         int mx = getMoveX(parent, (int) tx, (int) ty, chaseSpeed);

@@ -219,11 +219,50 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
         return builder.create();
     }
 
+    /**
+     * Settings in a scene file that the loaded class has no field for, by
+     * component. This happens when the editor opens a scene with scripts
+     * compiled from an older version (bin/ before Play recompiles them):
+     * the settings are kept and written back on the next save, so Play and
+     * Ctrl+S never drop them.
+     */
+    private static final java.util.Map<ScriptObject, JsonObject> UNKNOWN_SETTINGS =
+            java.util.Collections.synchronizedMap(new java.util.WeakHashMap<>());
+
+    private static void rememberUnknownSettings(ScriptObject script, Class<?> clazz, JsonElement data) {
+        if (script == null || data == null || !data.isJsonObject()) return;
+        java.util.Set<String> known = new java.util.HashSet<>();
+        for (Class<?> c = clazz; c != null && c != Object.class; c = c.getSuperclass()) {
+            for (java.lang.reflect.Field f : c.getDeclaredFields()) {
+                int mod = f.getModifiers();
+                if (java.lang.reflect.Modifier.isStatic(mod) || java.lang.reflect.Modifier.isTransient(mod)) continue;
+                com.google.gson.annotations.SerializedName sn = f.getAnnotation(com.google.gson.annotations.SerializedName.class);
+                known.add(sn != null ? sn.value() : f.getName());
+                if (sn != null) known.addAll(java.util.Arrays.asList(sn.alternate()));
+            }
+        }
+        JsonObject unknown = null;
+        for (java.util.Map.Entry<String, JsonElement> e : data.getAsJsonObject().entrySet()) {
+            if (known.contains(e.getKey())) continue;
+            if (unknown == null) unknown = new JsonObject();
+            unknown.add(e.getKey(), e.getValue().deepCopy());
+        }
+        if (unknown != null) UNKNOWN_SETTINGS.put(script, unknown);
+    }
+
     @Override
     public JsonElement serialize(ScriptObject src, Type typeOfSrc, JsonSerializationContext context) {
         JsonObject result = new JsonObject();
         result.addProperty("className", src.getClass().getName());
-        result.add("data", context.serialize(src, src.getClass()));
+        JsonElement data = context.serialize(src, src.getClass());
+        // Settings this class doesn't know (read from a newer file) are written back unchanged
+        JsonObject unknown = UNKNOWN_SETTINGS.get(src);
+        if (unknown != null && data.isJsonObject()) {
+            for (java.util.Map.Entry<String, JsonElement> e : unknown.entrySet()) {
+                if (!data.getAsJsonObject().has(e.getKey())) data.getAsJsonObject().add(e.getKey(), e.getValue().deepCopy());
+            }
+        }
+        result.add("data", data);
         java.util.Map<String, String> refs = ComponentReferences.referencesOf(src);
         if (!refs.isEmpty()) {
             JsonObject refsJson = new JsonObject();
@@ -244,6 +283,7 @@ public class ScriptObjectAdapter implements JsonSerializer<ScriptObject>, JsonDe
             ScriptClassLoader loader = ScriptClassLoader.getInstance();
             Class<?> clazz = loader.loadClass(className);
             ScriptObject script = context.deserialize(data, clazz);
+            rememberUnknownSettings(script, clazz, data);
             JsonElement refs = jsonObject.get(ComponentReferences.REFS_KEY);
             if (refs != null && refs.isJsonObject()) {
                 java.util.Map<String, String> byField = new java.util.HashMap<>();

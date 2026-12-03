@@ -64,6 +64,12 @@ public class RespawnManager implements ScriptObject {
     /** Item cost (food) to revive one spirit at the altar. */
     public int sacrificeCostFood = 2;
 
+    /** Seconds until a dead player comes back at the spawn point; 0 = wait for the altar or dawn. */
+    public float respawnDelay = 0f;
+
+    /** Seconds left until the dead player comes back (0 while nobody is waiting; synced for the HUD). */
+    public float respawnTimeLeft = 0f;
+
     /** If true, spirits auto-respawn at the next dawn (no item cost). */
     public boolean respawnAtDawn = true;
 
@@ -105,6 +111,28 @@ public class RespawnManager implements ScriptObject {
                 InventorySystem inv = p.GetComponent(InventorySystem.class);
                 if (inv != null) inv.clear();
                 ConsolePanelSafe.log("RespawnManager: " + key + " died — inventory lost, spirit awaiting sacrifice.");
+                if (respawnDelay > 0f) {
+                    respawnTimeLeft = respawnDelay;
+                    setDrawn(p, false);   // the body is gone until the player comes back
+                }
+            }
+        }
+
+        // 1b) Timed respawn: back at the spawn point once the countdown runs out
+        if (respawnDelay > 0f && respawnTimeLeft > 0f) {
+            respawnTimeLeft -= EngineContext.getDeltaSec();
+            if (respawnTimeLeft <= 0f) {
+                respawnTimeLeft = 0f;
+                for (GameObject p : players) {
+                    if (!spiritState.containsKey(p.Get_GameObjectName())) continue;
+                    HealthSystem hs = p.GetComponent(HealthSystem.class);
+                    if (hs != null && hs.isDead) hs.Revive();
+                    engine.PlayerSpawning.moveTo(p, spawnX, spawnY);
+                    engine.CollisionSystem cs = EngineContext.getCollisionSystem();
+                    if (cs != null) cs.syncColliderPosition(p);
+                    setDrawn(p, true);
+                    ConsolePanelSafe.log("RespawnManager: " + p.Get_GameObjectName() + " is back at the camp.");
+                }
             }
         }
 
@@ -224,6 +252,12 @@ public class RespawnManager implements ScriptObject {
         if (revived > 0) {
             ConsolePanelSafe.log("RespawnManager: dawn — " + revived + " spirit(s) returned.");
         }
+    }
+
+    /** Shows or hides a player's sprite (hidden while dead). */
+    private static void setDrawn(GameObject player, boolean drawn) {
+        components.SpriteComponent sprite = player.GetComponent(components.SpriteComponent.class);
+        if (sprite != null) sprite.visible = drawn;
     }
 
     @Override

@@ -98,9 +98,11 @@ public class PlayerController implements ScriptObject {
         HealthSystem health = parent.GetComponent(HealthSystem.class);
         if (health != null && health.isDead) return;   // the dead don't walk or shoot
 
-        if (!bulletPrefix.isEmpty()
-                && (input.wasKeyPressed(KeyEvent.VK_SPACE) || input.wasMousePressed(MouseEvent.BUTTON1))) {
+        if (!bulletPrefix.isEmpty() && input.wasMousePressed(MouseEvent.BUTTON1)) {
+            aimAt(parent, input.getMouseX(), input.getMouseY());   // a click or tap shoots toward it
             shoot(parent);
+        } else if (!bulletPrefix.isEmpty() && input.wasKeyPressed(KeyEvent.VK_SPACE)) {
+            shoot(parent);   // Space shoots the way the player faces
         }
 
         // Determine current speed (sprint if Shift held)
@@ -160,6 +162,19 @@ public class PlayerController implements ScriptObject {
     // ==========================================
 
     /** Fires one bullet from the pool the way the player faces. */
+    /** Turns the player toward a screen point (one of 8 directions), for a click or tap. */
+    private void aimAt(GameObject parent, int screenX, int screenY) {
+        engine.Camera cam = engine.Camera.getCurrent();
+        if (cam == null) return;
+        float dx = cam.screenToWorldX(screenX) - parent.getGameObject_XPos();
+        float dy = cam.screenToWorldY(screenY) - parent.getGameObject_YPos();
+        if (dx * dx + dy * dy < 1f) return;
+        int octant = Math.floorMod(Math.round((float) Math.atan2(dy, dx) / (float) (Math.PI / 4)), 8);
+        int[][] dirs = {{1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}};
+        faceX = dirs[octant][0];
+        faceY = dirs[octant][1];
+    }
+
     private void shoot(GameObject parent) {
         if (fireTimer > 0f) return;
         ObjectPool<GameObject> pool = gun();

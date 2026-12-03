@@ -110,9 +110,6 @@ public final class LightSystem {
     /** Gradient stops (always {0.0, 1.0}). */
     private static final float[] DIST = {0.0f, 1.0f};
 
-    /** How strongly a light tints what it lights, relative to how much darkness it removes. */
-    private static final float TINT = 200f / 255f;
-
     /** Each light's prepared image, dropped with the light when its scene is unloaded. */
     private static final Map<LightComponent, PreparedLight> prepared = new WeakHashMap<>();
 
@@ -244,7 +241,7 @@ public final class LightSystem {
     }
 
     /**
-     * Cuts one light out of the darkness and tints what it lights.
+     * Cuts one light out of the darkness.
      *
      * @param scale   lightmap pixels per world pixel
      * @param d       screen pixels per lightmap pixel
@@ -281,12 +278,10 @@ public final class LightSystem {
         float brightness = clamp01(light.getEffectiveIntensity() / intensity);
         if (brightness <= 0f) return;
 
-        // Pass 1: remove darkness (only the stamp's alpha counts for DstOut)
+        // Remove darkness (only the stamp's alpha counts for DstOut). Nothing is
+        // painted on top: what the light reaches looks as it does by day.
         lg.setComposite(brightness >= 1f ? AlphaComposite.DstOut
             : AlphaComposite.getInstance(AlphaComposite.DST_OUT, brightness));
-        lg.drawImage(p.image, left, top, null);
-        // Pass 2: tint in the light's colour
-        lg.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER, brightness * TINT));
         lg.drawImage(p.image, left, top, null);
     }
 

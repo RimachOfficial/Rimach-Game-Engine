@@ -104,6 +104,15 @@ public class TestDemoGame {
         guard("testTheStoryEndsWithTheHelicopter", this::testTheStoryEndsWithTheHelicopter);
         guard("testTheEndingCanPlayAgain", this::testTheEndingCanPlayAgain);
         guard("testRStartsTheLevelOver", this::testRStartsTheLevelOver);
+        // Second playtest
+        guard("testDyingRespawnsAtTheCamp", this::testDyingRespawnsAtTheCamp);
+        guard("testZombiesAreSlowerThanTheWalkingPlayer", this::testZombiesAreSlowerThanTheWalkingPlayer);
+        guard("testAZombieTakesAWhileToKillYou", this::testAZombieTakesAWhileToKillYou);
+        guard("testTheHelicopterOnlyComesAfterTheFirstNight", this::testTheHelicopterOnlyComesAfterTheFirstNight);
+        guard("testNightZombiesHeadForTheCamp", this::testNightZombiesHeadForTheCamp);
+        guard("testShotsGoWhereYouClick", this::testShotsGoWhereYouClick);
+        guard("testTheHudExplainsItself", this::testTheHudExplainsItself);
+        guard("testTheStoryBoxGetsOutOfTheWay", this::testTheStoryBoxGetsOutOfTheWay);
     }
 
     public List<String> getResults() {
@@ -589,6 +598,7 @@ public class TestDemoGame {
             boolean team = story.questStage == 2;
             p.player().GetComponent(InventorySystem.class).add("materials", 3);
             p.walkOnto(p.find("Gate Lock"));
+            p.script("Night", NightManager.class).currentNight = 2;   // the helicopter flies after the first night
             p.walkOnto(p.find("Flare"));
             p.frames(30);
             boolean flare = story.questStage == 3;
@@ -628,6 +638,201 @@ public class TestDemoGame {
                 "R loads the town again, with its crates full");
             check(menu != null && !menu.isMenuOpen() && !EngineContext.isGamePaused(), "and goes straight back into the game");
             check(p.player().GetComponent(InventorySystem.class).countOf("materials") == 0, "with an empty bag");
+        } finally {
+            p.stop();
+        }
+    }
+
+    // ==========================================
+    // SECOND PLAYTEST
+    // ==========================================
+
+    private void testDyingRespawnsAtTheCamp() {
+        Play p = new Play(SCENE);
+        try {
+            p.start();
+            p.moveTo(22 * 32 + 16, 15 * 32 + 16);
+            GameObject player = p.player();
+            HealthSystem h = player.GetComponent(HealthSystem.class);
+            h.currentHealth = 1;
+            h.TakeDamage(5);
+            p.frames(2);
+            SurvivalHUDScript hud = p.script("HUD", SurvivalHUDScript.class);
+            String banner = hud.bannerText(p.scene);
+            SpriteComponent sprite = player.GetComponent(SpriteComponent.class);
+            check(h.isDead && banner != null && banner.toLowerCase().contains("you died"),
+                "Dying shows a \"You died\" message (" + banner + ")");
+            check(!sprite.visible, "The dead player's body is not drawn");
+            int x = player.getGameObject_XPos();
+            p.key(KeyEvent.VK_A, true);
+            p.frames(20);
+            p.key(KeyEvent.VK_A, false);
+            check(player.getGameObject_XPos() == x, "The dead player can't walk");
+            userScripts.RespawnManager rm = p.script("Respawn Altar", userScripts.RespawnManager.class);
+            p.frames(Math.round(rm.respawnDelay * 60) + 10);
+            check(!h.isDead && h.currentHealth == h.maxHealth && sprite.visible,
+                "After " + rm.respawnDelay + " s the player is back, with full health");
+            check(Math.abs(player.getGameObject_XPos() - rm.spawnX) <= 2 && Math.abs(player.getGameObject_YPos() - rm.spawnY) <= 2,
+                "The player comes back at the camp");
+            check(hud.bannerText(p.scene) == null, "The message goes away");
+        } finally {
+            p.stop();
+        }
+    }
+
+    private void testZombiesAreSlowerThanTheWalkingPlayer() {
+        Play p = new Play(SCENE);
+        try {
+            p.start();
+            p.moveTo(22 * 32 + 16, 15 * 32 + 16);
+            int px = p.player().getGameObject_XPos();
+            p.key(KeyEvent.VK_A, true);
+            p.frames(60);
+            p.key(KeyEvent.VK_A, false);
+            int walked = Math.abs(p.player().getGameObject_XPos() - px);
+            p.moveTo(22 * 32 + 16, 15 * 32 + 16);
+            GameObject z = p.find("ZombiePool_1");
+            PlayerSpawning.moveTo(z, p.player().getGameObject_XPos() + 200, p.player().getGameObject_YPos());
+            p.cs.syncColliderPosition(z);
+            p.frames(10);
+            int zx = z.getGameObject_XPos();
+            p.frames(60);
+            int zombie = Math.abs(z.getGameObject_XPos() - zx);
+            check(zombie > 0 && zombie * 2 <= walked,
+                "A zombie moves at most half as fast as the player walks (zombie " + zombie + " px/s, player " + walked + " px/s)");
+        } finally {
+            p.stop();
+        }
+    }
+
+    private void testAZombieTakesAWhileToKillYou() {
+        Play p = new Play(SCENE);
+        try {
+            p.start();
+            p.moveTo(22 * 32 + 16, 15 * 32 + 16);
+            HealthSystem h = p.player().GetComponent(HealthSystem.class);
+            GameObject z = p.find("ZombiePool_1");
+            int seconds = 0;
+            for (; seconds < 60 && !h.isDead; seconds++) {
+                PlayerSpawning.moveTo(z, p.player().getGameObject_XPos() + 12, p.player().getGameObject_YPos());
+                p.cs.syncColliderPosition(z);
+                p.frames(60);
+            }
+            check(seconds >= 20, "One zombie needs at least 20 s to kill a full-health player (took " + seconds + " s)");
+        } finally {
+            p.stop();
+        }
+    }
+
+    private void testTheHelicopterOnlyComesAfterTheFirstNight() {
+        Play p = new Play(SCENE);
+        try {
+            p.start();
+            NightManager night = p.script("Night", NightManager.class);
+            int dayAndNight = night.dayLength + night.warningLength + night.nightLength;
+            check(dayAndNight >= 240, "The first day and night last at least 4 minutes (" + dayAndNight + " s)");
+            StoryManager story = p.script("Story", StoryManager.class);
+            story.SetQuestStage(2);
+            p.walkOnto(p.find("Flare"));
+            p.frames(30);
+            UIChatBoxComponent box = p.script("Story Box", UIChatBoxComponent.class);
+            check(story.questStage == 2 && box.fullText.toLowerCase().contains("night"),
+                "On the first day the flare is refused: survive the night first (" + box.fullText + ")");
+            p.moveTo(30 * 32, 15 * 32 + 16);
+            p.frames(60);
+            night.currentNight = 2;
+            p.walkOnto(p.find("Flare"));
+            p.frames(30);
+            check(story.questStage == 3, "After the first night the flare calls the helicopter");
+        } finally {
+            p.stop();
+        }
+    }
+
+    private void testNightZombiesHeadForTheCamp() {
+        Play p = new Play(SCENE);
+        try {
+            p.start();
+            NightManager night = p.script("Night", NightManager.class);
+            night.timeLeft = 0.05f;
+            p.frames(5);
+            night.timeLeft = 0.05f;
+            p.frames(5);
+            List<GameObject> out = new ArrayList<>();
+            for (GameObject z : named(p.scene, "ZombiePool_")) if (z.getGameObject_XPos() != night.hiddenX) out.add(z);
+            boolean onMap = true;
+            List<Float> before = new ArrayList<>();
+            for (GameObject z : out) {
+                int x = z.getGameObject_XPos(), y = z.getGameObject_YPos();
+                if (x < 0 || y < 0 || x >= 48 * 32 || y >= 32 * 32) onMap = false;
+                before.add((float) Math.hypot(x - night.baseX, y - night.baseY));
+            }
+            check(!out.isEmpty() && onMap, "Night zombies appear on the map (" + out.size() + ")");
+            p.frames(60 * 15);
+            int closer = 0;
+            for (int i = 0; i < out.size(); i++) {
+                GameObject z = out.get(i);
+                float d = (float) Math.hypot(z.getGameObject_XPos() - night.baseX, z.getGameObject_YPos() - night.baseY);
+                if (d < before.get(i) - 100) closer++;
+            }
+            check(closer * 2 >= out.size(), "Night zombies march on the camp (" + closer + " of " + out.size() + " came 100 px closer in 15 s)");
+        } finally {
+            p.stop();
+        }
+    }
+
+    private void testShotsGoWhereYouClick() {
+        Play p = new Play(SCENE);
+        try {
+            p.start();
+            p.moveTo(22 * 32 + 16, 15 * 32 + 16);
+            p.key(KeyEvent.VK_D, true);
+            p.frames(1);
+            p.key(KeyEvent.VK_D, false);   // facing right
+            p.frames(20);
+            GameObject player = p.player();
+            int sx = Math.round(p.camera.worldToScreenX(player.getGameObject_XPos()));
+            int sy = Math.round(p.camera.worldToScreenY(player.getGameObject_YPos()));
+            p.click(sx - 150, sy);          // click to the left of the player
+            p.frames(6);
+            GameObject flying = null;
+            for (GameObject b : named(p.scene, "Bullet ")) if (b.isActive() && b.getGameObject_XPos() > 0) flying = b;
+            check(flying != null && flying.getGameObject_XPos() < player.getGameObject_XPos() - 20
+                    && Math.abs(flying.getGameObject_YPos() - player.getGameObject_YPos()) < 12,
+                "A click shoots toward the click, not the way the player faces");
+        } finally {
+            p.stop();
+        }
+    }
+
+    private void testTheHudExplainsItself() {
+        Play p = new Play(SCENE);
+        try {
+            p.start();
+            SurvivalHUDScript hud = p.script("HUD", SurvivalHUDScript.class);
+            String lines = String.join(" | ", hud.lineTexts(p.scene));
+            check(!lines.contains("Wave") && !lines.contains("Spirits") && !lines.contains("Altar"),
+                "The HUD has no unexplained Wave, Spirits or Altar counts (" + lines + ")");
+            check(lines.toLowerCase().contains("nightfall") && lines.toLowerCase().contains("camp"),
+                "The HUD says when night falls and what the fuel and ammo are for (" + lines + ")");
+        } finally {
+            p.stop();
+        }
+    }
+
+    private void testTheStoryBoxGetsOutOfTheWay() {
+        Play p = new Play(SCENE);
+        try {
+            p.start();
+            GameObject box = p.find("Story Box");
+            p.frames(60 * 3);
+            boolean shown = box.isActive();
+            p.frames(60 * 15);
+            boolean hidden = !box.isActive();
+            p.walkOnto(p.find("Radio"));
+            p.frames(10);
+            check(shown && hidden && box.isActive(),
+                "The story box shows a message, hides after a while and comes back with the next one");
         } finally {
             p.stop();
         }
