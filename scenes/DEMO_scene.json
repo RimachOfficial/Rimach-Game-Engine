@@ -1,5 +1,5 @@
 {
-  "name": "Ember Cave",
+  "name": "DEMO_scene",
   "gameObjects": [
     {
       "x": 0,
@@ -1456,6 +1456,13 @@
                 "startColor": "#FFC8A0FF",
                 "endColor": "#00C8A0FF",
                 "fadeOut": true
+              }
+            },
+            {
+              "className": "components.FollowParentTransform",
+              "data": {
+                "offsetX": 28,
+                "offsetY": 28
               }
             }
           ]
