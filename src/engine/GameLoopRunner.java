@@ -30,8 +30,10 @@ public final class GameLoopRunner {
      * @param collisionSystem the collision system to pass to SceneUpdater
      * @param scene           the active scene to update
      * @param inputManager    the input manager to set as current (may be null)
+     * @return the scene to play next frame: {@code scene}, or the scene a
+     *         script asked {@link SceneLoader} to load during this frame
      */
-    public static void tick(float dt, Camera camera, CollisionSystem collisionSystem,
+    public static Scene tick(float dt, Camera camera, CollisionSystem collisionSystem,
                             Scene scene, InputManager inputManager) {
         java.util.concurrent.locks.ReentrantLock lock = EngineContext.getSceneLock();
         lock.lock();
@@ -45,6 +47,8 @@ public final class GameLoopRunner {
             TimerManager.update();
             ScreenShake.update();
             AudioManager.processPendingSFX();
+            // A scene a script asked for replaces this one between frames
+            return SceneLoader.applyPending(scene, collisionSystem);
         } finally {
             lock.unlock();
         }
@@ -82,11 +86,14 @@ public final class GameLoopRunner {
                                  Runnable renderRequest, Consumer<Integer> fpsConsumer,
                                  Runnable editorPanel) {
         PlayerSpawning.prepareLocalPlay(scene);
+        ScriptHooks.notifyPlayStarted(scene);
         ParticleEmitter.startBackgroundThread();
         ParallelRenderer.playStarted(camera, scene);
 
+        // The scene being played; a scene load during play replaces it
+        final Scene[] playing = { scene };
         GameLoop loop = new GameLoop(
-            dt -> tick(dt, camera, collisionSystem, scene, inputManager));
+            dt -> playing[0] = tick(dt, camera, collisionSystem, playing[0], inputManager));
 
         final GameLoop captured = loop;
         captured.start(() -> {
@@ -125,6 +132,7 @@ public final class GameLoopRunner {
         if (loop != null) {
             loop.stop();
         }
+        SceneLoader.reset();
         ParallelRenderer.playStopped();
         engine.particles.ParticleSimulator.setPaused(false);
         ParticleEmitter.clear();

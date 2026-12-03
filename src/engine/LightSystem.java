@@ -266,7 +266,16 @@ public final class LightSystem {
         // Skip lights completely off-screen
         if (left + size < 0 || left > mapW || top + size < 0 || top > mapH) return;
 
-        PreparedLight p = prepare(light, lx, ly, radius, intensity, scale);
+        // The game loop refills the colliders every tick on its own thread, under the
+        // scene lock; shadows read them, so they are read under the same lock.
+        PreparedLight p;
+        java.util.concurrent.locks.ReentrantLock sceneLock = EngineContext.getSceneLock();
+        sceneLock.lock();
+        try {
+            p = prepare(light, lx, ly, radius, intensity, scale);
+        } finally {
+            sceneLock.unlock();
+        }
 
         // Flicker dims the light; it never changes its shape
         float brightness = clamp01(light.getEffectiveIntensity() / intensity);

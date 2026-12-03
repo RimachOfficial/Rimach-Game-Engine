@@ -423,6 +423,16 @@ public class GamePanel extends JPanel {
         return Runtime.getRuntime().exec(terminalCmd, null, new java.io.File(System.getProperty("user.dir")));
     }
 
+    /** Shows a scene loaded during play in the hierarchy and inspector. */
+    private void showLoadedScene(engine.Scene scene) {
+        if (main.Main.objpl == null || main.Main.editorPanel == null) return;
+        attachSceneListener(scene);
+        scene.setEditorRefreshCallback(() -> main.Main.editorPanel.markDirty());
+        main.Main.objpl.RefreshList();
+        if (main.Main.pwp != null) main.Main.pwp.showObject(null);
+        main.Main.editorPanel.markDirty();
+    }
+
     /**
      * Helper method to reattach the hierarchy listener when the scene is hot-reloaded.
      */
@@ -452,6 +462,8 @@ public class GamePanel extends JPanel {
             return;
 
         fpsTracker.reset();
+        // A scene loaded during play (say, R restarting a level) becomes the one shown here
+        engine.SceneLoader.setHost(new EditorPlayHost(BACKUP_FILE, main.Main::setActiveScene, this::showLoadedScene));
         gameLoop = GameLoopRunner.start(
             camera,
             main.Main.getCollisionSystem(),
@@ -523,6 +535,7 @@ public class GamePanel extends JPanel {
         engine.EngineContext.initialize(main.Main.getCollisionSystem(), scene);
 
         fpsTracker.reset();
+        engine.SceneLoader.setHost(new EditorPlayHost(null, main.Main::setActiveScene, this::showLoadedScene));
         gameLoop = startNetworkClientLoop(this::repaint);
         return true;
     }

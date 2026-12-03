@@ -6,7 +6,7 @@ import java.util.List;
 
 /**
  * Calls the optional script interfaces ({@link ScreenSpaceRenderer},
- * {@link PlayStopListener}) on every script in a scene, so launchers and the
+ * {@link PlayStartListener}, {@link PlayStopListener}) on every script in a scene, so launchers and the
  * editor never need to know about a particular game's scripts.
  */
 public final class ScriptHooks {
@@ -24,6 +24,28 @@ public final class ScriptHooks {
             for (ScriptObject script : new ArrayList<>(obj.getGameObjectScripts())) {
                 if (script instanceof ScreenSpaceRenderer) {
                     ((ScreenSpaceRenderer) script).renderScreenSpace(scene, g2, viewX, viewY, viewW, viewH);
+                }
+            }
+        }
+    }
+
+    /**
+     * Tells every script that its scene starts playing, including scripts on
+     * inactive objects, before the scene's first frame.
+     *
+     * @param scene the scene that starts playing (ignored if null)
+     */
+    public static void notifyPlayStarted(Scene scene) {
+        if (scene == null) return;
+        for (GameObject obj : snapshot(scene)) {
+            for (ScriptObject script : new ArrayList<>(obj.getGameObjectScripts())) {
+                if (script instanceof PlayStartListener) {
+                    try {
+                        ((PlayStartListener) script).onPlayStarted(scene);
+                    } catch (RuntimeException e) {
+                        EngineLog.info("ScriptHooks: " + script.getClass().getSimpleName()
+                            + ".onPlayStarted failed: " + e);
+                    }
                 }
             }
         }

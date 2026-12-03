@@ -28,6 +28,8 @@ import engine.InputManager;
 import engine.LightSystem;
 import engine.PlayerSpawning;
 import engine.Scene;
+import engine.GameLoopRunner;
+import engine.SceneLoader;
 import engine.SceneRenderer;
 import engine.SceneUpdater;
 import engine.ScriptHooks;
@@ -89,6 +91,9 @@ public class TestDemoGame {
         testCollectedGemStopsGlowingAndColliding();
         testPressingRRestartsTheLevel();
         testPressingRAfterLosingStartsOver();
+        testHoldingRReloadsOnlyOnce();
+        testBestTimeSurvivesR();
+        testTheReloadedLevelIsReadyBeforeItIsDrawn();
     }
 
     public List<String> getResults() {
@@ -323,30 +328,38 @@ public class TestDemoGame {
 
     private static final String SCENE = "scenes/DEMO_scene.json";
 
-    /** The shipped scene after pressing Play, driven by real engine frames and key events. */
+    /**
+     * The shipped scene after pressing Play, driven by real game loop ticks
+     * and key events. A reload swaps in a new scene, player and game.
+     */
     private static final class Play {
-        final Scene scene = Scene.loadScene(SCENE);
+        Scene scene = Scene.loadScene(SCENE);
         final CollisionSystem cs = new CollisionSystem();
         final InputManager input = new InputManager();
+        final Camera camera = new Camera(768, 432);
         final javax.swing.JPanel keySource = new javax.swing.JPanel();
-        final GameObject playerObj;
-        final DemoGame game;
+        GameObject playerObj;
+        DemoGame game;
 
         Play() {
+            SceneLoader.reset();
             playerObj = PlayerSpawning.prepareLocalPlay(scene);
             EngineContext.initialize(cs, scene);
             EngineContext.setDeltaSec(DT);
             InputManager.setCurrent(input);
-            Camera.setCurrent(new Camera(768, 432));
+            Camera.setCurrent(camera);
             LightSystem.setCollisionSystem(cs);
             frames(2);
-            game = scene.findGameObject("Game").GetComponent(DemoGame.class);
         }
 
         DemoPlayer player() { return playerObj.GetComponent(DemoPlayer.class); }
 
         void frames(int n) {
-            for (int i = 0; i < n; i++) SceneUpdater.updateFrame(cs, scene);
+            for (int i = 0; i < n; i++) {
+                scene = GameLoopRunner.tick(DT, camera, cs, scene, input);
+                game = scene.findGameObject("Game").GetComponent(DemoGame.class);
+                if (game.getPlayerObject() != null) playerObj = game.getPlayerObject();
+            }
         }
 
         void key(int code, boolean down) {
@@ -378,6 +391,7 @@ public class TestDemoGame {
         }
 
         void stop() {
+            SceneLoader.reset();
             ScriptHooks.notifyPlayStopped(scene);
             InputManager.setCurrent(null);
             LightSystem.clearLights();
@@ -592,21 +606,25 @@ public class TestDemoGame {
         try {
             int lightsAtStart = p.litLights();
             int startX = p.playerObj.getGameObject_XPos(), startY = p.playerObj.getGameObject_YPos();
-            GameObject gem1 = p.scene.findGameObject("Gem 1"), gem2 = p.scene.findGameObject("Gem 2");
             GameObject slime = p.scene.findGameObject("Slime 1");
             int slimeX = slime.getGameObject_XPos(), slimeY = slime.getGameObject_YPos();
-            p.walkOnto(gem1);
-            p.walkOnto(gem2);
+            p.walkOnto(p.scene.findGameObject("Gem 1"));
+            p.walkOnto(p.scene.findGameObject("Gem 2"));
             p.player().takeHit(p.playerObj, 0, 0);
             slime.setGameObject_XPos(slimeX + 90);
             PlayerSpawning.moveTo(p.playerObj, 900, 600);
             check(p.game.getGemsCollected() == 2 && p.litLights() == lightsAtStart - 2,
                 "Before R: two gems taken and their glow gone");
+            Scene played = p.scene;
 
             p.tap(KeyEvent.VK_R);
 
+            check(p.scene != played, "R loads the level again (a new scene, read from its file)");
+            check(SCENE.equals(p.scene.getFilePath()) && EngineContext.getActiveScene() == p.scene,
+                "The reloaded level is the shipped scene, and the engine plays it");
             check(p.game.getGemsCollected() == 0 && p.game.getState() == DemoGame.State.PLAYING,
                 "R starts the run over");
+            GameObject gem1 = p.scene.findGameObject("Gem 1"), gem2 = p.scene.findGameObject("Gem 2");
             check(gem1.isActiveInHierarchy() && gem2.isActiveInHierarchy() && p.litLights() == lightsAtStart,
                 "R puts the collected gems back, glowing");
             BufferedImage back = draw(p.scene, gem1.getGameObject_XPos() - 8, gem1.getGameObject_YPos() - 8, 40, 40);
@@ -614,12 +632,16 @@ public class TestDemoGame {
             without.remove_GameObject(without.findGameObject("Gem 1"));
             check(!samePixels(back, draw(without, gem1.getGameObject_XPos() - 8, gem1.getGameObject_YPos() - 8, 40, 40)),
                 "R makes the gem visible again");
-            check(p.player().getHealth() == p.player().maxHealth, "R heals the hero");
+            check(p.playerObj != null && p.scene.getAllGameObjectsFlat().contains(p.playerObj)
+                    && p.player().getHealth() == p.player().maxHealth,
+                "R spawns a fresh hero with full health");
             int px = p.playerObj.getGameObject_XPos(), py = p.playerObj.getGameObject_YPos();
             check(Math.abs(px - startX) <= 4 && Math.abs(py - startY) <= 4,
                 "R puts the hero back at the start (" + px + "," + py + ")");
-            check(Math.abs(slime.getGameObject_XPos() - slimeX) <= 6 && Math.abs(slime.getGameObject_YPos() - slimeY) <= 6,
+            GameObject newSlime = p.scene.findGameObject("Slime 1");
+            check(Math.abs(newSlime.getGameObject_XPos() - slimeX) <= 6 && Math.abs(newSlime.getGameObject_YPos() - slimeY) <= 6,
                 "R sends the slimes home");
+            check(countPlayers(p.scene) == 1, "The reloaded level has exactly one hero");
         } finally {
             p.stop();
         }
@@ -633,11 +655,64 @@ public class TestDemoGame {
                 for (int t = 0; t < 80; t++) p.player().advanceTimers(DT);
             }
             check(p.game.getState() == DemoGame.State.LOST, "Losing every heart ends the run");
+            Scene played = p.scene;
             p.tap(KeyEvent.VK_R);
-            check(p.game.getState() == DemoGame.State.PLAYING && p.player().getHealth() == p.player().maxHealth,
-                "R after losing starts a fresh run");
+            check(p.scene != played && p.game.getState() == DemoGame.State.PLAYING
+                    && p.player().getHealth() == p.player().maxHealth,
+                "R after losing loads the level again for a fresh run");
         } finally {
             p.stop();
         }
+    }
+
+    private void testHoldingRReloadsOnlyOnce() {
+        Play p = new Play();
+        try {
+            p.key(KeyEvent.VK_R, true);
+            p.frames(1);
+            Scene first = p.scene;
+            p.frames(5);
+            check(p.scene == first, "Holding R down reloads the level once, not every frame");
+            p.key(KeyEvent.VK_R, false);
+            p.frames(1);
+        } finally {
+            p.stop();
+        }
+    }
+
+    private void testBestTimeSurvivesR() {
+        Play p = new Play();
+        try {
+            for (GameObject gem : withScript(p.scene, DemoGem.class)) p.walkOnto(gem);
+            p.walkOnto(withScript(p.scene, DemoPortal.class).get(0));
+            check(p.game.getState() == DemoGame.State.WON, "Taking every gem to the open portal wins");
+            float best = p.game.getBestTime();
+            p.tap(KeyEvent.VK_R);
+            check(best >= 0 && p.game.getBestTime() == best, "The best time is still there after R reloads the level");
+        } finally {
+            p.stop();
+        }
+    }
+
+    private void testTheReloadedLevelIsReadyBeforeItIsDrawn() {
+        Play p = new Play();
+        try {
+            Scene played = p.scene;
+            LightSystem.setAmbientLevel(1.0f);
+            p.key(KeyEvent.VK_R, true);
+            p.frames(1);
+            // No further frame has run: this is what the next drawn frame shows
+            check(p.scene != played && LightSystem.getAmbientLevel() == p.game.caveLight,
+                "The reloaded cave is dark from its first drawn frame (no bright flash)");
+            check(p.game.getGemsTotal() == withScript(p.scene, DemoGem.class).size(),
+                "The reloaded run counts its gems from its first drawn frame");
+            p.key(KeyEvent.VK_R, false);
+        } finally {
+            p.stop();
+        }
+    }
+
+    private static int countPlayers(Scene scene) {
+        return withScript(scene, DemoPlayer.class).size();
     }
 }

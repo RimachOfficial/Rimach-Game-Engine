@@ -65,6 +65,7 @@ public class TestLightSystem {
         testMovingAWallRebuildsTheLightsThatSeeIt();
         testLightingStillLooksRight();
         testLightingFrameBudget();
+        testLightingWhileTheGameLoopRefillsColliders();
 
         results.add("Passed: " + passed + "/" + (passed + failed));
     }
@@ -246,6 +247,55 @@ public class TestLightSystem {
             shadow < 120 && open > shadow + 200);
         assertTrue("Lights: far from any light is as dark as the ambient level (" + dark + ")",
             Math.abs(dark - 3 * 26) <= 12);
+        LightSystem.setCollisionSystem(null);
+        LightSystem.setAmbientLevel(1f);
+    }
+
+    /**
+     * The game loop clears and refills the collision system every tick, on its
+     * own thread, holding the scene lock. Lighting runs on the paint thread
+     * and reads the same colliders for shadows. Seen on the tablet as
+     * "Cannot read field box" in CollisionSystem.getEntriesInRadius.
+     */
+    private void testLightingWhileTheGameLoopRefillsColliders() {
+        LightSystem.setAmbientLevel(0.2f);
+        CollisionSystem cs = new CollisionSystem();
+        LightSystem.setCollisionSystem(cs);
+        GameObject[] walls = new GameObject[40];
+        for (int i = 0; i < walls.length; i++) walls[i] = new GameObject(100 + (i % 10) * 30, 60 + (i / 10) * 60, "Wall " + i);
+        java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+        Thread gameLoop = new Thread(() -> {
+            int tick = 0;
+            while (!stop.get()) {
+                java.util.concurrent.locks.ReentrantLock lock = engine.EngineContext.getSceneLock();
+                lock.lock();
+                try {
+                    cs.clear();
+                    for (GameObject w : walls) {
+                        cs.registerCollider(w, new engine.math.BoundingBox(
+                            w.getGameObject_XPos() + (tick % 3), w.getGameObject_YPos(), 20, 40), false);
+                    }
+                } finally {
+                    lock.unlock();
+                }
+                tick++;
+            }
+        }, "TestGameLoop");
+        gameLoop.start();
+        Camera cam = new Camera(VIEW_W, VIEW_H);
+        GameObject a = lamp(200, 150, 200, true), b = lamp(400, 200, 200, true);
+        Throwable failure = null;
+        try {
+            long end = System.currentTimeMillis() + 2500;
+            while (System.currentTimeMillis() < end) lightFrame(cam, a, b);
+        } catch (RuntimeException e) {
+            failure = e;
+        } finally {
+            stop.set(true);
+            try { gameLoop.join(2000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+        }
+        assertTrue("Lights: shadows can be drawn while the game loop refills the colliders"
+            + (failure != null ? " (" + failure + ")" : ""), failure == null);
         LightSystem.setCollisionSystem(null);
         LightSystem.setAmbientLevel(1f);
     }

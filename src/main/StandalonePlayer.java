@@ -22,6 +22,7 @@ import engine.GameObject;
 import engine.InputManager;
 import engine.LightSystem;
 import engine.Scene;
+import engine.SceneLoader;
 import engine.SceneRenderer;
 import engine.SceneUpdater;
 import engine.net.ClientNetworkManager;
@@ -86,7 +87,8 @@ public class StandalonePlayer {
     private Camera camera = new Camera(DEFAULT_WIDTH, DEFAULT_HEIGHT);
     private CollisionSystem collisionSystem = new CollisionSystem();
     private GameLoop gameLoop;
-    private Scene activeScene;
+    /** The scene being played; a scene loaded during play replaces it between frames. */
+    private volatile Scene activeScene;
     private final boolean debugMode;
     private final transient FpsTracker fpsTracker = new FpsTracker();
 
@@ -387,6 +389,7 @@ public class StandalonePlayer {
         EngineContext.initialize(collisionSystem, activeScene);
 
         fpsTracker.reset();
+        SceneLoader.setHost(scene -> activeScene = scene);
 
         gameLoop = GameLoopRunner.startSimple(
             camera, collisionSystem, activeScene, inputManager, canvas::repaint);
@@ -466,6 +469,7 @@ public class StandalonePlayer {
         EngineContext.initialize(collisionSystem, activeScene);
 
         fpsTracker.reset();
+        SceneLoader.setHost(scene -> activeScene = scene);
 
         // Start the game loop with a modified tick that also drains snapshots
         gameLoop = startClientLoop(canvas::repaint);

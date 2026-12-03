@@ -160,6 +160,13 @@ public class TestRunner {
         }
 
         try {
+            runTest("TestSceneLoading", TestSceneLoading.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestSceneLoading failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
+        try {
             runTest("TestDemoGame", TestDemoGame.class, filter);
         } catch (Exception e) {
             System.err.println("ERROR: TestDemoGame failed to run: " + e.getMessage());

@@ -19,8 +19,10 @@ import engine.EngineContext;
 import engine.GameObject;
 import engine.InputManager;
 import engine.LightSystem;
+import engine.PlayStartListener;
 import engine.PlayStopListener;
 import engine.Scene;
+import engine.SceneLoader;
 import engine.ScreenShake;
 import engine.ScreenSpaceRenderer;
 import engine.ScriptObject;
@@ -42,7 +44,7 @@ import engine.TextureManager;
  * </p>
  * Controls: WASD or arrow keys to move, Space to dash, R to restart.
  */
-public class DemoGame implements ScriptObject, ScreenSpaceRenderer, PlayStopListener {
+public class DemoGame implements ScriptObject, ScreenSpaceRenderer, PlayStartListener, PlayStopListener {
 
     /** Where a run stands. */
     public enum State { PLAYING, WON, LOST }
@@ -71,7 +73,8 @@ public class DemoGame implements ScriptObject, ScreenSpaceRenderer, PlayStopList
     private transient boolean started = false;
     private transient State state = State.PLAYING;
     private transient float elapsed = 0f;
-    private transient float bestTime = -1f;
+    /** Fastest win while the game runs; kept when R reloads the level. */
+    private static float bestTime = -1f;
     private transient int gemsTotal = 0;
     private transient int gemsCollected = 0;
 
@@ -141,6 +144,10 @@ public class DemoGame implements ScriptObject, ScreenSpaceRenderer, PlayStopList
         LightSystem.setAmbientLevel(caveLight);
         Camera cam = Camera.getCurrent();
         if (cam != null) cam.setBounds(0, 0, worldWidth, worldHeight);
+
+        // R may still be held from restarting: only a fresh press restarts again
+        InputManager input = InputManager.getCurrent();
+        restartHeld = input != null && input.isKeyDown(KeyEvent.VK_R);
 
         beginRun();
     }
@@ -212,6 +219,8 @@ public class DemoGame implements ScriptObject, ScreenSpaceRenderer, PlayStopList
     public boolean isPlaying() { return state == State.PLAYING; }
     public int getGemsTotal() { return gemsTotal; }
     public int getGemsCollected() { return gemsCollected; }
+    /** @return the fastest winning time this play session, or -1 before the first win */
+    public float getBestTime() { return bestTime; }
     public GameObject getPlayerObject() { return playerObj; }
 
     // ==========================================
@@ -231,8 +240,18 @@ public class DemoGame implements ScriptObject, ScreenSpaceRenderer, PlayStopList
 
         InputManager input = InputManager.getCurrent();
         boolean restartDown = input != null && input.isKeyDown(KeyEvent.VK_R);
-        if (restartDown && !restartHeld) restart();
+        if (restartDown && !restartHeld) startOver();
         restartHeld = restartDown;
+    }
+
+    /** R: loads the level again from its file; restarts in place if it has none. */
+    private void startOver() {
+        if (!SceneLoader.requestReload()) restart();
+    }
+
+    @Override
+    public void onPlayStarted(Scene scene) {
+        start(scene);
     }
 
     @Override
