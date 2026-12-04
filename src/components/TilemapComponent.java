@@ -305,7 +305,7 @@ public class TilemapComponent implements ScriptObject {
         String path = tileSetTexturePath;
 
         // Absolute path — load directly from disk
-        if (path.startsWith("/") || path.startsWith("\\")) {
+        if (path.startsWith("/") || path.startsWith("\\") || new File(path).isAbsolute()) {
             File file = new File(path);
             if (file.exists()) {
                 try {

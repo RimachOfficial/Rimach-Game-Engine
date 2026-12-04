@@ -12,7 +12,7 @@ package engine;
 public interface ITimeProvider {
 
     /**
-     * Returns the current accumulated time value.
+     * Returns the current time, as an angle where 0 to 2*PI is one full cycle.
      * Used by the server to broadcast global time state to clients.
      */
     float getTime();

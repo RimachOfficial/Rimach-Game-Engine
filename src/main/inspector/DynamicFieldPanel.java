@@ -2,7 +2,6 @@ package main.inspector;
 
 import components.ParticleEffectComponent;
 import engine.GameObject;
-import engine.LightSystem;
 import engine.ScriptObject;
 import engine.commands.ChangePropertyCommand;
 import engine.commands.CommandManager;
@@ -181,12 +180,12 @@ public final class DynamicFieldPanel {
             }
         }
 
-        // Special case: DayNightCycle exposes its time via getTime()/setTime()
+        // Special case: a clock script exposes its time via getTime()/setTime()
         // (engine.ITimeProvider) rather than a public field, so it is skipped by
-        // the generic scan above. Provide a slider to scrub the day/night phase
-        // interactively for testing, with live ambient-light feedback.
+        // the generic scan above. Provide a slider to scrub the time of day for
+        // testing.
         // NOTE: use ITimeProvider (an engine interface) rather than a direct
-        // instanceof on userScripts.DayNightCycle, because user scripts are
+        // instanceof on a user script, because user scripts are
         // loaded by ScriptCompiler's URLClassLoader at runtime; the instanceof
         // against the app-class-loaded class would be false. ITimeProvider
         // resolves to the same Class in both loaders (parent-first delegation).
@@ -204,7 +203,6 @@ public final class DynamicFieldPanel {
             timeSlider.addChangeListener(e -> {
                 float t = timeSlider.getValue() / 1000f;
                 timeProvider.setTime(t);
-                LightSystem.setAmbientLevel((float) (Math.sin(t) * 0.5 + 0.5));
                 if (Main.activeScene != null) Main.activeScene.markDirty();
             });
 

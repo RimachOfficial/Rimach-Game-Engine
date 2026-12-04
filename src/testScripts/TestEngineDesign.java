@@ -85,6 +85,10 @@ public class TestEngineDesign {
         testGameViewsRenderOnSeveralThreads();
         testBatcherKeepsDrawOrder();
         testInspectorAnnotations();
+        testExecutionOrderWithinObject();
+        testNightManagerSharesTime();
+        testClientAppliesServerTime();
+        testShellScriptsWorkOnWindows();
 
         results.add("Passed: " + passed + "/" + (passed + failed));
     }
@@ -877,6 +881,150 @@ public class TestEngineDesign {
                 "Inspector annotations are visible at runtime");
         } catch (NoSuchFieldException e) {
             check(false, "SurvivalHUDScript inspector fields exist: " + e.getMessage());
+        }
+    }
+
+    // ==========================================
+    // EXECUTION ORDER
+    // ==========================================
+
+    private static class OrderedScript implements ScriptObject {
+        final String name;
+        final int order;
+        final List<String> log;
+        OrderedScript(String name, int order, List<String> log) { this.name = name; this.order = order; this.log = log; }
+        @Override public void EarlyUpdate(GameObject parent) { log.add("early " + name); }
+        @Override public void FixedUpdate(GameObject parent) { log.add("fixed " + name); }
+        @Override public void Update(GameObject parent) { log.add("update " + name); }
+        @Override public void LateUpdate(GameObject parent) { log.add("late " + name); }
+        @Override public int getExecutionOrder() { return order; }
+    }
+
+    private void testExecutionOrderWithinObject() {
+        List<String> log = new ArrayList<>();
+        GameObject obj = new GameObject(0, 0, "Ordered");
+        obj.Add_Script(new OrderedScript("c", 10, log));
+        obj.Add_Script(new OrderedScript("b1", 0, log));
+        obj.Add_Script(new OrderedScript("b2", 0, log));
+        obj.runPhaseEarlyUpdate();
+        obj.runCombinedPhases();
+        List<String> expected = new ArrayList<>();
+        for (String phase : new String[] {"early", "fixed", "update", "late"}) {
+            for (String n : new String[] {"b1", "b2", "c"}) expected.add(phase + " " + n);
+        }
+        check(log.equals(expected), "Scripts on an object run by getExecutionOrder, ties in the order they were added " + log);
+
+        log.clear();
+        OrderedScript first = new OrderedScript("a", -5, log);
+        obj.Add_Script(first);
+        obj.runPhaseUpdate();
+        check(log.equals(List.of("update a", "update b1", "update b2", "update c")),
+            "A script added later still runs in its place " + log);
+
+        log.clear();
+        obj.Remove_Script(first);
+        obj.runPhaseUpdate();
+        check(log.equals(List.of("update b1", "update b2", "update c")), "A removed script stops running " + log);
+        check(((OrderedScript) obj.getGameObjectScripts().get(0)).name.equals("c"),
+            "Sorting for play leaves the saved script order alone");
+    }
+
+    // ==========================================
+    // DAY/NIGHT SYNC
+    // ==========================================
+
+    private static Scene sceneWithNestedNightManager(userScripts.NightManager nm) {
+        Scene scene = new Scene();
+        GameObject root = new GameObject(0, 0, "Managers");
+        GameObject child = new GameObject(0, 0, "Night");
+        child.Add_Script(nm);
+        root.addChild(child);
+        scene.Add_GameObjects(root);
+        return scene;
+    }
+
+    private void testNightManagerSharesTime() {
+        userScripts.NightManager server = new userScripts.NightManager();
+        userScripts.NightManager client = new userScripts.NightManager();
+        Scene serverScene = sceneWithNestedNightManager(server);
+        Scene clientScene = sceneWithNestedNightManager(client);
+        int[] lengths = {server.dayLength, server.warningLength, server.nightLength, server.recoveryLength};
+        boolean same = true;
+        for (int phase = 0; phase < 4; phase++) {
+            for (float left : new float[] {lengths[phase], lengths[phase] / 2f, 1f}) {
+                server.phase = phase;
+                server.timeLeft = left;
+                Float time = ScriptHooks.getGlobalTime(serverScene);
+                if (time == null) { same = false; continue; }
+                ScriptHooks.setGlobalTime(clientScene, time);
+                same &= client.phase == phase && Math.abs(client.timeLeft - left) < 0.05f
+                    && client.isNight == (phase == userScripts.NightManager.PHASE_NIGHT);
+            }
+        }
+        check(same, "The server's day/night time puts a client in the same phase with the same time left");
+        check(ScriptHooks.getGlobalTime(new Scene()) == null, "A scene without a clock has no global time");
+    }
+
+    private void testClientAppliesServerTime() {
+        userScripts.NightManager nm = new userScripts.NightManager();
+        Scene scene = sceneWithNestedNightManager(nm);
+        userScripts.NightManager source = new userScripts.NightManager();
+        source.phase = userScripts.NightManager.PHASE_NIGHT;
+        source.timeLeft = 100f;
+        Float time = ScriptHooks.getGlobalTime(sceneWithNestedNightManager(source));
+        if (time == null) { check(false, "NightManager provides the global time"); return; }
+
+        try (java.net.DatagramSocket socket = new java.net.DatagramSocket(0, java.net.InetAddress.getLoopbackAddress())) {
+            Thread t = new Thread(() -> {
+                try {
+                    java.net.DatagramPacket p = new java.net.DatagramPacket(new byte[64], 64);
+                    socket.receive(p);
+                    for (byte[] reply : new byte[][] {
+                            PacketBuffer.encodeJoinAck(7).toByteArray(), PacketBuffer.encodeGlobalState(time).toByteArray()}) {
+                        socket.send(new java.net.DatagramPacket(reply, reply.length, p.getSocketAddress()));
+                    }
+                } catch (IOException ignored) {
+                    // closed by the test
+                }
+            }, "FakeTimeServer");
+            t.setDaemon(true);
+            t.start();
+            engine.net.ClientNetworkManager client = new engine.net.ClientNetworkManager();
+            boolean joined = client.connect("127.0.0.1", socket.getLocalPort());
+            for (int i = 0; i < 100 && !client.hasServerDayNightTime(); i++) sleep(10);
+            client.applyComponentStatesToScene(scene);
+            check(joined && nm.isNight && Math.abs(nm.timeLeft - 100f) < 0.05f,
+                "A client follows the server's day/night time (phase " + nm.phase + ", " + nm.timeLeft + " s left)");
+            nm.timeLeft = 50f;
+            client.applyComponentStatesToScene(scene);
+            check(nm.timeLeft == 50f, "Each time update is applied once");
+            client.disconnect();
+        } catch (IOException e) {
+            check(false, "Client day/night time: " + e);
+        }
+    }
+
+    // ==========================================
+    // SHELL SCRIPTS
+    // ==========================================
+
+    private void testShellScriptsWorkOnWindows() {
+        List<String> hits = new ArrayList<>();
+        Pattern fixedSeparator = Pattern.compile("(build/classes|CLASSES_DIR\\}?):");
+        for (String name : new String[] {"build.sh", "run.sh", "run_demo.sh", "run_server.sh", "run_client.sh", "export_game.sh"}) {
+            try {
+                if (fixedSeparator.matcher(Files.readString(new File(name).toPath())).find()) hits.add(name);
+            } catch (IOException e) {
+                hits.add(name + " (" + e + ")");
+            }
+        }
+        check(hits.isEmpty(), "The shell scripts don't hardwire ':' as the classpath separator " + hits);
+        try {
+            String build = Files.readString(new File("build.sh").toPath());
+            check(Pattern.compile("--test-only\\)[^\\n]*SKIP_TESTS=false").matcher(build).find(),
+                "build.sh --test-only runs the tests");
+        } catch (IOException e) {
+            check(false, "build.sh: " + e);
         }
     }
 

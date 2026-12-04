@@ -80,6 +80,9 @@ public class ClientNetworkManager {
     private volatile float serverDayNightTime = 0f;
     /** True if at least one GLOBAL_STATE packet has been received. */
     private volatile boolean hasServerDayNightTime = false;
+    /** A GLOBAL_STATE time that hasn't been applied to the scene yet. */
+    private final java.util.concurrent.atomic.AtomicReference<Float> pendingServerTime =
+        new java.util.concurrent.atomic.AtomicReference<>();
 
     /** Factory for spawning remote player representations. */
     private RemotePlayerFactory remotePlayerFactory = new RemotePlayerFactory();
@@ -600,12 +603,14 @@ public class ClientNetworkManager {
     }
 
     /**
-     * Drains pending component states and applies them in a single call.
-     * Equivalent to calling {@link #applyComponentStates(Scene)}.
+     * Applies everything the server sent besides positions: pending component
+     * states, then the day/night time if a new one arrived.
      */
     public void applyComponentStatesToScene(Scene scene) {
         if (scene == null) return;
         applyComponentStates(scene);
+        Float time = pendingServerTime.getAndSet(null);
+        if (time != null) engine.ScriptHooks.setGlobalTime(scene, time);
     }
 
     // ==========================================
@@ -753,6 +758,7 @@ public class ClientNetworkManager {
         buf.readByte(); // skip header
         this.serverDayNightTime = buf.readFloat();
         this.hasServerDayNightTime = true;
+        this.pendingServerTime.set(this.serverDayNightTime);
     }
 
     /**

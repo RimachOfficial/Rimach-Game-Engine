@@ -26,7 +26,12 @@ else
 fi
 
 cd "$SCRIPT_DIR"
-CP="build/classes:lib/gson-2.14.0.jar"
+# Java separates classpath entries with ';' on Windows and ':' elsewhere
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) SEP=";" ;;
+    *)                    SEP=":" ;;
+esac
+CP="build/classes${SEP}lib/gson-2.14.0.jar"
 CMD="java -cp \"$CP\" main.StandalonePlayer --connect \"$SERVER_ADDR\" --scene \"$SCENE_ABS\""
 
 # Try to open a new terminal window

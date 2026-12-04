@@ -29,6 +29,11 @@ cd "$SCRIPT_DIR"
 SCENE_FILE="${SCENE_FILE:-scenes/DEMO_scene.json}"
 GAME_NAME="${GAME_NAME:-RimachGame}"
 MAIN_CLASS="main.StandalonePlayer"
+# Java separates classpath entries with ';' on Windows and ':' elsewhere
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) SEP=";" ;;
+    *)                    SEP=":" ;;
+esac
 CLASSPATH="lib/gson-2.14.0.jar"
 PLATFORM="${PLATFORM:-linux}"
 
@@ -300,7 +305,7 @@ case "$PLATFORM" in
         echo "  Assets bundled:   assets/"
         echo ""
         echo "  To run manually without jpackage:"
-        echo "    java -cp $CLASSES_DIR:lib/gson-2.14.0.jar $MAIN_CLASS --scene $SCENE_BASENAME --assets ./assets"
+        echo "    java -cp \"$CLASSES_DIR${SEP}lib/gson-2.14.0.jar\" $MAIN_CLASS --scene $SCENE_BASENAME --assets ./assets"
         echo ""
         ;;
 

@@ -237,7 +237,8 @@ public final class AssetDatabase {
             relative = file.getPath().replace('\\', '/');
         }
 
-        return new AssetEntry(cat, file.getName(), relative, file);
+        // Asset paths always use '/', also on Windows
+        return new AssetEntry(cat, file.getName(), relative.replace('\\', '/'), file);
     }
 
     // ==========================================

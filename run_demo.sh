@@ -14,7 +14,12 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 CLASSES_DIR="build/classes"
-CLASSPATH="build/classes:lib/gson-2.14.0.jar"
+# Java separates classpath entries with ';' on Windows and ':' elsewhere
+case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) SEP=";" ;;
+    *)                    SEP=":" ;;
+esac
+CLASSPATH="build/classes${SEP}lib/gson-2.14.0.jar"
 
 if [ ! -f "$CLASSES_DIR/userScripts/PlayerController.class" ]; then
     echo "[INFO] Compiling the engine and the demo..."

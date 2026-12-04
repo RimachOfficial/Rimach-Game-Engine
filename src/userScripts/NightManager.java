@@ -2,6 +2,7 @@ package userScripts;
 
 import engine.EngineContext;
 import engine.GameObject;
+import engine.ITimeProvider;
 import engine.ScriptObject;
 import engine.MathUtils;
 import java.awt.Color;
@@ -50,7 +51,7 @@ import java.util.List;
  * the HUD).
  * </p>
  */
-public class NightManager implements ScriptObject {
+public class NightManager implements ScriptObject, ITimeProvider {
 
     /** Night wave size: baseWave + wavePerNight x the night number (capped by the pool). */
     public int baseWave = 20;
@@ -219,6 +220,56 @@ public class NightManager implements ScriptObject {
     private transient float daySpawnTimer = 0f;
     private transient float huntTimer = 0f;
     private transient boolean dayCleanupRequired = false;
+
+    // ==========================================
+    // SHARED TIME (the server sends it to clients)
+    // ==========================================
+
+    private static final float FULL_CYCLE = (float) (Math.PI * 2);
+
+    private int phaseLength(int p) {
+        switch (p) {
+            case PHASE_WARNING:  return Math.max(0, warningLength);
+            case PHASE_NIGHT:    return Math.max(0, nightLength);
+            case PHASE_RECOVERY: return Math.max(0, recoveryLength);
+            default:             return Math.max(0, dayLength);
+        }
+    }
+
+    private float cycleLength() {
+        float total = 0f;
+        for (int p = PHASE_DAY; p <= PHASE_RECOVERY; p++) total += phaseLength(p);
+        return total;
+    }
+
+    /** How far through the day-to-dawn cycle it is, from 0 to 2*PI. */
+    @Override
+    public float getTime() {
+        float total = cycleLength();
+        if (total <= 0f) return 0f;
+        float elapsed = phaseLength(phase) - MathUtils.clamp(timeLeft, 0f, phaseLength(phase));
+        for (int p = PHASE_DAY; p < phase; p++) elapsed += phaseLength(p);
+        return elapsed / total * FULL_CYCLE;
+    }
+
+    /** Moves the clock to a point in the cycle. Doesn't start or end a wave by itself. */
+    @Override
+    public void setTime(float t) {
+        float total = cycleLength();
+        if (total <= 0f) return;
+        float turn = t % FULL_CYCLE;
+        if (turn < 0f) turn += FULL_CYCLE;
+        float elapsed = turn / FULL_CYCLE * total;
+        int p = PHASE_DAY;
+        // Rounding can land just short of a phase's start, so allow 10 ms
+        while (p < PHASE_RECOVERY && elapsed >= phaseLength(p) - 0.01f) {
+            elapsed -= phaseLength(p);
+            p++;
+        }
+        phase = p;
+        timeLeft = MathUtils.clamp(phaseLength(p) - elapsed, 0f, phaseLength(p));
+        isNight = p == PHASE_NIGHT;
+    }
 
     @Override
     public void FixedUpdate(GameObject parent) {

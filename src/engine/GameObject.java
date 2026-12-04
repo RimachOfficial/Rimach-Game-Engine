@@ -34,6 +34,9 @@ public class GameObject {
     
     /** Dirty flag for the sorted render scripts cache. */
     private transient boolean renderScriptsDirty = true;
+
+    /** Scripts sorted by execution order, or null when it must be rebuilt. */
+    private transient ArrayList<ScriptObject> sortedUpdateScriptsCache = null;
     
     private transient GameObject parent = null; 
     private java.util.ArrayList<GameObject> children = new java.util.ArrayList<>();
@@ -72,24 +75,37 @@ public class GameObject {
         
         scripts.add(script);
         renderScriptsDirty = true;
+        sortedUpdateScriptsCache = null;
         scriptVersion++;
     }
     
     public void Remove_Script(ScriptObject script) {
         scripts.remove(script);
         renderScriptsDirty = true;
+        sortedUpdateScriptsCache = null;
         scriptVersion++;
     }
     
+    /** Whether a script of this object runs this frame (not a remote copy, not paused). */
+    private boolean runs(ScriptObject s) {
+        if (engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) return false;
+        return !EngineContext.isGamePaused() || s.runsWhilePaused();
+    }
+
     /**
-     * Executes all script phases in order: EarlyUpdate -> Update -> LateUpdate -> FixedUpdate.
-     * <p>
-     * <b>Note:</b> Script sorting is no longer performed here. The engine's
-     * {@link ParallelDispatcher} sorts scripts once per dispatch cycle and
-     * calls the phases directly. This method exists for legacy/fallback use
-     * and simply iterates the raw script list (insertion order).
-     * </p>
+     * Returns this object's scripts sorted by execution order (lowest first, ties
+     * in the order they were added). Cached until a script is added or removed;
+     * each rebuild makes a new list, so a phase can add or remove scripts safely.
      */
+    private ArrayList<ScriptObject> getSortedUpdateScripts() {
+        if (sortedUpdateScriptsCache == null) {
+            ArrayList<ScriptObject> sorted = new ArrayList<>(scripts);
+            sorted.sort(java.util.Comparator.comparingInt(ScriptObject::getExecutionOrder));
+            sortedUpdateScriptsCache = sorted;
+        }
+        return sortedUpdateScriptsCache;
+    }
+
     /**
      * Runs FixedUpdate → Update → LateUpdate on this object and all descendants
      * in a single recursive pass. EarlyUpdate is NOT included — it must run as
@@ -99,26 +115,23 @@ public class GameObject {
      * This reduces from 4 separate per-phase sweeps to 2 (EarlyUpdate + combined),
      * halving recursion overhead.
      * </p>
+     * <p>
+     * Each phase runs this object's scripts by {@link ScriptObject#getExecutionOrder()}.
+     * </p>
      */
-    /** Whether a script of this object runs this frame (not a remote copy, not paused). */
-    private boolean runs(ScriptObject s) {
-        if (engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) return false;
-        return !EngineContext.isGamePaused() || s.runsWhilePaused();
-    }
-
     public void runCombinedPhases() {
         if (!active) return; // an inactive object and everything under it sleeps
-        for (ScriptObject s : this.scripts) {
+        for (ScriptObject s : getSortedUpdateScripts()) {
             if (runs(s)) {
                 s.FixedUpdate(this);
             }
         }
-        for (ScriptObject s : this.scripts) {
+        for (ScriptObject s : getSortedUpdateScripts()) {
             if (runs(s)) {
                 s.Update(this);
             }
         }
-        for (ScriptObject s : this.scripts) {
+        for (ScriptObject s : getSortedUpdateScripts()) {
             if (runs(s)) {
                 s.LateUpdate(this);
             }
@@ -151,7 +164,7 @@ public class GameObject {
     /** Runs EarlyUpdate on this object and all descendants. */
     public void runPhaseEarlyUpdate() {
         if (!active) return; // an inactive object and everything under it sleeps
-        for (ScriptObject s : this.scripts) {
+        for (ScriptObject s : getSortedUpdateScripts()) {
             if (runs(s)) {
                 s.EarlyUpdate(this);
             }
@@ -164,7 +177,7 @@ public class GameObject {
     /** Runs Update on this object and all descendants. */
     public void runPhaseUpdate() {
         if (!active) return; // an inactive object and everything under it sleeps
-        for (ScriptObject s : this.scripts) {
+        for (ScriptObject s : getSortedUpdateScripts()) {
             if (runs(s)) {
                 s.Update(this);
             }
@@ -177,7 +190,7 @@ public class GameObject {
     /** Runs LateUpdate on this object and all descendants. */
     public void runPhaseLateUpdate() {
         if (!active) return; // an inactive object and everything under it sleeps
-        for (ScriptObject s : this.scripts) {
+        for (ScriptObject s : getSortedUpdateScripts()) {
             if (runs(s)) {
                 s.LateUpdate(this);
             }
@@ -190,7 +203,7 @@ public class GameObject {
     /** Runs FixedUpdate on this object and all descendants. */
     public void runPhaseFixedUpdate() {
         if (!active) return; // an inactive object and everything under it sleeps
-        for (ScriptObject s : this.scripts) {
+        for (ScriptObject s : getSortedUpdateScripts()) {
             if (runs(s)) {
                 s.FixedUpdate(this);
             }

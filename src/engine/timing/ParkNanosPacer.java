@@ -12,6 +12,12 @@ import java.util.function.LongSupplier;
  * parks again for what is left, so it never spins. A frame that ran late
  * doesn't wait at all.
  * </p>
+ * <p>
+ * Windows wakes parked threads only about every 15.6 ms by default, which would
+ * halve a 60 FPS loop. The first pacer on Windows therefore keeps the system timer
+ * at 1 ms: the JVM does that for as long as any thread is in a {@code Thread.sleep}
+ * that isn't a multiple of 10 ms, so one daemon thread sleeps for good.
+ * </p>
  */
 public final class ParkNanosPacer implements FramePacer {
 
@@ -21,6 +27,26 @@ public final class ParkNanosPacer implements FramePacer {
     /** Uses {@link System#nanoTime()} and {@link LockSupport#parkNanos(long)}. */
     public ParkNanosPacer() {
         this(System::nanoTime, LockSupport::parkNanos);
+        WindowsTimer.keepPrecise();
+    }
+
+    private static final class WindowsTimer {
+        static {
+            if (System.getProperty("os.name", "").startsWith("Windows")) {
+                Thread t = new Thread(() -> {
+                    try {
+                        Thread.sleep(Long.MAX_VALUE);
+                    } catch (InterruptedException ignored) {
+                        // nothing left to keep awake
+                    }
+                }, "PreciseTimer");
+                t.setDaemon(true);
+                t.start();
+            }
+        }
+
+        /** Loads this class, which starts the thread once. */
+        static void keepPrecise() {}
     }
 
     /**

@@ -302,18 +302,7 @@ public class StandalonePlayer {
         // to advance timers. The server ticks at 20 Hz, so delta = 1/20 = 0.05s.
         EngineContext.setDeltaSec(1.0f / GameConfig.DEFAULT_TICK_RATE);
 
-        // Provide the global time via a callback that finds any ITimeProvider
-        // component each tick. The engine has no direct dependency on DayNightCycle.
-        server.serverTick(scene, () -> {
-            for (GameObject go : scene.GetGameObjects()) {
-                for (engine.ScriptObject script : go.getGameObjectScripts()) {
-                    if (script instanceof engine.ITimeProvider) {
-                        return ((engine.ITimeProvider) script).getTime();
-                    }
-                }
-            }
-            return null; // no ITimeProvider in scene
-        }, () -> {
+        server.serverTick(scene, () -> engine.ScriptHooks.getGlobalTime(scene), () -> {
             if (collSys != null) {
                 SceneUpdater.updateFrame(collSys, scene);
             }

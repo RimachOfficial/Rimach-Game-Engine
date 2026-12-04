@@ -70,6 +70,30 @@ public final class ScriptHooks {
         }
     }
 
+    /**
+     * The scene's global time, from its first {@link ITimeProvider} script, or
+     * {@code null} if it has none. The server sends this to every client.
+     */
+    public static Float getGlobalTime(Scene scene) {
+        if (scene == null) return null;
+        for (GameObject obj : scene.getAllGameObjectsFlat()) {
+            for (ScriptObject script : obj.getGameObjectScripts()) {
+                if (script instanceof ITimeProvider) return ((ITimeProvider) script).getTime();
+            }
+        }
+        return null;
+    }
+
+    /** Sets the time of every {@link ITimeProvider} script in the scene. */
+    public static void setGlobalTime(Scene scene, float time) {
+        if (scene == null) return;
+        for (GameObject obj : scene.getAllGameObjectsFlat()) {
+            for (ScriptObject script : obj.getGameObjectScripts()) {
+                if (script instanceof ITimeProvider) ((ITimeProvider) script).setTime(time);
+            }
+        }
+    }
+
     private static List<GameObject> snapshot(Scene scene) {
         List<GameObject> all = scene.getAllGameObjectsFlat();
         return all != null ? new ArrayList<>(all) : new ArrayList<>();
