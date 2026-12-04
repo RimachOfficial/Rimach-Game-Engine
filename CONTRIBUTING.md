@@ -77,11 +77,13 @@ git clone https://github.com/YOUR_USERNAME/Rimach-Game-Engine.git
 cd Rimach-Game-Engine
 
 # Compile from terminal
-javac -cp "lib/gson-2.14.0.jar:src" -d bin src/main/Main.java
+./build.sh
 
 # Run
-java -cp "lib/gson-2.14.0.jar:bin" main.Main
+./run.sh
 ```
+
+On Windows, run these in Git Bash.
 
 ### Project Structure
 
@@ -137,7 +139,7 @@ Default `./build.sh` does **not** run tests — use `./test.sh` or `./build.sh -
 
 ### Engine-Specific Conventions
 
-- **ScriptObject**: Override `getExecutionOrder()` / `getRenderOrder()` for ordering.
+- **ScriptObject**: Override `getExecutionOrder()` / `getRenderOrder()` to order the scripts on one object.
 - **Component uniqueness**: Native components (package `components`) are unique per GameObject — enforce in `Add_Script()`.
 - **Commands**: All editor mutations should use the Command pattern for undo/redo.
 - **Console logging**: In `engine/` and `components/`, use `EngineLog.info()` instead of `System.out.println()`. It writes to the editor console when the editor is running and to standard output otherwise. Editor code in `main/` can use `ConsolePanel.writeLine()`.

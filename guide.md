@@ -20,7 +20,7 @@ ServerNetworkManager.serverTick():
   4. gatherNetworkedObjects(scene) — one netId → GameObject cache
   5. broadcast WORLD_SNAPSHOT  ─────▶ positions (tick, netId, x, y) → NetworkTransform lerp
   6. broadcast COMPONENT_STATE_BATCH ─▶ writeSyncData() fields → readSyncData()
-  7. broadcast GLOBAL_STATE (day/night float) ─▶ ClientNetworkManager.getServerDayNightTime()
+  7. broadcast GLOBAL_STATE (day/night float) ─▶ ITimeProvider.setTime() on clients (NightManager)
 ```
 
 ### Authority model
@@ -245,7 +245,7 @@ Pattern B. `writeSyncData/readSyncData` transmit only `currentHealth` + `isDead`
 
 ### STEP 8 — `src/userScripts/UpgradePoint.java` ✅ DONE
 Fixed base upgrade (Pattern A for `repaired`). TriggerZone of action `"upgrade"` →
-`OnZoneTrigger(zoneId, player)` → validate `InventorySystem` has `costMedicine`/`costFood`,
+`OnZoneTrigger(zoneId, player)` → validate `InventorySystem` has `costMaterials` (and `costMedicine`/`costFood` if set),
 consume them, set `repaired = true` (synced → all clients see the visual state).
 
 ### STEP 9 — `src/userScripts/RespawnManager.java` ✅ DONE (Mechanic N2 — Devil sacrifice)
@@ -294,7 +294,7 @@ Pre-placed military-base manager, synced.
   (horde swells as the missile arms).
 
 ### STEP 14 — `scenes/survival_scene.json` + `scenes/militarybase_scene.json` ✅ DONE
-Both authored by hand (extended from `DEMO_MP_scene.json`). Object set:
+Both authored by hand. Scene files are gitignored, so these two are not in the repository. Object set:
 ```
 survival_scene (80 GOs):
   Player template      → PlayerController (client-local), InventorySystem, HealthSystem,
@@ -320,75 +320,25 @@ militarybase_scene (68 GOs):
   Nuke_Sign + HUD
 ```
 
-### STEP 15 — ℹ️ REMAINING WORK (next implementation pass)
+### STEP 15 — Later additions and remaining work
 
-The systems above are DONE. The following gaps from the design doc are **not yet
-implemented** — this is the suggested MVP implementation order. Each item follows the
-patterns already established in sections 1–3 (Pattern A server-authoritative manager /
-Pattern B custom sync / Pattern C client-local HUD).
+**Built:**
 
-1. **Daytime spawns** — sparse walkers + occasional runners roving the map, plus dormant
-   zombies inside loot buildings (only attack when the player enters).
-   - Extend `NightManager` (Pattern A): during `PHASE_DAY`, repurpose a fraction of the
-     `ZombiePool_*` (e.g. `dayBudget = 3 + currentNight`) at a new `DaySpawn_*` prefix or
-     random points far from the base. Dormant building zombies = pool zombies placed
-     inside loot buildings whose `EnemyAI` wakes on proximity.
-   - This is the **core** missing piece — without it scavenging has no risk and the
-     "return safely or risk one more building" decision has no teeth.
+- **Daytime risk:** sparse walkers rove the map by day, and dormant zombies wake when a player comes close (`NightManager`).
+- **Night escalation:** spawns move closer each night, and runners, brutes and spitters unlock on set nights.
+- **Hunting outside at night:** the horde comes for players away from the base.
+- **Flare:** lighting it at night starts the largest horde, with a countdown.
+- **Exit gate:** `SurvivalExitPad` checks the extraction threshold, and too few boarded players means the loss ending.
+- **Detonator:** `NukeManager` reacts to a TriggerZone with `detonatorZoneId`.
+- **Spitters** attack from range (`rangedDamage`, `attackRange` on `EnemyAI`).
+- **Upgrades** open gates, turn on floodlights, refill ammo and fuel and hurt zombies, and wear out over the nights.
+- **Materials** are the fifth resource, spent at `UpgradePoint`s.
+- **Noise:** gunfire draws nearby zombies.
 
-2. **Night escalation hook** — spawn points move closer to the base and the enemy type
-   roster must be gated per night (walker/runner/breacher early → armored/spitter/climber/
-   heavy later), and attacks come from several directions *unequally*.
-   - In `NightManager`, track `spawnRadius` shrinking with `currentNight` and an
-     `unlockedTiers[night]` budget. Currently every night spawns from the same 4
-     `ZombieSpawn_*` points with all 4 variants available on night 1.
+**Still to do:**
 
-3. **Outside-at-night hunting** — the "Fuck. I am dead." tension.
-   - When `isNight` and a player is outside the base perimeter, spawn/teleport nearby
-     pool zombies toward that exposed player at an escalating rate (density spike), and
-     consider marking the base gate unsafe (`UpgradePoint` "gate" can't be entered while
-     the horde is too close).
-   - Chance of survival must be low, but **not zero** (flares, hiding spots, diversion).
-
-4. **Wire the endings** — the victory-state matrix is currently unreachable:
-   - **Flare use must trigger the endgame**: `flare_zone` currently only advances
-     `questStage`. Per the doc: using the flare during a night → largest horde yet +
-     visible/audible countdown + helicopter approach + the LZ becoming the centre of attack.
-   - **Threshold must gate the transition**: `SurvivalExitPad` loads the military base
-     whenever story ≥ 3, regardless of the 50% threshold. `ExtractionManager.onExtractionFailed()`
-     (operational loss) is never called — wire ≥50% → military base, <50% → loss ending.
-   - **Detonator**: `NukeManager.armFailsafe()`/`detonate()` exist, but `militarybase_scene.json`
-     has **no detonator TriggerZone** on the NukeManager — add one so the pyrrhic ending is reachable.
-   - **Base-breached detection**: nothing calls `NukeManager.onBaseBreached()`/`onTotalDefeat()`.
-     If the team dies during the final wave no ending fires — detect all-dead/perimeter-fallback
-     and route to pyrrhic vs total defeat (Mechanic N1: requires the 3 launch codes).
-
-5. **Spitter ranged attack** — the magenta "spitter" is currently melee-only with a bigger
-   detection radius. Add a ranged behavior to `EnemyAI` (projectile via existing
-   `BulletController` pattern, or a simple line-of-sight damage tick) gated by a new
-   `rangedDamage` / `attackRange` inspector fields so it stays pure scene-JSON config.
-
-6. **Upgrade gameplay effects** — `UpgradePoint.repaired` currently only flips a synced
-   boolean; nothing changes in the world. Give each `upgradeId` a real effect:
-   - gate opens (collider toggles), floodlights turn on (`LightComponent`), ammo station
-     refills `ammoLeft`, barbed wire damages enemies, generator restores `fuelLeft`.
-   - Doc: "Every upgrade should delay disaster, not eliminate it" — upgrades must consume
-     resources each night or be damageable.
-
-7. **5th resource type + hardware store** — doc MVP requires 5 resource types; the scene
-   has medicine/food/ammo/battery. Add `materials` (construction) as the 5th, delivered to
-   `UpgradePoint`s instead of medicine/food, and add a Hardware Store loot building.
-
-8. **Noise/alert system** — gunfire and sprinting attract additional enemies.
-   - Simplest version: when `BulletController` (or shouting) fires near `EnemyAI` within a
-     `alertRadius`, force those zombies into CHASE toward the noise source for a few seconds.
-     No new packets needed — it's server-authoritative inside the existing synced scripts.
-
-9. **Endgame polish** — helicopter complications (LZ temporarily inaccessible, circling
-   after damage, interrupted boarding, limited fuel so the heli can't wait forever),
-   staged final wave (outer perimeter → systems failing → interior → last stand instead of
-   a flat timer), and extracted players carried over as military-base defenders instead of
-   being teleported to `offMapX/offMapY`.
+1. **Base-breached detection** — nothing calls `NukeManager.onBaseBreached()` yet, so a team that dies in the final wave gets no ending.
+2. **Endgame polish** — helicopter complications, a staged final wave instead of one timer, and extracted players carried over as defenders of the military base.
 
 ---
 
@@ -476,15 +426,15 @@ EngineContext.setClientNetwork(client);
 5. **M5** — `survival_scene.json` complete + `PerformanceBenchmark` sanity (horde ≤ 200). ✅ DONE
 6. **M6** — `militarybase_scene.json` + NukeManager (launch codes / final wave) + tests. ✅ DONE
 
-Remaining milestones (see STEP 15 — REMAINING WORK above):
+Later milestones (see STEP 15 above):
 
 7. **M7** — Daytime spawns (sparse walkers + dormant building zombies) + night escalation
-   hook (per-night spawn distance + type budget). ⬜ TODO
-8. **M8** — Outside-at-night hunting (density spike on exposed players + unsafe gate). ⬜ TODO
+   hook (per-night spawn distance + type budget). ✅ DONE
+8. **M8** — Outside-at-night hunting (density spike on exposed players). ✅ DONE
 9. **M9** — Wire the endings (flare→horde+countdown, 50% threshold gates military base vs
-   operational loss, detonator zone, base-breached detection → pyrrhic/total-defeat). ⬜ TODO
-10. **M10** — Spitter ranged attack + upgrade gameplay effects (gate/floodlights/ammo station). ⬜ TODO
-11. **M11** — 5th resource type (`materials`) + hardware store + noise/alert (gunfire aggro). ⬜ TODO
+   operational loss, detonator zone). ✅ DONE except base-breached detection
+10. **M10** — Spitter ranged attack + upgrade gameplay effects (gate/floodlights/ammo station). ✅ DONE
+11. **M11** — 5th resource type (`materials`) + hardware store + noise/alert (gunfire aggro). ✅ DONE
 12. **M12** — Endgame polish (helicopter complications, staged final wave, defender carry-over). ⬜ TODO
 
 Run `./test.sh` after each milestone, and `PerformanceBenchmark` before committing to horde
@@ -504,8 +454,8 @@ counts above ~200 (the shared `FlowField` is O(1)/zombie, but verify).
 | Wire format | `src/engine/net/PacketBuffer.java` (packet types, `COMPONENT_STATE_BATCH`) |
 | Auto field serialization | `src/engine/net/SyncSerializer.java` |
 | Manager broadcast path | `src/engine/net/ServerNetworkManager.java` (`serverTick` step 6) |
-| Client application path | `src/engine/net/ClientNetworkManager.java` (`applyComponentStatesScene`, `applySnapshotsToScene`) |
-| Player authority model | `ServerNetworkManager.applyClientInputs()` — "Trust the Client" movement |
+| Client application path | `src/engine/net/ClientNetworkManager.java` (`applyComponentStatesToScene`, `applySnapshotsToScene`) |
+| Player authority model | `ServerNetworkManager.applyClientInputs()` — clients send their position, and `MovementValidator` limits each move to the maximum speed |
 | Remote player clone behavior | `src/engine/net/RemotePlayerFactory.java` (clones InventorySystem/UI to remotes, per-netId colors) |
 | Collision / overlap API | `CollisionSystem.moveAndCollide`, `getOverlapping` (`EnemyAI.FixedUpdate`) |
 | Message dispatch | `GameObject.SendMessage(String, Object...)` (used by EnemyAI → `TakeDamage`, TriggerZone → `OnZoneTrigger`) |

@@ -2,7 +2,7 @@
 
 A map of how the engine is put together: what each system does, how the systems connect, which files hold them, and what happens in the five main flows.
 
-> Snapshot: `main` at `1b8c0cb` · 155 Java files · ~40,800 lines · Java 17, Swing/Java2D, Gson.
+> 192 Java files · ~51,400 lines · Java 17, Swing/Java2D, Gson.
 
 ---
 
@@ -100,7 +100,7 @@ Each tick, a script runs four update phases, and then it renders:
 EarlyUpdate → FixedUpdate → Update → LateUpdate → Render(g2)
 ```
 
-- `getExecutionOrder()` sorts the scripts on one object for update, and `getRenderOrder()` sorts them for drawing.
+- `getExecutionOrder()` sorts the scripts on one object for update, and `getRenderOrder()` sorts them for drawing. Lower values go first, and ties keep the order the scripts were added.
 - Across objects, the render layer decides draw order.
 - Public fields serve three systems at once. They become inspector controls (`DynamicFieldPanel`), they are written to scene JSON (Gson), and they are sent over the network (`SyncSerializer`). A field marked `transient` or `static` is skipped by all three.
 - Two annotations shape a field's inspector control. `@InspectorOptions({"A", "B"})` on a `String` field shows a dropdown, and `@InspectorRange(min, max, step)` on a number shows a slider.
@@ -118,9 +118,9 @@ All paths are under `src/`.
 |---|---|---|
 | Loop | Fixed 60 Hz timestep that catches up on missed ticks and can profile tick times. Between frames the thread sleeps through a `FramePacer`, chosen per project (see below). | `engine/GameLoop`, `engine/GameLoopRunner`, `engine/FpsTracker`, `engine/timing/*` |
 | Update | Clears collision and finds the tilemap. Then it runs `EarlyUpdate` on every object, followed by one combined pass for the other three phases. | `engine/SceneUpdater`, `GameObject.runCombinedPhases` |
-| Rendering | Applies the camera and screen shake, sorts objects by render layer and calls each script's `Render`, on several threads when the frame is large enough. Particles and lighting are drawn on top in screen space. | `engine/SceneRenderer`, `engine/ParallelRenderer`, `engine/SpriteBatcher`, `engine/Camera`, `engine/TextureManager`, `main/GamePanel.paintComponent` |
+| Rendering | Applies the camera and screen shake, sorts objects by render layer and calls each script's `Render`, on several threads when the frame is large enough. Particles and lighting are drawn on top in screen space. | `engine/SceneRenderer`, `engine/ParallelRenderer`, `engine/SpriteBatcher`, `engine/Camera`, `engine/TextureManager`, `engine/GameView` (fits the picture into the window), `main/GamePanel.paintComponent` |
 | Collision | AABB colliders on a spatial hash grid. The grid is rebuilt every frame from colliders that register in `EarlyUpdate`. Handles tilemaps, triggers and move-and-slide. | `engine/CollisionSystem`, `engine/collision/*`, `components/UIColliderComponent` |
-| Lighting | Point lights with flicker and shadow casting over an ambient darkness level. The day/night cycle drives that level. | `engine/LightSystem`, `components/LightComponent`, `engine/ITimeProvider` |
+| Lighting | Point lights with flicker and shadow casting over an ambient darkness level. A game script can drive that level, as the day/night cycle (`DayNightCycle`) does. | `engine/LightSystem`, `components/LightComponent` |
 | Particles | Simulated on a background thread into snapshots, then drawn as one pixel buffer per frame. The thread waits on a condition until there is work: particles to spawn, or live particles inside the view. Emitters whose particles can't reach the camera view don't emit. | `engine/ParticleEmitter`, `engine/particles/*`, `components/ParticleEffectComponent` |
 | Spawning | `PlayerSpawner` objects place the player when play starts. If the scene has none, the player is created from the spawner's prefab, or else from the spawner's child object. The server spawns joining players at the spawners in turn. | `components/PlayerSpawner`, `engine/SpawnPoint`, `engine/PlayerSpawning`, `engine/scene/Prefab`, `engine/commands/MakePlayerSpawnerCommand`, `main/PrefabFileChooser` |
 | Audio | WAV music and SFX with volume settings. SFX requests are queued and played once per tick. | `engine/AudioManager`, `components/MusicPlayerComponent`, `components/SFXPlayerComponent` |
@@ -128,10 +128,11 @@ All paths are under `src/`.
 | Animation | Frame-based sprite clips sliced from sprite sheets. | `components/AnimationComponent`, `components/SpriteComponent`, `main/SpriteSheetEditorDialog` |
 | AI helpers | Grid A* pathfinding, plus flow fields for many enemies chasing one target. | `engine/Pathfinding`, `engine/pathfinding/*` |
 | Utilities | Timers, easing curves, screen shake, object pooling and math helpers. | `engine/TimerManager`, `engine/EasingFunctions`, `engine/ScreenShake`, `engine/ObjectPool`, `engine/math/*` |
+| Level changes | A script asks for another scene, or a restart of the current one, and the game loop swaps it in between two frames. | `engine/SceneLoader`, `engine/PlayStartListener` |
 | Persistence | Saves scenes as JSON through Gson. Each script is stored with its class name, and references between components are reconnected after loading. | `engine/scene/SceneSerializer`, `engine/ScriptObjectAdapter`, `engine/scene/CrossReferenceResolver`, `engine/assets/AssetDatabase` |
 | Editor | Hierarchy, inspector, scene view with gizmos, file browser, console, undo/redo and export. The scene view has no repaint timer: it repaints when the scene reports a change (`SceneListener.onSceneChanged`, through `main/EditorSceneListener`), on input, and on each game frame during play. | `main/Main`, `main/EditorPanel`, `main/ObjectPanel`, `main/PropertiesWindowPanel`, `main/inspector/*`, `engine/commands/*`, `main/ExportDialog` |
 | Networking | UDP client and server with 20 Hz snapshots, field-level component sync and interpolated remote players. | `engine/net/*` |
-| Testing | A hand-written test runner (about 1,340 checks in 17 test classes) and a performance benchmark. | `testScripts/TestRunner`, `testScripts/PerformanceBenchmark` |
+| Testing | A hand-written test runner (about 1,650 checks in 26 test classes) and a performance benchmark. | `testScripts/TestRunner`, `testScripts/PerformanceBenchmark` |
 
 Updates run on the game loop thread. Rendering runs on the Swing thread and uses `ParallelRenderer`:
 
@@ -197,7 +198,7 @@ A scene file is one `Scene` serialized by Gson. Each script is stored as `{"clas
 4. **Step 3.** `CrossReferenceResolver` repairs fields that point at another component, such as `UILabelComponent scoreLabel`. Gson creates detached copies of those, and the resolver replaces them with the real instances from the scene: the component at the saved location, or, for files saved before locations were written, the first component whose fields match.
 5. **Step 4.** The cached flat list of objects is cleared so that it is rebuilt on first use.
 
-Scenes are stored as `scenes/*_scene.json`. That pattern is in `.gitignore`, so a fresh clone contains no scenes.
+Scenes are stored as `scenes/*_scene.json`. That pattern is in `.gitignore`, so your own scenes stay out of the repository. A fresh clone has the two demo scenes, `DEMO_scene.json` and `DEMO_ending_scene.json`.
 
 ---
 
@@ -225,12 +226,12 @@ Only one instance of each loader exists at a time, which keeps Metaspace from le
 
 ## Flow: editor to Play and back
 
-1. **Play** (the `GamePanel` button handler). If the scene has unsaved changes, the editor asks whether to save. It then saves a backup to `play_backup_scene.json`, compiles the scripts, loads the backup as the active scene and reattaches the hierarchy listener.
+1. **Play** (the `GamePanel` button handler). If the scene has unsaved changes, the editor asks whether to save. `PlaySnapshot` then saves a backup to `play_backup_scene.json`, compiles the scripts, loads the backup as the active scene and reattaches the hierarchy listener.
 2. `GamePanel.startGame` calls `GameLoopRunner.start`. That places the player with `PlayerSpawning.prepareLocalPlay` (see below), starts the particle thread and the loop, switches to the Game Preview tab and turns the toolbar red.
    - Each spawner's child object (its player definition) is taken out of the scene. If the scene has a `PlayerSpawner` and no player, the player is a copy of the spawner's prefab, or else of that child, placed at the spawner. If a player is placed, it is moved to the first spawner (unless the spawner's `movePlacedPlayer` is off). Without a spawner, the scene plays as placed.
 3. **During play**, `GamePanel` draws the scene, then the lighting, then every active script that implements `ScreenSpaceRenderer` (through `ScriptHooks.renderScreenSpace`), such as a HUD.
-4. **Stop** calls `GamePanel.stopGame` and then reloads the scene file from disk. Runtime changes are discarded, and the editor returns to the Scene Editor tab. `stopGame` also disconnects any in-editor network client and calls `onPlayStopped()` on every script in the scene that implements `PlayStopListener`, so scripts can clear static state.
-5. **Pause** freezes the game in place: no ticks run, particles stop and timers hold, while frames keep drawing. The button changes to **Resume** and the toolbar turns yellow. Resume continues from exactly where the game stopped, with all script state intact and no catch-up ticks. Stop works while paused and reloads the saved scene file as usual.
+4. **Stop** calls `GamePanel.stopGame` and then brings back the scene as it was when Play was pressed, from the backup, including edits that weren't saved yet. Runtime changes are discarded, and the editor returns to the Scene Editor tab. `stopGame` also disconnects any in-editor network client and calls `onPlayStopped()` on every script in the scene that implements `PlayStopListener`, so scripts can clear static state.
+5. **Pause** freezes the game in place: no ticks run, particles stop and timers hold, while frames keep drawing. The button changes to **Resume** and the toolbar turns yellow. Resume continues from exactly where the game stopped, with all script state intact and no catch-up ticks. Stop works while paused too.
 
 ---
 
@@ -257,12 +258,14 @@ sequenceDiagram
   end
   C->>C: NetworkTransform lerps between snapshots
   C->>C: remote proxies get fields via readSyncData
+  C->>C: clock scripts get the day/night time via ITimeProvider.setTime
 ```
 
 - **Which side runs a script.** `NetworkIdentity.syncOverrides` marks each script class in one of two ways:
   - **Server-authoritative** (the default): the script runs on the server. Clients keep it as a remote proxy, which still renders but skips its update phases.
   - **Client-local**, such as UI and effects: the server removes the script when it loads the scene, and from objects added later, after the tick in which they are added.
 - **Field sync.** `SyncSerializer` writes each eligible public field as its type, name and value, so field order can change without breaking the stream. Scripts with complex fields override `writeSyncData` and `readSyncData`.
+- **Day/night time.** A clock script implements `ITimeProvider`, as `NightManager` does. The server sends the time of the first one it finds in the scene, and clients set theirs to it, so every player sees the same time of day.
 - **New players.** When a snapshot contains an unknown netId, the client asks `RemotePlayerFactory` to build a proxy object for it.
 - **Connecting.** `connect()` sends `JOIN_REQ` and blocks on a `CompletableFuture` that the listener thread completes when `JOIN_ACK` arrives. The request is resent up to 3 times within the join timeout (3 s, `setJoinTimeoutMs`) in case a UDP packet is lost. If no answer comes, `connect()` closes the socket and returns false.
 - **Spawn points.** The server reads the scene's `PlayerSpawner` positions once and hands them out in turn (player 1 at the first, player 2 at the second, and so on, wrapping around). Without spawners, players start where the scene's player was placed, and otherwise at `GameConfig.DEFAULT_SPAWN_X`/`Y`. The `JOIN_ACK` carries the spawn point, and the client moves its player there (`ClientNetworkManager.placeLocalPlayer`). Older 5-byte acks without a spawn point still work.

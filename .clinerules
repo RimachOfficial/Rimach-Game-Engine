@@ -86,7 +86,7 @@ mcp_tools:
       - "Example: 'Use filesystem to read src/engine/GameObject.java'."
 
   codebase_memory:
-    description: "Persistent knowledge graph of the entire codebase (AST-based). Stores classes, functions, call chains, and dependencies. Currently indexed with 3,891 nodes and 15,664 edges."
+    description: "Persistent knowledge graph of the entire codebase (AST-based). Stores classes, functions, call chains, and dependencies."
     when_to_use:
       - "Architecture questions (e.g., 'What calls moveAndCollide?')."
       - "Finding all implementations of an interface or subclass."

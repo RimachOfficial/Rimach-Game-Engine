@@ -13,7 +13,9 @@
 > - **BUG #3 (HIGH)** — Resolved: component states now batched into a single `COMPONENT_STATE_BATCH` datagram per tick.
 > - **BUG #6 (MEDIUM)** — Resolved: snapshot tick sequence added; clients reject out-of-order packets (FIXES.md Fix #4).
 >
-> **Still open (tracked in §5 roadmap):** BUG #4 (client component-state O(N) scan), BUG #5 (int position truncation), BUG #7 (stale `segmentDurationNs`), BUG #8 (`CopyOnWriteArrayList` lookup) — plus P2/P3 security & reliability items.
+> Fixed since: **BUG #7** (`NetworkTransform` works out the segment duration again for each segment). The server now also limits client movement to the maximum player speed (`MovementValidator`), so the "trusted client movement" findings below no longer apply.
+>
+> **Still open:** BUG #4 (client component-state O(N) scan), BUG #5 (int positions; the server keeps players' exact positions, other objects are still rounded), BUG #8 (`CopyOnWriteArrayList` lookup) — plus the other P2/P3 items in the §5 roadmap.
 >
 > Verification: compilation of 137 files , scene JSON validation , **1075 unit tests pass**. Wire format remains backward-compatible. This report is retained for historical/archival reference.
 >

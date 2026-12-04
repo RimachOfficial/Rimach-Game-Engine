@@ -64,12 +64,12 @@ cd Rimach-Game-Engine
 | **Validate scene JSON** | `./build.sh --validate` |
 | **Clean build** | `./build.sh --clean --run-tests` |
 | **Rebuild user scripts** (after `git pull`) | `./build.sh --user-scripts` |
-| **Run the editor** | `java -cp "build/classes:lib/gson-2.14.0.jar" main.Main` |
+| **Run the editor** | `./run.sh` |
 | **Play the demo (Last Light)** | `./run_demo.sh` |
 | **Run a dedicated server** | `./run_server.sh scenes/your_scene.json` |
 | **Run a networked client** | `./run_client.sh scenes/your_scene.json [server_address]` |
 
-> **Windows users:** Use `;` instead of `:` in classpath separators.
+> **Windows users:** Run these commands in Git Bash, which comes with Git for Windows.
 
 ### Try the demo
 
@@ -136,7 +136,7 @@ src/
 │   ├── particles/            # ParticleSimulator, ParticleRenderer, snapshot system
 │   ├── scene/                # SceneSerializer, CrossReferenceResolver, NameResolver
 │   ├── net/                  # Client/Server managers, PacketBuffer, SyncSerializer
-│   └── commands/             # Undo/redo command pattern (9 commands)
+│   └── commands/             # Undo/redo command pattern (10 commands)
 ├── components/           # Native built-in components
 │   ├── SpriteComponent.java       # Textured sprite rendering
 │   ├── AnimationComponent.java    # Frame-based sprite animation
@@ -206,7 +206,7 @@ public class MyScript implements ScriptObject {
 EarlyUpdate → FixedUpdate → Update → LateUpdate → Render (sorted)
 ```
 
-All collision/physics logic must go in `FixedUpdate`; gameplay reactions belong in `Update`; camera/UI follows in `LateUpdate`. Scripts are stable-sorted by `getExecutionOrder()` / `getRenderOrder()`.
+All collision/physics logic must go in `FixedUpdate`; gameplay reactions belong in `Update`; camera/UI follows in `LateUpdate`. The scripts on an object run in `getExecutionOrder()` order and draw in `getRenderOrder()` order, lowest first.
 
 ### Component Lookup
 
@@ -273,7 +273,7 @@ The engine ships with a **client-server networking layer** over raw UDP with a f
 | **SpriteBatcher** | Per-thread sprite batching; quads queued with `ScriptObject.drawQuad` are drawn in order right after each script renders |
 | **TimerManager** | `delay()` and `repeat()` callbacks with cancel support |
 | **ObjectPool** | Generic pool for reusing GameObjects (`request()` / `returnObject()`) |
-| **EasingFunctions** | 25+ easing curves (quad, cubic, bounce, elastic, back, etc.) |
+| **EasingFunctions** | 24 easing curves (quad, cubic, bounce, elastic, back, etc.) |
 | **ScreenShake** | Decaying camera shake with `shake(intensity, duration)` |
 | **AudioManager** | Background music + SFX with volume clamping (`MusicPlayerComponent`, `SFXPlayerComponent`) |
 | **ParallelRenderer** | Draws large scenes on up to 4 threads (one per CPU core), keeping exact layer order; small scenes draw on one thread |
@@ -311,7 +311,7 @@ Contributions are welcome! Before contributing, please read:
 
 **Testing requirements:**
 ```bash
-./test.sh   # Build + run the full test suite (16 test classes)
+./test.sh   # Build + run the full test suite (26 test classes)
 ```
 The tests create any sample files they need and remove them afterwards, so the full suite passes on a fresh clone.
 Engine changes require test coverage in `src/testScripts/`; engine performance changes should add benchmarks to `PerformanceBenchmark.java`.
