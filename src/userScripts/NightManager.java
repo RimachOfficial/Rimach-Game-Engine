@@ -226,6 +226,8 @@ public class NightManager implements ScriptObject, ITimeProvider {
     // ==========================================
 
     private static final float FULL_CYCLE = (float) (Math.PI * 2);
+    /** Rounding can put a time just short of a phase's start by less than this. */
+    private static final float ROUNDING_SECONDS = 0.01f;
 
     private int phaseLength(int p) {
         switch (p) {
@@ -261,8 +263,7 @@ public class NightManager implements ScriptObject, ITimeProvider {
         if (turn < 0f) turn += FULL_CYCLE;
         float elapsed = turn / FULL_CYCLE * total;
         int p = PHASE_DAY;
-        // Rounding can land just short of a phase's start, so allow 10 ms
-        while (p < PHASE_RECOVERY && elapsed >= phaseLength(p) - 0.01f) {
+        while (p < PHASE_RECOVERY && elapsed >= phaseLength(p) - ROUNDING_SECONDS) {
             elapsed -= phaseLength(p);
             p++;
         }

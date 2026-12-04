@@ -992,11 +992,11 @@ public class TestEngineDesign {
             engine.net.ClientNetworkManager client = new engine.net.ClientNetworkManager();
             boolean joined = client.connect("127.0.0.1", socket.getLocalPort());
             for (int i = 0; i < 100 && !client.hasServerDayNightTime(); i++) sleep(10);
-            client.applyComponentStatesToScene(scene);
+            client.applyServerTimeToScene(scene);
             check(joined && nm.isNight && Math.abs(nm.timeLeft - 100f) < 0.05f,
                 "A client follows the server's day/night time (phase " + nm.phase + ", " + nm.timeLeft + " s left)");
             nm.timeLeft = 50f;
-            client.applyComponentStatesToScene(scene);
+            client.applyServerTimeToScene(scene);
             check(nm.timeLeft == 50f, "Each time update is applied once");
             client.disconnect();
         } catch (IOException e) {

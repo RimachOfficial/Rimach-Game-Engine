@@ -74,13 +74,15 @@ public class GameObject {
         }
         
         scripts.add(script);
-        renderScriptsDirty = true;
-        sortedUpdateScriptsCache = null;
-        scriptVersion++;
+        onScriptsChanged();
     }
     
     public void Remove_Script(ScriptObject script) {
         scripts.remove(script);
+        onScriptsChanged();
+    }
+
+    private void onScriptsChanged() {
         renderScriptsDirty = true;
         sortedUpdateScriptsCache = null;
         scriptVersion++;

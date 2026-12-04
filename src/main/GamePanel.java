@@ -601,6 +601,7 @@ public class GamePanel extends JPanel {
             if (cm != null && cm.isConnected()) {
                 cm.applySnapshotsToScene(main.Main.activeScene);
                 cm.applyComponentStatesToScene(main.Main.activeScene);
+                cm.applyServerTimeToScene(main.Main.activeScene);
             }
         });
 

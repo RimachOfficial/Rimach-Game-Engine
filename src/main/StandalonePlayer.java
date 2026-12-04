@@ -513,6 +513,7 @@ public class StandalonePlayer {
             // === Drain component state packets (field-level sync) ===
             if (clientManager != null && clientManager.isConnected()) {
                 clientManager.applyComponentStatesToScene(activeScene);
+                clientManager.applyServerTimeToScene(activeScene);
             }
         });
 

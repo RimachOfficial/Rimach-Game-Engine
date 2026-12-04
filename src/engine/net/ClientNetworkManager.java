@@ -603,12 +603,16 @@ public class ClientNetworkManager {
     }
 
     /**
-     * Applies everything the server sent besides positions: pending component
-     * states, then the day/night time if a new one arrived.
+     * Drains pending component states and applies them in a single call.
+     * Equivalent to calling {@link #applyComponentStates(Scene)}.
      */
     public void applyComponentStatesToScene(Scene scene) {
         if (scene == null) return;
         applyComponentStates(scene);
+    }
+
+    /** Sets the scene's clock to the server's day/night time, if a new one arrived. */
+    public void applyServerTimeToScene(Scene scene) {
         Float time = pendingServerTime.getAndSet(null);
         if (time != null) engine.ScriptHooks.setGlobalTime(scene, time);
     }

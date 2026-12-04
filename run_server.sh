@@ -23,12 +23,8 @@ else
 fi
 
 cd "$SCRIPT_DIR"
-# Java separates classpath entries with ';' on Windows and ':' elsewhere
-case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) SEP=";" ;;
-    *)                    SEP=":" ;;
-esac
-CP="build/classes${SEP}lib/gson-2.14.0.jar"
+source lib/classpath.sh
+CP="build/classes${CLASSPATH_SEP}lib/gson-2.14.0.jar"
 CMD="java -cp \"$CP\" main.StandalonePlayer --server --scene \"$SCENE_ABS\""
 
 # Try to open a new terminal window

@@ -24,11 +24,7 @@ ASSETS_DIR="$BUILD_DIR/assets"
 SCENES_DIR="$BUILD_DIR/scenes"
 DOCS_DIR="docs/api"
 
-# Java separates classpath entries with ';' on Windows and ':' elsewhere
-case "$(uname -s)" in
-    MINGW*|MSYS*|CYGWIN*) SEP=";" ;;
-    *)                    SEP=":" ;;
-esac
+source lib/classpath.sh
 CLASSPATH="lib/gson-2.14.0.jar"
 SRC_DIRS=(
     "src/engine"
@@ -280,7 +276,7 @@ if $USER_SCRIPTS; then
         step_info "No user scripts found"
     else
         mkdir -p "$SCRIPT_BIN_DIR"
-        javac -d "$SCRIPT_BIN_DIR" -cp "$CLASSES_DIR$SEP$CLASSPATH" "${SCRIPT_FILES[@]}" 2>&1 || {
+        javac -d "$SCRIPT_BIN_DIR" -cp "$CLASSES_DIR${CLASSPATH_SEP}$CLASSPATH" "${SCRIPT_FILES[@]}" 2>&1 || {
             step_fail "User script compilation failed"
             exit 1
         }
@@ -314,7 +310,7 @@ if ! $SKIP_TESTS; then
     # Run tests — suppress verbose individual test lines, show only summary
     TMP_OUT=$(mktemp)
     set +e  # temporarily disable exit-on-error so we capture the exit code
-    java -cp "$CLASSES_DIR$SEP$CLASSPATH" testScripts.TestRunner > "$TMP_OUT" 2>&1
+    java -cp "$CLASSES_DIR${CLASSPATH_SEP}$CLASSPATH" testScripts.TestRunner > "$TMP_OUT" 2>&1
     JAVA_EXIT=$?
     set -e
     # Print only the final totals line and any errors
