@@ -1286,3 +1286,20 @@ box.addSubmitListener(line -> story.narrate("You said: " + line));
 On its own it is a plain text field, for questions like "What is your name?". Give it an `engine.story.InputAssist` (a `CommandProcessor` does this itself) and it lists suggestions under the box, shows the rest of the top suggestion in grey after the caret, and colours each word by its `WordKind`: green for a verb, blue for an object the verb understands, red for a word the game doesn't know. Turn `focused` off while something else needs the keyboard.
 
 The input manager collects what the box needs once per frame, like key presses: `textEvents()` (characters and key presses with auto-repeat, in order), `typedText()`, `editKeys()` and `wheelRotation()` for the mouse wheel. Tab is delivered to the game instead of moving focus between Swing components.
+
+### Story Log (UIStoryLogComponent)
+
+Shows the story so far: what the game said and what the player typed. Write to it through its `StoryLog`:
+
+```java
+StoryLog story = logObject.GetComponent(UIStoryLogComponent.class).log();
+story.narrate("You are in a dark cave.\nIn the middle, there is a cauldron boiling.");
+story.player("go north");   // a command processor does this for typed commands
+```
+
+- Line breaks and blank lines are kept, so verse comes out as written; long words are broken to fit. The player's lines get a `> ` prompt and their own colour, and entries are separated by a blank line.
+- New narration types out at `typeCharsPerSecond` (a click shows it at once); the player's lines appear at once. Typing is worked out in the frames that are drawn anyway, with no timer thread.
+- The mouse wheel and Page Up / Page Down scroll back. While you read older text, new text doesn't move the view, and a "more" marker shows there is newer text below.
+- `history` is a plain field, so `GameSave.save("history", logObject)` and `GameSave.load(logObject)` save and restore the whole story. `limit` (default 500) caps how many entries are kept.
+
+`engine.story.StoryLog` holds the entries and tells `StoryLogListener`s about new ones; `engine.story.LogLayout` wraps them into lines. Neither draws anything, so other UI can show the same story.

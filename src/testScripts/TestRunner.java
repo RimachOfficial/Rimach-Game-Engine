@@ -191,6 +191,12 @@ public class TestRunner {
             System.err.println("ERROR: TestTextInput failed to run: " + e.getMessage());
             totalFailed++;
         }
+        try {
+            runTest("TestStoryLog", TestStoryLog.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestStoryLog failed to run: " + e.getMessage());
+            totalFailed++;
+        }
         // story-rpg tests end
 
         try {
