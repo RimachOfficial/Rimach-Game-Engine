@@ -1,3 +1,5 @@
+> **This branch is a frozen showcase.** It holds **Last Light**, a top-down night-survival game that shows what else the engine can do (tilemaps, lights and shadows, enemy AI, particles, sound, day and night). It is a snapshot of the engine as of 2026-12-07 and is not kept up to date. The current engine, focused on text-based, story-driven RPGs, is on [`main`](https://github.com/RimachOfficial/Rimach-Game-Engine/tree/main). The rest of this README describes the engine as it was at that snapshot.
+
 <div align="center">
 
 # Rimach Game Engine
