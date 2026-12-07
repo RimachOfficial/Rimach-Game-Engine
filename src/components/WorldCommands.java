@@ -67,7 +67,12 @@ final class WorldCommands {
         @Override public List<String> objects(CommandContext c) { return world.itemsIn(world.currentRoom()); }
         @Override public String unfitObjectReply(String verb, String object) { return "You don't see that here."; }
         @Override public void execute(ParsedCommand p, CommandContext c) {
-            c.say(world.take(p.object()) ? "Taken." : "You don't see that here.");
+            if (!world.itemsIn(world.currentRoom()).contains(p.object())) {
+                c.say("You don't see that here.");
+                return;
+            }
+            c.say("Taken.");               // before the World tells its listeners, so their text follows
+            world.take(p.object());
         }
     }
 
@@ -80,7 +85,12 @@ final class WorldCommands {
         @Override public List<String> objects(CommandContext c) { return world.inventory(); }
         @Override public String unfitObjectReply(String verb, String object) { return "You aren't carrying that."; }
         @Override public void execute(ParsedCommand p, CommandContext c) {
-            c.say(world.drop(p.object()) ? "Dropped." : "You aren't carrying that.");
+            if (!world.inventory().contains(p.object())) {
+                c.say("You aren't carrying that.");
+                return;
+            }
+            c.say("Dropped.");             // before the World tells its listeners, so their text follows
+            world.drop(p.object());
         }
     }
 

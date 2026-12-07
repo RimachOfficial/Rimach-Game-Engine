@@ -114,11 +114,10 @@ public class UIStoryLogComponent implements ScriptObject, ScreenSpaceRenderer, L
     /** @return the lines in view right now, top to bottom */
     public List<LogLayout.Line> visibleLines() {
         List<LogLayout.Line> all = lines();
+        if (isTyping() && scrollFromBottom == 0) all = withUntypedHidden(all);
         int end = Math.max(0, all.size() - scrollFromBottom);
         int start = Math.max(0, end - visibleLineCount());
-        List<LogLayout.Line> view = new ArrayList<>(all.subList(start, end));
-        if (isTyping() && scrollFromBottom == 0) hideUntyped(view);
-        return view;
+        return new ArrayList<>(all.subList(start, end));
     }
 
     // ==========================================
@@ -208,23 +207,18 @@ public class UIStoryLogComponent implements ScriptObject, ScreenSpaceRenderer, L
     }
 
     /**
-     * While the newest entry types out, its lines in the view show only the
-     * typed part; the space it will fill stays blank so nothing moves.
+     * While the newest entry types out, the lines show only its typed part,
+     * so the text runs on at the bottom of the box like a terminal.
      */
-    private void hideUntyped(List<LogLayout.Line> view) {
+    private List<LogLayout.Line> withUntypedHidden(List<LogLayout.Line> all) {
         String text = typing.text();
         String shownText = text.substring(0, Math.min(text.length(), shownChars()));
-        List<LogLayout.Line> full = LogLayout.wrap(List.of(typing), metrics(), textWidth());
+        int fullCount = LogLayout.wrap(List.of(typing), metrics(), textWidth()).size();
         List<LogLayout.Line> part = LogLayout.wrap(List.of(new StoryLog.Entry(typing.speaker(), shownText)),
             metrics(), textWidth());
-        int n = Math.min(full.size(), view.size());
-        for (int i = 0; i < n; i++) {
-            int viewIndex = view.size() - n + i;
-            int fullIndex = full.size() - n + i;
-            view.set(viewIndex, fullIndex < part.size()
-                ? part.get(fullIndex)
-                : new LogLayout.Line("", typing.speaker()));
-        }
+        List<LogLayout.Line> out = new ArrayList<>(all.subList(0, Math.max(0, all.size() - fullCount)));
+        out.addAll(part);
+        return out;
     }
 
     // ==========================================

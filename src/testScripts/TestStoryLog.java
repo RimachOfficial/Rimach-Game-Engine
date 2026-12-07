@@ -186,6 +186,14 @@ public class TestStoryLog {
         check(!shown.contains("witches appear."), "New narration starts typing out, not all at once");
         box.finishTyping();
         check(texts(box.visibleLines()).toString().contains("witches appear."), "Finishing shows the whole text");
+        StringBuilder longText = new StringBuilder();
+        for (int i = 0; i < 12; i++) longText.append("verse line ").append(i).append('\n');
+        box.typeCharsPerSecond = 1;   // so almost nothing of it is typed yet
+        box.log().narrate(longText.toString().trim());
+        List<String> view = texts(box.visibleLines());
+        check(!view.contains("verse line 11"), "A long narration starts typing...");
+        check(view.toString().contains("appear."),
+            "...right under the text before it, not after a screen of blank lines it will fill later: " + view);
         box.log().player("look");
         check(!box.isTyping(), "What the player types is never typed out");
     }

@@ -65,6 +65,7 @@ public class TestWorld {
             testTheWorldSavesAndLoadsItsState();
             testBuiltInCommandsAndTheirReplies();
             testSuggestionsFollowTheRoom();
+            testListenerTextFollowsTheCommandsReply();
             testItemsShowTheirInitialTextUntilMoved();
         } finally {
             SceneLoader.reset();
@@ -373,5 +374,16 @@ public class TestWorld {
         g.type("look");
         check(g.world.isMoved("eye") && g.lastSaid().endsWith("A poster of Newt stares at you."),
             "Once moved, it shows its room text: " + g.lastSaid());
+    }
+
+    private void testListenerTextFollowsTheCommandsReply() {
+        Game g = new Game("hall");
+        g.world.addWorldListener(new WorldListener() {
+            @Override public void itemTaken(String item) { g.world.say("The poster tears."); }
+        });
+        g.type("take eye");
+        List<StoryLog.Entry> e = g.log.log().entries();
+        check("Taken.".equals(e.get(e.size() - 2).text()) && "The poster tears.".equals(e.get(e.size() - 1).text()),
+            "\"Taken.\" comes first and what listeners say follows it");
     }
 }
