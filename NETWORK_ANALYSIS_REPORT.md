@@ -1,9 +1,8 @@
 # Rimach Engine — Networking Layer Analysis Report
 
-**Author:** AI Architecture Audit  
+**Author:** Rimach  
 **Scope:** `src/engine/net/` (6 files) + `GameObject`, `Scene`, `ScriptObject`, `GameConfig`, `EngineContext`  
 **Protocol:** UDP, fixed-rate 20 Hz tick  
-**Index:** 3,904 nodes, 15,675 edges in codebase-memory graph
 
 > **STATUS UPDATE — Phase 1 Fixes Applied**
 >
