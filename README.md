@@ -1,3 +1,5 @@
+> **This branch is a frozen snapshot of the networking code.** It keeps the client-server (UDP) multiplayer layer that was taken out of the 1.0 engine on 2026-12-07, and it is not kept up to date. The current engine, a single-player engine for text-based, story-driven RPGs, is on [`main`](https://github.com/RimachOfficial/Rimach-Game-Engine/tree/main). If multiplayer returns, it is planned as an opt-in, event-based module. The rest of this README describes the engine as it was at that snapshot.
+
 <div align="center">
 
 # Rimach Game Engine
