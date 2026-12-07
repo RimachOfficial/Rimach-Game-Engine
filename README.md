@@ -2,7 +2,7 @@
 
 # Rimach Game Engine
 
-**A lightweight, modular 2D game engine framework written in Java — with a visual editor, hot-reloadable scripts, and a complete runtime loop.**
+**A Java engine and visual editor for text-based, story-driven RPGs: games that read like a terminal adventure but give the player far more control than a command prompt.**
 
 [![Java Version](https://img.shields.io/badge/Java-17%2B-blue?logo=java)](https://openjdk.org/projects/jdk/17/)
 [![License](https://img.shields.io/badge/License-Proprietary-red.svg)](LICENSE)
@@ -14,7 +14,9 @@
 
 ## What is Rimach Engine?
 
-Rimach Engine is a **custom-built 2D game engine** written entirely in Java. It combines a visual editor interface with a runtime game loop, enabling rapid prototyping and iteration all the way to released games.
+Rimach Engine is a **custom-built engine for text-based, story-driven RPGs**, written entirely in Java. Text is at the centre: story boxes that type out line by line, labels and buttons for choices, and menus. Around the text you get a real 2D scene, so the player can click, move, explore and watch the world react instead of only typing commands. A visual editor and a runtime game loop let you go from prototype to a released game.
+
+The 1.0 engine is single-player and built to be event-driven: threads sleep until there is work, with no polling or busy-waiting.
 
 <div align="center">
 
@@ -22,14 +24,17 @@ Rimach Engine is a **custom-built 2D game engine** written entirely in Java. It 
 
 </div>
 
-**Key differentiators:**
- - Visual Editor — Scene hierarchy, drag-and-drop positioning, zoom/pan camera, gizmo controls
- - Hot-Reload Scripts — Edit code in your IDE, press Play, and see changes instantly — no restart needed
- - Reflection-Driven Inspector — Public fields in your scripts automatically become editable properties in the UI
- - Component-Based Architecture — Attach behaviors (scripts), sprites, shapes, labels, buttons, colliders, particles, lights, audio to any GameObject
- - Full Scene Serialization — Save/load entire scenes (including hierarchy and script state) as readable JSON
- - Layered 2D Rendering — Camera transforms, tilemaps, particles, lighting, and Z-index layers
+**What you get today:**
+ - Text and story UI: `UIChatBoxComponent` story boxes with word wrap and a typewriter effect (`say(text)`), `UILabelComponent` text, `UIButtonComponent` choices, and screen-space UI that keeps working while the game is paused
+ - Scenes as chapters: switch scenes during play with `SceneLoader`, and drive a story or day clock with `ITimeProvider`
+ - Visual editor: scene hierarchy, drag-and-drop positioning, zoom/pan camera, gizmos, undo/redo
+ - Hot-reload scripts: edit code in your IDE, press Play, and see the change with no restart
+ - Reflection-driven inspector: public fields in your scripts become editable properties
+ - Component-based objects: attach scripts, sprites, shapes, labels, buttons, colliders, particles, lights and audio to any GameObject
+ - Readable saves: whole scenes, including hierarchy and script state, are stored as JSON
+ - 2D scene rendering: camera, tilemaps, particles, lighting and layers for the world around the text
 
+**Planned, not built yet:** a dialogue and branching-choice system and a player save-game system. Today you build these in your own scripts on top of the components above.
 ---
 
 <div align="center">
@@ -257,5 +262,5 @@ This project is **proprietary software** — all rights reserved. See the [LICEN
 ---
 
 <div align="center">
- <sub>Built with using Java & Swing</sub>
+ <sub>Built with Java & Swing</sub>
 </div>

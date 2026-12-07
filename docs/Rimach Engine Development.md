@@ -1,7 +1,7 @@
 # Rimach Engine: Development Log
 
 ## Project Overview
-**Rimach Engine** is a custom-built game engine written in Java. The primary design philosophy is a **modular editor shell** that strictly separates the engine's core mathematical and logical systems from the visual user interface.
+**Rimach Engine** is a custom-built game engine written in Java. Since 2026-12 its 1.0 focus is text-based, story-driven RPGs that give the player more control than a terminal; the Last Light showcase and the networking code live on their own branches. The primary design philosophy is a **modular editor shell** that strictly separates the engine's core mathematical and logical systems from the visual user interface.
 
 ## Core Architecture
 The engine utilizes a **Component-Based Architecture** driven by a master game loop.

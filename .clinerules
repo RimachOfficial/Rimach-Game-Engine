@@ -71,7 +71,7 @@ mcp_tools:
       - "Architecture questions (e.g., 'What calls moveAndCollide?')."
       - "Finding all implementations of an interface or subclass."
       - "Tracing a call path across multiple files without reading them all."
-      - "Checking dependencies before refactoring (e.g., 'What depends on PacketBuffer?')."
+      - "Checking dependencies before refactoring (e.g., 'What depends on SceneSerializer?')."
       - "Discovering all places where a specific function or field is used."
     how_to_use:
       - "Query via: 'Use codebase-memory to find all references to [symbol].'"

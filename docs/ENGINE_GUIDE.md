@@ -1,6 +1,6 @@
 # Rimach Engine Guide
 
-A comprehensive guide to building games with the **Rimach Game Engine** — a custom 2D game engine framework written in Java.
+A comprehensive guide to building games with the **Rimach Game Engine**, a Java engine and editor for text-based, story-driven RPGs. Story text, choices and menus sit on top of a full 2D scene, so the player has more control than in a terminal game.
 
 For how the systems connect internally and the main flows, see **[ARCHITECTURE.md](ARCHITECTURE.md)**.
 
