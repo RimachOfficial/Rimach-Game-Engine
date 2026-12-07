@@ -66,9 +66,6 @@ public class GamePanel extends JPanel {
     /** The editor's scene as it was when Play was pressed; Stop gives it back. */
     private final PlaySnapshot playSnapshot = new PlaySnapshot(BACKUP_FILE);
 
-    /** True when stopGame() should reload the scene from prePlayScenePath (network sessions). */
-    private boolean restoreSceneOnStop = false;
-
     /** The game camera for smooth follow, coordinate conversion, and view culling. */
     private final transient Camera camera =
         new Camera(engine.EngineSettings.designWidth, engine.EngineSettings.designHeight);
@@ -80,12 +77,6 @@ public class GamePanel extends JPanel {
 
     /** Tracks real FPS based on actual paintComponent completions. */
     private final transient FpsTracker fpsTracker = new FpsTracker();
-
-    /** Processes launched via the Start Server / Open Client buttons. */
-    private final List<Process> launchedProcesses = new ArrayList<>();
-
-    /** In-editor networked client (non-null only while connected to a server). */
-    private transient engine.net.ClientNetworkManager clientManager;
 
     // ==========================================
     // GAME VIEW (design resolution, fitted to the panel)
@@ -248,143 +239,6 @@ public class GamePanel extends JPanel {
             }
         });
 
-        // === Network Server / Client Launchers (left of Play/Stop) ===
-        javax.swing.JButton startServerBtn = new javax.swing.JButton("\uD83D\uDDA5\uFE0F Start Server");
-        startServerBtn.setToolTipText("Launch a headless dedicated server in a new terminal using the current scene");
-        startServerBtn.addActionListener(e -> {
-            String scenePath = main.Main.activeScene != null ? main.Main.activeScene.getFilePath() : null;
-            if (scenePath == null) {
-                JOptionPane.showMessageDialog(this,
-                    "Save the scene first before starting a server.",
-                    "No Scene Path",
-                    JOptionPane.WARNING_MESSAGE);
-                return;
-            }
-            try {
-                // Resolve to absolute path
-                java.io.File sceneFile = new java.io.File(scenePath);
-                if (!sceneFile.isAbsolute()) {
-                    sceneFile = new java.io.File(System.getProperty("user.dir"), scenePath);
-                }
-                String absScene = sceneFile.getCanonicalPath();
-                String cp = "build/classes:lib/gson-2.14.0.jar";
-                String cmd = "java -cp \"" + cp + "\" main.StandalonePlayer --server --scene \"" + absScene + "\"; echo; echo '=== Server stopped. Press Enter to close ==='; read";
-                Process proc = launchTerminal("Rimach Server [" + sceneFile.getName() + "]", cmd);
-                if (proc != null) {
-                    launchedProcesses.add(proc);
-                }
-                System.out.println("[Launcher] Started server with scene: " + absScene);
-            } catch (java.io.IOException ex) {
-                System.err.println("[Launcher] Failed to launch server: " + ex.getMessage());
-            }
-        });
-
-        javax.swing.JButton openClientBtn = new javax.swing.JButton("\uD83D\uDCBB Open Client");
-        openClientBtn.setToolTipText("Launch a networked client in a new terminal connecting to 127.0.0.1:5455");
-        openClientBtn.addActionListener(e -> {
-            String scenePath = main.Main.activeScene != null ? main.Main.activeScene.getFilePath() : null;
-            if (scenePath == null) {
-                JOptionPane.showMessageDialog(this,
-                    "Save the scene first before opening a client.",
-                    "No Scene Path",
-                    JOptionPane.WARNING_MESSAGE);
-                return;
-            }
-            try {
-                // Resolve to absolute path
-                java.io.File sceneFile = new java.io.File(scenePath);
-                if (!sceneFile.isAbsolute()) {
-                    sceneFile = new java.io.File(System.getProperty("user.dir"), scenePath);
-                }
-                String absScene = sceneFile.getCanonicalPath();
-                String cp = "build/classes:lib/gson-2.14.0.jar";
-                String serverAddr = "127.0.0.1:5455";
-                String cmd = "java -cp \"" + cp + "\" main.StandalonePlayer --debug --connect \"" + serverAddr + "\" --scene \"" + absScene + "\"; echo; echo '=== Client closed. Press Enter to exit ==='; read";
-                Process proc = launchTerminal("Rimach Client [" + serverAddr + "]", cmd);
-                if (proc != null) {
-                    launchedProcesses.add(proc);
-                }
-                System.out.println("[Launcher] Started client with scene: " + absScene);
-            } catch (java.io.IOException ex) {
-                System.err.println("[Launcher] Failed to launch client: " + ex.getMessage());
-            }
-        });
-
-        javax.swing.JButton terminateAllBtn = new javax.swing.JButton("\u2716 Terminate All");
-        terminateAllBtn.setToolTipText("Close all server and client terminals launched from this editor");
-        terminateAllBtn.addActionListener(e -> {
-            int count = launchedProcesses.size();
-
-            // 1. Kill the tracked Process objects (works for xterm/konsole/mate-terminal
-            //    but NOT for gnome-terminal which daemonizes)
-            for (Process p : launchedProcesses) {
-                if (p.isAlive()) {
-                    try {
-                        p.destroyForcibly();
-                        p.waitFor(2, java.util.concurrent.TimeUnit.SECONDS);
-                    } catch (Exception ignored) { }
-                }
-            }
-            launchedProcesses.clear();
-
-            // 2. Kill the bash shell running inside gnome-terminal windows.
-            //    gnome-terminal daemonizes its windows under gnome-terminal-server, so
-            //    the Process object we tracked is orphaned and destroy() does nothing.
-            //    Killing the bash child causes gnome-terminal to close the window.
-            //    This also works for any other terminal type.
-            try {
-                // Match bash processes whose -c argument contains "main.StandalonePlayer"
-                // (both --server and --connect variants)
-                Runtime.getRuntime().exec(new String[]{
-                    "bash", "-c",
-                    "pkill -f 'bash.*StandalonePlayer' 2>/dev/null; true"
-                });
-            } catch (java.io.IOException ignored) { }
-
-            System.out.println("[Launcher] Terminated " + count + " process(es)");
-        });
-
-        javax.swing.JButton editorClientBtn = new javax.swing.JButton("\uD83C\uDF10 Net Client");
-        editorClientBtn.setToolTipText("Connect the editor's game view to the running server (127.0.0.1:5455) as a live networked debug view");
-        editorClientBtn.addActionListener(e -> {
-            String scenePath = main.Main.activeScene != null ? main.Main.activeScene.getFilePath() : null;
-            if (scenePath == null) {
-                JOptionPane.showMessageDialog(this,
-                    "Save the scene first before connecting as a networked client.",
-                    "No Scene Path",
-                    JOptionPane.WARNING_MESSAGE);
-                return;
-            }
-            if (gameLoop != null && gameLoop.isRunning()) {
-                stopGame();
-            }
-            compileAllScripts();
-            boolean ok = startNetworkClient("127.0.0.1", engine.GameConfig.DEFAULT_PORT);
-            if (ok) {
-                // Network session is now live — route Play/Pause/Stop through it.
-                playBtn.setEnabled(false);
-                pauseBtn.setEnabled(true);
-                stopBtn.setEnabled(true);
-                editorToolbar.setBackground(new Color(20, 70, 120));
-                if (Main.getViewportTabs() != null) {
-                    Main.getViewportTabs().setSelectedIndex(1);
-                }
-                this.requestFocusInWindow();
-            } else {
-                JOptionPane.showMessageDialog(this,
-                    "Could not connect to the server at 127.0.0.1:" + engine.GameConfig.DEFAULT_PORT
-                    + ".\nStart a server first using the 'Start Server' button.",
-                    "Connection Failed",
-                    JOptionPane.ERROR_MESSAGE);
-            }
-        });
-
-        editorToolbar.add(editorClientBtn);
-        editorToolbar.add(javax.swing.Box.createHorizontalStrut(10));
-        editorToolbar.add(startServerBtn);
-        editorToolbar.add(openClientBtn);
-        editorToolbar.add(terminateAllBtn);
-        editorToolbar.add(javax.swing.Box.createHorizontalStrut(20));
         editorToolbar.add(playBtn);
         editorToolbar.add(pauseBtn);
         editorToolbar.add(stopBtn);
@@ -408,38 +262,6 @@ public class GamePanel extends JPanel {
 
         this.setFocusable(true);
         this.requestFocusInWindow();
-    }
-
-    /**
-     * Launches a terminal emulator window running the given shell command.
-     * Returns the Process directly (the terminal itself), so destroy() actually closes
-     * the window — unlike going through a bash wrapper that daemonizes.
-     */
-    private static Process launchTerminal(String title, String cmd) throws java.io.IOException {
-        String[] terminalCmd;
-        // Prefer gnome-terminal; fallback to xterm, konsole, mate-terminal
-        if (new java.io.File("/usr/bin/gnome-terminal").canExecute()
-                || new java.io.File("/usr/local/bin/gnome-terminal").canExecute()) {
-            // gnome-terminal -- bash -c '...' — the process IS the terminal
-            terminalCmd = new String[] {
-                "gnome-terminal", "--title", title, "--", "bash", "-c", cmd
-            };
-        } else if (new java.io.File("/usr/bin/xterm").canExecute()) {
-            terminalCmd = new String[] {
-                "xterm", "-T", title, "-e", "bash -c '" + cmd.replace("'", "'\\''") + "'"
-            };
-        } else if (new java.io.File("/usr/bin/konsole").canExecute()) {
-            terminalCmd = new String[] {
-                "konsole", "--new-tab", "-p", "tabtitle=" + title, "-e", "bash -c '" + cmd.replace("'", "'\\''") + "'"
-            };
-        } else if (new java.io.File("/usr/bin/mate-terminal").canExecute()) {
-            terminalCmd = new String[] {
-                "mate-terminal", "--title", title, "-e", "bash -c '" + cmd.replace("'", "'\\''") + "'"
-            };
-        } else {
-            throw new java.io.IOException("No supported terminal found");
-        }
-        return Runtime.getRuntime().exec(terminalCmd, null, new java.io.File(System.getProperty("user.dir")));
     }
 
     /** Shows a scene loaded during play in the hierarchy and inspector. */
@@ -503,118 +325,6 @@ public class GamePanel extends JPanel {
         );
     }
 
-    /**
-     * Connects this editor's GamePanel to a running server and plays the scene
-     * as a networked client — mirroring {@code StandalonePlayer.startWithClient()},
-     * but keeping the editor panels (hierarchy, inspector, gizmos) live and driven
-     * by the same {@code Main.activeScene}.
-     *
-     * @param host server hostname/IP
-     * @param port server UDP port
-     * @return true if connected and the networked game loop was started
-     */
-    public boolean startNetworkClient(String host, int port) {
-        if (gameLoop != null && gameLoop.isRunning()) {
-            System.out.println("[EditorNetwork] A game is already running. Stop it first.");
-            return false;
-        }
-        if (clientManager != null && clientManager.isConnected()) {
-            System.out.println("[EditorNetwork] Already connected.");
-            return true;
-        }
-        engine.Scene scene = main.Main.activeScene;
-        if (scene == null) {
-            System.err.println("[EditorNetwork] No active scene.");
-            return false;
-        }
-
-        clientManager = new engine.net.ClientNetworkManager();
-        boolean connected = clientManager.connect(host, port);
-        if (!connected) {
-            clientManager = null;
-            return false;
-        }
-
-        engine.EngineContext.setClientNetwork(clientManager);
-
-        // Remember the on-disk scene so we can restore it after the session.
-        prePlayScenePath = scene.getFilePath();
-        restoreSceneOnStop = true;
-
-        // 1. Strip remote PLAYER objects (mirrors StandalonePlayer.startWithClient)
-        engine.net.ClientNetworkManager.stripRemotePlayerObjects(scene);
-
-        // 2. Mark server-authoritative (synced) components as remote proxies on
-        //    pre-assigned entities so server-driven AI does not run locally.
-        engine.net.ClientNetworkManager.markPreAssignedSyncedComponents(scene);
-
-        // 3. Place the local player (creating it from a spawner if the scene has
-        //    none), move it to the server's spawn point and give it its netId.
-        engine.GameObject local = clientManager.placeLocalPlayer(scene);
-        if (local != null) {
-            System.out.println("[EditorNetwork] Local player '" + local.Get_GameObjectName()
-                + "' assigned netId " + clientManager.getAssignedNetId());
-        }
-
-        engine.EngineContext.initialize(main.Main.getCollisionSystem(), scene);
-
-        fpsTracker.reset();
-        engine.SceneLoader.setHost(new EditorPlayHost(null, main.Main::setActiveScene, this::showLoadedScene));
-        gameLoop = startNetworkClientLoop(this::repaint);
-        return true;
-    }
-
-    /** Starts the game loop as a networked client, draining snapshots + component states each tick. */
-    private GameLoop startNetworkClientLoop(Runnable renderRequest) {
-        engine.ParticleEmitter.startBackgroundThread();
-        engine.ParallelRenderer.playStarted(camera, main.Main.activeScene);
-
-        final long[] lastPingTimeMs = { 0L };
-        final long PING_INTERVAL_MS = 500L;
-
-        GameLoop loop = new GameLoop(dt -> {
-            long nowMs = System.currentTimeMillis();
-            engine.net.ClientNetworkManager cm = clientManager;
-            if (cm != null && cm.isConnected() && nowMs - lastPingTimeMs[0] >= PING_INTERVAL_MS) {
-                lastPingTimeMs[0] = nowMs;
-                cm.sendPing();
-            }
-
-            // Standard tick
-            GameLoopRunner.tick(dt, camera, main.Main.getCollisionSystem(), main.Main.activeScene, inputManager);
-
-            // Auto-send local player input to the server
-            if (cm != null && cm.isConnected() && inputManager != null) {
-                for (engine.GameObject go : main.Main.activeScene.GetGameObjects()) {
-                    engine.net.NetworkIdentity ni = go.GetComponent(engine.net.NetworkIdentity.class);
-                    if (ni != null && ni.isLocalPlayer) {
-                        cm.sendClientInput(
-                            go.getGameObject_XPos(), go.getGameObject_YPos(),
-                            inputManager.getKeyMask(), inputManager.getMouseMask(),
-                            inputManager.getMouseX(), inputManager.getMouseY());
-                        break;
-                    }
-                }
-            }
-
-            // Drain world snapshots and component-state packets
-            if (cm != null && cm.isConnected()) {
-                cm.applySnapshotsToScene(main.Main.activeScene);
-                cm.applyComponentStatesToScene(main.Main.activeScene);
-                cm.applyServerTimeToScene(main.Main.activeScene);
-            }
-        });
-
-        loop.start(() -> {
-            renderRequest.run();
-            if (Main.editorPanel != null) {
-                Main.editorPanel.markDirty();
-            }
-        });
-
-        return loop;
-    }
-
     public void stopGame() {
         fpsTracker.reset();
         if (pauseButton != null) {
@@ -622,29 +332,6 @@ public class GamePanel extends JPanel {
         }
         GameLoopRunner.stop(gameLoop, () -> {
             gameLoop = null;
-            // Disconnect any in-editor networked client
-            if (clientManager != null) {
-                clientManager.disconnect();
-                clientManager = null;
-            }
-            engine.EngineContext.setClientNetwork(null);
-
-            // Network sessions mutate the shared editor scene (strip remote players,
-            // assign netIds, spawn RemotePlayer_X objects). Restore the on-disk scene
-            // so the editor's working state is left exactly as it was.
-            if (restoreSceneOnStop) {
-                restoreSceneOnStop = false;
-                String scenePath = prePlayScenePath;
-                if (scenePath != null) {
-                    javax.swing.SwingUtilities.invokeLater(() -> {
-                        main.Main.loadSceneFromFile(scenePath);
-                        if (Main.getViewportTabs() != null) {
-                            Main.getViewportTabs().setSelectedIndex(0);
-                        }
-                    });
-                }
-            }
-
             // Let scripts clean up shared state (e.g. static lists) before the next run
             engine.ScriptHooks.notifyPlayStopped(main.Main.activeScene);
         });
@@ -760,12 +447,6 @@ public class GamePanel extends JPanel {
         int drawW = gameView.getViewWidth(), drawH = gameView.getViewHeight();
 
         fpsTracker.recordFrame();
-
-        // Networked sessions get the same debug HUD the standalone client shows
-        // in --debug mode (FPS, frame time, tick profiling, ping RTT, packet counters).
-        if (clientManager != null && clientManager.isConnected()) {
-            engine.DebugOverlay.render(g2, fpsTracker, gameLoop);
-        }
 
         // Screen-space HUDs (ScreenSpaceRenderer scripts) — same post-blit system as DebugOverlay:
         // crisp at every window resolution, anchored/clamped inside the

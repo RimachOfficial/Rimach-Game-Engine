@@ -13,7 +13,6 @@ import engine.CollisionSystem;
 import engine.DebugOverlay;
 import engine.EngineContext;
 import engine.FpsTracker;
-import engine.GameConfig;
 import engine.GameLoop;
 import engine.GameLoopRunner;
 import engine.GameObject;
@@ -21,9 +20,6 @@ import engine.InputManager;
 import engine.LightSystem;
 import engine.Scene;
 import engine.SceneLoader;
-import engine.SceneUpdater;
-import engine.net.ClientNetworkManager;
-import engine.net.ServerNetworkManager;
 
 /**
  * Standalone entry point for the Rimach Game Engine export pipeline.
@@ -39,15 +35,6 @@ import engine.net.ServerNetworkManager;
  *       --scene scenes/level1_scene.json \
  *       --assets ./assets
  *       [--debug]
- * }</pre>
- *
- * <h3>Network Modes</h3>
- * <pre>{@code
- *   # Dedicated server (no window, 20 Hz snapshot broadcast)
- *   java -cp ... main.StandalonePlayer --server --scene scenes/level1_scene.json
- *
- *   # Networked client (connects to server)
- *   java -cp ... main.StandalonePlayer --connect 127.0.0.1:5455 --scene scenes/level1_scene.json
  * }</pre>
  *
  * <h3>Defaults</h3>
@@ -71,9 +58,6 @@ public class StandalonePlayer {
     private static final int DEFAULT_WIDTH  = 768;
     private static final int DEFAULT_HEIGHT = 432;
 
-    /** Server tick rate for broadcasting world snapshots (Hz). Shared with NetworkTransform. */
-    private static final int SERVER_TICK_RATE = engine.GameConfig.DEFAULT_TICK_RATE;
-
     // ==========================================
     // STATE
     // ==========================================
@@ -88,18 +72,6 @@ public class StandalonePlayer {
     private volatile Scene activeScene;
     private final boolean debugMode;
     private final transient FpsTracker fpsTracker = new FpsTracker();
-
-    /** Server manager (non-null only when running in --server mode). */
-    private ServerNetworkManager serverManager;
-
-    /** Client manager (non-null only when running in --connect mode). */
-    private ClientNetworkManager clientManager;
-
-    /** True when running as a dedicated server (no window). */
-    private boolean dedicatedServer = false;
-
-    /** Background thread for the server's 20 Hz tick loop. */
-    private Thread serverTickThread;
 
     // ==========================================
     // ENTRY POINT
@@ -156,8 +128,6 @@ public class StandalonePlayer {
         String scenePath  = (bundleAppDir != null) ? defaultBundleScene(new java.io.File(bundleAppDir)) : "scene.json";
         String assetsRoot = (bundleAppDir != null) ? bundleAppDir + "/assets" : "./assets";
         boolean debugMode = false;
-        boolean serverMode = false;
-        String connectAddress = null;
 
         for (int i = 0; i < args.length; i++) {
             switch (args[i]) {
@@ -169,12 +139,6 @@ public class StandalonePlayer {
                     break;
                 case "--debug":
                     debugMode = true;
-                    break;
-                case "--server":
-                    serverMode = true;
-                    break;
-                case "--connect":
-                    if (i + 1 < args.length) connectAddress = args[++i];
                     break;
                 case "--help":
                 case "-h":
@@ -191,29 +155,14 @@ public class StandalonePlayer {
         final String resolvedAssets = assetsRoot;
         final String resolvedScene  = scenePath;
         final boolean resolvedDebug = debugMode;
-        final boolean resolvedServer = serverMode;
-        final String resolvedConnect = connectAddress;
         engine.EngineSettings.configureForStandalone(resolvedAssets);
         // A standalone game plays the scripts it was built with, never an old copy the editor compiled into bin/
         engine.ScriptObjectAdapter.setScriptClassDir("");
 
-        if (resolvedServer) {
-            // === Dedicated server mode (no window) ===
-            runServerMode(resolvedScene);
-        } else if (resolvedConnect != null) {
-            // === Networked client mode (connect to server) ===
-            final String connectAddr = resolvedConnect;
-            SwingUtilities.invokeLater(() -> {
-                StandalonePlayer player = new StandalonePlayer(resolvedScene, resolvedDebug);
-                player.startWithClient(connectAddr);
-            });
-        } else {
-            // === Regular standalone mode ===
-            SwingUtilities.invokeLater(() -> {
-                StandalonePlayer player = new StandalonePlayer(resolvedScene, resolvedDebug);
-                player.start();
-            });
-        }
+        SwingUtilities.invokeLater(() -> {
+            StandalonePlayer player = new StandalonePlayer(resolvedScene, resolvedDebug);
+            player.start();
+        });
     }
 
     /**
@@ -227,99 +176,6 @@ public class StandalonePlayer {
         if (found == null || found.length == 0) return new java.io.File(scenes, "scene.json").getPath();
         java.util.Arrays.sort(found);
         return found[0].getPath();
-    }
-
-    /**
-     * Runs the game as a dedicated network server (headless, no window).
-     * Loads the scene, starts the server, and runs a 20 Hz tick loop
-     * that applies client inputs and broadcasts world snapshots.
-     */
-    private static void runServerMode(String scenePath) {
-        System.out.println("[Server] Starting dedicated server...");
-
-        Scene scene = Scene.loadScene(scenePath);
-        if (scene == null) {
-            System.err.println("FATAL: Could not load scene from: " + scenePath);
-            System.exit(1);
-        }
-
-        // Initialize EngineContext so scripts can resolve it
-        engine.CollisionSystem serverCollision = new CollisionSystem();
-        EngineContext.initialize(serverCollision, scene);
-
-        // Joining players are built from the scene's player template (the object
-        // whose NetworkIdentity has isLocalPlayer = true): the server copies its
-        // ServerReplicated scripts, such as health, inventory and colliders.
-
-        // Strip all client-local (unsynced) components from the scene
-        // (Tilemap registration happens automatically each tick via SceneUpdater.updateFrame)
-        // so the headless server only runs server-authoritative scripts
-        ServerNetworkManager server = new ServerNetworkManager();
-        try {
-            server.start();
-        } catch (java.io.IOException e) {
-            System.err.println("FATAL: Could not start server: " + e.getMessage());
-            System.exit(1);
-        }
-        server.stripUnsyncedComponentsFromScene(scene);
-
-        System.out.println("[Server] Stripped unsynced (client-local) components from scene.");
-
-        EngineContext.setServerNetwork(server);
-
-        System.out.println("[Server] Listening for clients on port " + engine.GameConfig.DEFAULT_PORT);
-
-        // Objects added while the game runs may carry client-only scripts. The
-        // scene reports additions, and the next tick strips them once.
-        java.util.concurrent.atomic.AtomicBoolean hierarchyChanged =
-            new java.util.concurrent.atomic.AtomicBoolean(false);
-        scene.addListener(() -> hierarchyChanged.set(true));
-
-        // Run the server tick loop at the configured rate. Between ticks the
-        // thread is parked by the OS until the next tick is due.
-        final long TICK_INTERVAL_NS = 1_000_000_000L / SERVER_TICK_RATE;
-        engine.timing.FramePacer pacer = new engine.timing.ParkNanosPacer();
-        long tickStart = System.nanoTime();
-
-        while (!Thread.currentThread().isInterrupted()) {
-            java.util.concurrent.locks.ReentrantLock sceneLock = EngineContext.getSceneLock();
-            sceneLock.lock();
-            try {
-                serverTick(server, scene, serverCollision);
-                if (hierarchyChanged.getAndSet(false)) {
-                    server.stripUnsyncedComponentsFromScene(scene);
-                }
-            } finally {
-                sceneLock.unlock();
-            }
-
-            pacer.awaitNextFrame(tickStart, TICK_INTERVAL_NS);
-            tickStart += TICK_INTERVAL_NS;
-            long now = System.nanoTime();
-            if (now - tickStart > TICK_INTERVAL_NS) {
-                // More than a tick behind (e.g. a long pause): carry on from
-                // now instead of running a burst of catch-up ticks.
-                tickStart = now;
-            }
-        }
-    }
-
-    /**
-     * Executes one server tick: delegates to {@link ServerNetworkManager#serverTick}.
-     * The global time provider is resolved from the scene by scanning for any
-     * component that implements {@link engine.ITimeProvider}, so the engine has
-     * no compile-time dependency on any user script.
-     */
-    private static void serverTick(ServerNetworkManager server, Scene scene, CollisionSystem collSys) {
-        // Set delta time so scripts (e.g. enemy AI) can use EngineContext.getDeltaSec()
-        // to advance timers. The server ticks at 20 Hz, so delta = 1/20 = 0.05s.
-        EngineContext.setDeltaSec(1.0f / GameConfig.DEFAULT_TICK_RATE);
-
-        server.serverTick(scene, () -> engine.ScriptHooks.getGlobalTime(scene), () -> {
-            if (collSys != null) {
-                SceneUpdater.updateFrame(collSys, scene);
-            }
-        });
     }
 
     // ==========================================
@@ -341,13 +197,11 @@ public class StandalonePlayer {
         System.out.println("  --scene <path>         Path to scene JSON file   (default: scene.json)");
         System.out.println("  --assets <dir>          Base assets directory     (default: ./assets)");
         System.out.println("  --debug                 Enable debug HUD overlay  (default: off)");
-        System.out.println("  --server                Run as dedicated server   (no window)");
-        System.out.println("  --connect <host:port>   Connect to game server    (e.g. 127.0.0.1:5455)");
         System.out.println("  --help, -h              Show this help message");
     }
 
     // ==========================================
-    // CONSTRUCTION (client / standalone)
+    // CONSTRUCTION
     // ==========================================
 
     public StandalonePlayer(String scenePath, boolean debug) {
@@ -380,7 +234,7 @@ public class StandalonePlayer {
     }
 
     // ==========================================
-    // LIFE CYCLE — STANDALONE (no networking)
+    // LIFE CYCLE
     // ==========================================
 
     public void start() {
@@ -399,142 +253,6 @@ public class StandalonePlayer {
     public void stop() {
         fpsTracker.reset();
         GameLoopRunner.stop(gameLoop, () -> gameLoop = null);
-        if (clientManager != null) {
-            clientManager.disconnect();
-            clientManager = null;
-        }
-        if (serverManager != null) {
-            serverManager.stop();
-            serverManager = null;
-        }
-    }
-
-    // ==========================================
-    // LIFE CYCLE — NETWORKED CLIENT
-    // ==========================================
-
-    /**
-     * Starts the game loop as a networked client.
-     * Connects to the given server address and begins draining snapshots
-     * each frame via the engine's tick callback.
-     */
-    public void startWithClient(String connectAddress) {
-        // Parse host:port
-        String host = "127.0.0.1";
-        int port = engine.GameConfig.DEFAULT_PORT;
-        int colonIdx = connectAddress.lastIndexOf(':');
-        if (colonIdx > 0) {
-            host = connectAddress.substring(0, colonIdx);
-            try {
-                port = Integer.parseInt(connectAddress.substring(colonIdx + 1));
-            } catch (NumberFormatException e) {
-                System.err.println("Invalid port in --connect argument: " + connectAddress);
-                System.exit(1);
-            }
-        } else {
-            host = connectAddress;
-        }
-
-        // Create and connect the client
-        clientManager = new ClientNetworkManager();
-        boolean connected = clientManager.connect(host, port);
-        if (!connected) {
-            System.err.println("FATAL: Could not connect to " + host + ":" + port);
-            System.exit(1);
-        }
-
-        EngineContext.setClientNetwork(clientManager);
-
-        // 1. Strip remote PLAYER objects from the scene (delegated to ClientNetworkManager).
-        //    Objects with netId >= PacketBuffer.THRESHOLD_PREASSIGNED (like the enemy with netId=1000)
-        //    are kept. Remote player objects (netId 1..THRESHOLD_PREASSIGNED-1) are
-        //    removed and re-spawned by applySnapshotsToScene with cloned components.
-        ClientNetworkManager.stripRemotePlayerObjects(activeScene);
-
-        // 2. Mark server-authoritative (synced) components as remote proxies on pre-assigned
-        //    entities (netId >= THRESHOLD_PREASSIGNED) so server-driven AI does
-        //    not run locally on the client. Components remain on the client to receive
-        //    COMPONENT_STATE packets, but their Update/FixedUpdate/EarlyUpdate/LateUpdate
-        //    are skipped by the engine loops.
-        ClientNetworkManager.markPreAssignedSyncedComponents(activeScene);
-
-        // 3. Place the local player (creating it from a spawner if the scene has
-        //    none), move it to the server's spawn point and give it its netId.
-        GameObject local = clientManager.placeLocalPlayer(activeScene);
-        if (local != null) {
-            System.out.println("[Client] Local player '" + local.Get_GameObjectName()
-                + "' assigned netId " + clientManager.getAssignedNetId());
-        }
-
-        // Expose this player's collision system and scene to the engine layer
-        EngineContext.initialize(collisionSystem, activeScene);
-
-        fpsTracker.reset();
-        SceneLoader.setHost(scene -> activeScene = scene);
-
-        // Start the game loop with a modified tick that also drains snapshots
-        gameLoop = startClientLoop(canvas::repaint);
-    }
-
-    /**
-     * Creates a GameLoop that runs the standard tick plus a network snapshot
-     * drain at the end of every frame.
-     */
-    private GameLoop startClientLoop(Runnable renderRequest) {
-        engine.ParticleEmitter.startBackgroundThread();
-        engine.ParallelRenderer.playStarted(camera, activeScene);
-
-        // Track last ping time for the periodic ping sender
-        final long[] lastPingTimeMs = { 0L };
-        final long PING_INTERVAL_MS = 500L;
-
-        GameLoop loop = new GameLoop(dt -> {
-            // Send a periodic ping every PING_INTERVAL_MS to measure RTT
-            long nowMs = System.currentTimeMillis();
-            if (clientManager != null && clientManager.isConnected()
-                    && nowMs - lastPingTimeMs[0] >= PING_INTERVAL_MS) {
-                lastPingTimeMs[0] = nowMs;
-                clientManager.sendPing();
-            }
-
-            // Standard tick
-            GameLoopRunner.tick(dt, camera, collisionSystem, activeScene, inputManager);
-
-            // === Auto-send local player input to server ===
-            if (clientManager != null && clientManager.isConnected() && inputManager != null) {
-                for (GameObject go : activeScene.GetGameObjects()) {
-                    engine.net.NetworkIdentity ni = go.GetComponent(engine.net.NetworkIdentity.class);
-                    if (ni != null && ni.isLocalPlayer) {
-                        clientManager.sendClientInput(
-                            go.getGameObject_XPos(),
-                            go.getGameObject_YPos(),
-                            inputManager.getKeyMask(),
-                            inputManager.getMouseMask(),
-                            inputManager.getMouseX(),
-                            inputManager.getMouseY()
-                        );
-                        break;
-                    }
-                }
-            }
-
-            // === Drain network snapshots (positions) ===
-            if (clientManager != null && clientManager.isConnected()) {
-                clientManager.applySnapshotsToScene(activeScene);
-            }
-
-            // === Drain component state packets (field-level sync) ===
-            if (clientManager != null && clientManager.isConnected()) {
-                clientManager.applyComponentStatesToScene(activeScene);
-                clientManager.applyServerTimeToScene(activeScene);
-            }
-        });
-
-        loop.start(() -> {
-            renderRequest.run();
-        });
-
-        return loop;
     }
 
     // ==========================================

@@ -78,7 +78,7 @@ public class UIChatBoxComponent implements ScriptObject, ScreenSpaceRenderer {
             // Only run the typewriter effect in the editor's Game Preview tab.
             // Guard with EditorHooks so a standalone JVM never initializes
             // main.Main (which deadlocks against Swing's AWTTreeLock on the
-            // first render of a networked client window).
+            // first render of a standalone game window).
             if (EditorHooks.isSceneEditorVisible()) {
                 currentText = fullText;
             } else {

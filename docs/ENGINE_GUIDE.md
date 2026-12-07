@@ -33,7 +33,7 @@ src/
 │   ├── Scene.java           # Scene graph management & serialization
 │   ├── ScriptObject.java    # Interface contract for all behaviors
 │   ├── ScriptObjectAdapter.java  # Gson serializer with custom classloader
-│   ├── EngineContext.java   # Static service locator (collision, scene, network, delta time)
+│   ├── EngineContext.java   # Static service locator (collision, scene, delta time)
 │   ├── GameLoop.java        # Reusable fixed 60 Hz timestep loop + tick profiling
 │   ├── GameLoopRunner.java  # GameLoop lifecycle wiring
 │   ├── InputManager.java    # Keyboard/mouse polling singleton
@@ -65,7 +65,6 @@ src/
 │   ├── pathfinding/         # AStarSolver, FlowField, Dir
 │   ├── particles/           # ParticleSimulator, ParticleRenderer, ParticleSnapshot, shapes
 │   ├── scene/               # SceneSerializer, CrossReferenceResolver, NameResolver, HierarchyUtils, SceneQuery
-│   ├── net/                 # Client/Server managers, PacketBuffer, SyncSerializer, NetworkIdentity
 │   └── commands/            # Undo/Redo command pattern (10 commands)
 │       ├── Command.java
 │       ├── CommandManager.java
@@ -97,11 +96,11 @@ src/
 │   └── FollowParentTransform.java # Child transform inheritance
 ├── main/                # Editor panels, Swing UI & launchers
 │   ├── Main.java               # Editor entry point
-│   ├── StandalonePlayer.java   # Headless/standalone + networked runtime
+│   ├── StandalonePlayer.java   # Standalone runtime (exported games)
 │   ├── GamePanel.java          # In-editor game loop
 │   ├── EditorPanel.java        # Camera, grid, gizmos
 │   ├── ObjectPanel.java        # Hierarchy tree
-│   ├── PropertiesWindowPanel.java  # Reflection inspector (incl. network sync UI)
+│   ├── PropertiesWindowPanel.java  # Reflection inspector
 │   ├── ConsolePanel.java       # In-editor logging
 │   ├── FileSystemPanel.java    # File browser
 │   ├── SettingsManager.java    # Persisted settings
@@ -342,11 +341,9 @@ The reflection-driven inspector shows:
 - Double-click a script name in the list to open it in your system's default IDE
 
 **Adding Components:**
- - Add Component — attach native engine components (UIShape, UILabel, UIButton, UIChatBox, UICollider, Sprite, Animation, Tilemap, Light, ParticleEffect, CameraFollow, MusicPlayer, SFXPlayer, FollowParentTransform, NetworkIdentity, NetworkTransform)
+ - Add Component — attach native engine components (UIShape, UILabel, UIButton, UIChatBox, UICollider, Sprite, Animation, Tilemap, Light, ParticleEffect, CameraFollow, MusicPlayer, SFXPlayer, FollowParentTransform, PlayerTag)
  - Add User Script — create a new script from template or pick an existing `.java` file
  - Remove — detach the selected script
-
-> **Network Sync:** For any script on a GameObject with a `NetworkIdentity`, the inspector shows checkboxes to enable/disable `syncOverrides` — i.e., whether that script's public fields are serialized and broadcast by the server (`server-authoritative`) or only exist locally (`client-local`).
 
 ### EditorPanel (Center — Scene Editor)
 
@@ -375,7 +372,7 @@ ConsolePanel.clear();                        // Clear all text
 
 The console auto-clears each time Play Mode is entered.
 
-Engine and component code logs through `EngineLog.info("...")` instead. In the editor those lines appear in the console; in a standalone game or on a server they go to standard output. Use `EngineLog` in scripts that should also log outside the editor.
+Engine and component code logs through `EngineLog.info("...")` instead. In the editor those lines appear in the console; in a standalone game they go to standard output. Use `EngineLog` in scripts that should also log outside the editor.
 
 ---
 
@@ -568,8 +565,7 @@ When both are set, the prefab wins. A prefab that can't be loaded falls back to 
 | `playerPrefab` | `String` | `""` | Prefab to create the player from. A file name means a file in `assets/prefabs/`; otherwise it is a full path. Blank uses the spawner's first child |
 | `movePlacedPlayer` | `boolean` | true | Move a player that is already placed in the scene to this spawner |
 
-- **Play (local).** When play starts, the spawner's child is taken out of the scene, so it is never updated or drawn. If the scene has no player, a copy of the definition becomes the player at the spawner. The copy keeps the definition's name, so scripts that look for `"Player"` find it. A placed player is moved to the first spawner instead. Without any spawner, the scene plays as placed.
-- **Multiplayer.** The server builds joining players from the same definition and gives them the spawners' positions in turn, sending each client its spawn point. A client with no placed player spawns its own copy there. Without spawners, players start where the scene's player was placed, or at `GameConfig.DEFAULT_SPAWN_X`/`Y`. For multiplayer, the player should have a `NetworkIdentity` with `isLocalPlayer` on (one is added if it's missing).
+- **Play.** When play starts, the spawner's child is taken out of the scene, so it is never updated or drawn. If the scene has no player, a copy of the definition becomes the player at the spawner. The copy keeps the definition's name, so scripts that look for `"Player"` find it. A placed player, the object with a `PlayerTag` component, is moved to the first spawner instead. Without any spawner, the scene plays as placed.
 - **Saving a prefab.** Select any object and choose **Edit > Save as Prefab...** (also in the hierarchy's right-click menu). A save dialog opens in `assets/prefabs/`, lists only `*.prefab.json` files, and suggests the object's name. Typing `Hero` or `Hero.json` saves `Hero.prefab.json`. Export copies `assets/prefabs/` into the game.
 - The spawner draws a small green marker in the Scene Editor only, labelled "Spawn (no player)" when it has neither a prefab nor a child.
 
@@ -690,16 +686,16 @@ public float hudScale = 1f;             // Slider from 0 to 3
 
 ### Optional Script Interfaces
 
-A script can implement these `engine` interfaces to hook into the engine without the editor or server knowing about it:
+A script can implement these `engine` interfaces to hook into the engine without the editor knowing about it:
 
 | Interface | What it does |
 |---|---|
 | `ScreenSpaceRenderer` | `renderScreenSpace(scene, g2, viewX, viewY, viewW, viewH)` draws in screen space after the scene and lighting, for a HUD. It runs for scripts on active objects, in the editor and standalone. |
 | `PlayStartListener` | `onPlayStarted(scene)` runs when the script's scene starts playing: on Play, or when a scene is loaded during play. |
 | `PlayStopListener` | `onPlayStopped()` runs when Stop is pressed in the editor, so a script can clear static state. |
-| `engine.net.ServerReplicated` | Marker. The server copies scripts with it from the scene's player template onto each player that joins. |
+| `ITimeProvider` | `getTime()` / `setTime(t)` make the script the scene's game clock, such as a day/night or story clock. The inspector shows a time slider for it, and `ScriptHooks.getGlobalTime`/`setGlobalTime` read and set it. |
 
-A script can also override `debugState()` to return a short text, such as `"Health[current=80/100]"`, that the server prints for entities with debug logging on.
+A script can also override `debugState()` to return a short text, such as `"Health[current=80/100]"`, for debug logs.
 
 ### Real-World Reference: CoinCollector
 

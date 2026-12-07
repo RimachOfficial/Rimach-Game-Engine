@@ -25,7 +25,7 @@ import java.awt.Graphics2D;
  *   <li>{@code showDebug} — whether to draw the collider outline in green</li>
  * </ul>
  */
-public class UIColliderComponent implements ScriptObject, engine.net.ServerReplicated {
+public class UIColliderComponent implements ScriptObject {
 
     // ==========================================
     // INSPECTOR FIELDS

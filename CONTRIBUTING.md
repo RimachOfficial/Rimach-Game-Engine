@@ -90,7 +90,6 @@ On Windows, run these in Git Bash.
 ```
 src/
 ├── engine/       # Core game logic
-│   ├── net/          # Client-server networking (UDP)
 │   ├── collision/    # SpatialGrid, MovementResolver, TilemapCollider
 │   ├── pathfinding/  # AStarSolver, FlowField
 │   ├── particles/    # ParticleSimulator, ParticleRenderer
@@ -109,7 +108,6 @@ When adding new features:
 - **Native components** → `src/components/` (ScriptObject implementations)
 - **Editor features** → `src/main/` (Swing panels)
 - **User scripts** → `src/userScripts/` (for runtime behaviors)
-- **Networking state sync** → attach a `NetworkIdentity`, list the script in `syncOverrides` in the scene JSON, and optionally override `writeSyncData()` / `readSyncData()`
 - **Tests** → `src/testScripts/` (every new feature requires test coverage)
 - **Engine performance changes** → add benchmarks to `PerformanceBenchmark.java`
 

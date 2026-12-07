@@ -59,7 +59,7 @@ public class UILabelComponent implements ScriptObject, ScreenSpaceRenderer {
             // Start typewriter effect in editor Game Preview tab only.
             // Guard with EditorHooks so a standalone JVM never initializes
             // main.Main (which deadlocks against Swing's AWTTreeLock on the
-            // first render of a networked client window).
+            // first render of a standalone game window).
             if (EditorHooks.isGamePreviewVisible()) {
                 TypewriterEffect.start(targetText, shown -> text = shown);
             } else {

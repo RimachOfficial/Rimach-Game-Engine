@@ -72,7 +72,7 @@ public final class ScriptHooks {
 
     /**
      * The scene's global time, from its first {@link ITimeProvider} script, or
-     * {@code null} if it has none. The server sends this to every client.
+     * {@code null} if it has none.
      */
     public static Float getGlobalTime(Scene scene) {
         if (scene == null) return null;

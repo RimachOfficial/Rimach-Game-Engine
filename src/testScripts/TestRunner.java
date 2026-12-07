@@ -212,6 +212,13 @@ public class TestRunner {
             totalFailed++;
         }
 
+        try {
+            runTest("TestSinglePlayerCore", TestSinglePlayerCore.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestSinglePlayerCore failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
         // Print all collected results
         for (String line : allResults) {
             System.out.println(line);

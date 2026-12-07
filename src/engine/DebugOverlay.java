@@ -5,12 +5,9 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 
-import engine.net.ClientNetworkManager;
-
 /**
  * Lightweight debug HUD overlay that renders FPS, frame time, game-loop
- * tick profiling data, and (when networked) ping / packet statistics
- * directly onto the canvas.
+ * and tick profiling data directly onto the canvas.
  * <p>
  * Designed for use in {@link StandalonePlayer} in debug mode and works
  * with any rendering surface (GamePanel, StandalonePlayer, etc.).
@@ -69,23 +66,7 @@ public final class DebugOverlay {
             avgTickLine = String.format("Tick avg: %.3f ms", gameLoop.getAvgTickMs());
         }
 
-        // Network stats from EngineContext's client manager (if present)
-        String netPingLine = "";
-        String netPacketsLine = "";
-        ClientNetworkManager net = EngineContext.getClientNetwork();
-        boolean hasNet = net != null && net.isConnected();
-        if (hasNet) {
-            if (net.hasPing()) {
-                netPingLine = String.format("Ping: %.1f ms", net.getLastPingMs());
-            } else if (net.isPingPending()) {
-                netPingLine = "Ping: measuring...";
-            } else {
-                netPingLine = "Ping: --";
-            }
-            netPacketsLine = String.format("Pkts: %d sent / %d recv", net.getPacketsSent(), net.getPacketsReceived());
-        }
-
-        int lineCount = 2 + (gameLoop != null ? 3 : 0) + (hasNet ? 2 : 0); // fps + frame + tick + net
+        int lineCount = 2 + (gameLoop != null ? 3 : 0); // fps + frame + tick
         int boxWidth  = fm.stringWidth(fpsLine) + PADDING * 2;
         int tempW;
         if ((tempW = fm.stringWidth(frameTimeLine) + PADDING * 2) > boxWidth) boxWidth = tempW;
@@ -93,10 +74,6 @@ public final class DebugOverlay {
             if ((tempW = fm.stringWidth(minTickLine) + PADDING * 2) > boxWidth) boxWidth = tempW;
             if ((tempW = fm.stringWidth(maxTickLine) + PADDING * 2) > boxWidth) boxWidth = tempW;
             if ((tempW = fm.stringWidth(avgTickLine) + PADDING * 2) > boxWidth) boxWidth = tempW;
-        }
-        if (hasNet) {
-            if ((tempW = fm.stringWidth(netPingLine) + PADDING * 2) > boxWidth) boxWidth = tempW;
-            if ((tempW = fm.stringWidth(netPacketsLine) + PADDING * 2) > boxWidth) boxWidth = tempW;
         }
 
         int boxHeight = PADDING + lineCount * LINE_HEIGHT + PADDING;
@@ -145,22 +122,6 @@ public final class DebugOverlay {
             textY += LINE_HEIGHT;
         }
 
-        if (hasNet) {
-            // Ping line with color coding
-            Color pingColor = TEXT_COLOR;
-            if (net.hasPing()) {
-                float ping = net.getLastPingMs();
-                if (ping > 250f) pingColor = BAD_COLOR;
-                else if (ping > 100f) pingColor = WARN_COLOR;
-            }
-            g2.setColor(pingColor);
-            g2.drawString(netPingLine, textX, textY);
-            textY += LINE_HEIGHT;
-
-            // Packet counters
-            g2.setColor(TEXT_COLOR);
-            g2.drawString(netPacketsLine, textX, textY);
-        }
 
         // Restore
         g2.setFont(originalFont);

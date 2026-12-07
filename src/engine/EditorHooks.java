@@ -6,19 +6,19 @@ import java.util.function.IntSupplier;
  * Lets runtime code ask about the editor without depending on editor classes.
  * <p>
  * The editor sets {@link #setEditorActive(boolean)} to {@code true} at startup
- * and installs a supplier for the selected viewport tab. In a standalone or
- * server JVM nothing is installed, so {@link #isEditorActive()} is false and
+ * and installs a supplier for the selected viewport tab. In a standalone
+ * game nothing is installed, so {@link #isEditorActive()} is false and
  * {@link #getViewportTab()} is {@link #TAB_NONE}.
  * </p>
  * <p>
  * Runtime code must never touch editor singletons directly: initializing the
  * editor's main class builds the whole Swing UI and can deadlock a standalone
- * client against Swing's tree lock.
+ * game against Swing's tree lock.
  * </p>
  */
 public final class EditorHooks {
 
-    /** No editor viewport (standalone player or server). */
+    /** No editor viewport (standalone player). */
     public static final int TAB_NONE = -1;
     /** The editor's Scene Editor tab. */
     public static final int TAB_SCENE_EDITOR = 0;

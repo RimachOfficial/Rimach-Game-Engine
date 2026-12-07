@@ -1,6 +1,5 @@
 package engine;
 
-import engine.net.NetworkIdentity;
 import engine.scene.HierarchyUtils;
 import engine.scene.Prefab;
 import java.util.ArrayList;
@@ -16,9 +15,9 @@ import java.util.List;
  * it is never updated or drawn) and the definition is kept on the spawner;
  * the player is a copy of it. The copy keeps the definition's name.
  * <h3>Which object is the player</h3>
- * The object whose {@link NetworkIdentity} has {@code isLocalPlayer} set, or
- * the object a spawner created.
- * <h3>Local play (editor Play, standalone game, network client)</h3>
+ * The object with a {@code components.PlayerTag}, or the object a spawner
+ * created.
+ * <h3>Play (editor Play and standalone game)</h3>
  * <ul>
  *   <li>No spawner: the scene plays as placed.</li>
  *   <li>A spawner and no player: a copy of the first spawner's definition
@@ -26,12 +25,6 @@ import java.util.List;
  *   <li>A spawner and a placed player: the player is moved to the spawner,
  *       unless the spawner's {@code movePlacedPlayer} is off.</li>
  * </ul>
- * <h3>Server</h3>
- * Joining players are copies of the first spawner's definition (or of the
- * placed player), placed at the spawners in turn; without spawners, where
- * the scene's player was placed; without either, at
- * {@link GameConfig#DEFAULT_SPAWN_X}/{@link GameConfig#DEFAULT_SPAWN_Y}.
- * See {@link engine.net.ServerNetworkManager#getSpawnPoint(int)}.
  */
 public final class PlayerSpawning {
 
@@ -122,15 +115,14 @@ public final class PlayerSpawning {
     }
 
     /**
-     * The scene's player: the object marked as the local player, or one a
-     * spawner created. {@code null} when there is none.
+     * The scene's player: the object with a {@code components.PlayerTag}, or
+     * one a spawner created. {@code null} when there is none.
      */
     public static GameObject findLocalPlayer(Scene scene) {
         if (scene == null) return null;
         List<GameObject> all = scene.getAllGameObjectsFlat();
         for (GameObject obj : all) {
-            NetworkIdentity id = obj.GetComponent(NetworkIdentity.class);
-            if (id != null && id.isLocalPlayer) return obj;
+            if (obj.GetComponent(components.PlayerTag.class) != null) return obj;
         }
         for (GameObject s : findSpawners(scene)) {
             GameObject spawned = s.GetComponent(SpawnPoint.class).getSpawnedPlayer();

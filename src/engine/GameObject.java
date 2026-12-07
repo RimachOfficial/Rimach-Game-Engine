@@ -88,9 +88,8 @@ public class GameObject {
         scriptVersion++;
     }
     
-    /** Whether a script of this object runs this frame (not a remote copy, not paused). */
+    /** Whether a script of this object runs this frame (not paused). */
     private boolean runs(ScriptObject s) {
-        if (engine.net.NetworkIdentity.shouldSkipOnClient(this, s)) return false;
         return !EngineContext.isGamePaused() || s.runsWhilePaused();
     }
 

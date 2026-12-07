@@ -12,8 +12,6 @@ import engine.Scene;
 import engine.SceneListener;
 import engine.commands.CommandManager;
 import engine.commands.MoveObjectCommand;
-import engine.net.ClientNetworkManager;
-import engine.net.PacketBuffer;
 import engine.particles.ParticleSimulator;
 import engine.timing.FramePacer;
 import engine.timing.FramePacing;
@@ -21,16 +19,12 @@ import engine.timing.ParkNanosPacer;
 import engine.timing.VSyncPacer;
 import java.awt.Rectangle;
 import java.io.File;
-import java.net.DatagramPacket;
-import java.net.DatagramSocket;
-import java.net.InetAddress;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Properties;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -39,7 +33,6 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>frame pacing is a selectable strategy (parkNanos or VSync), saved with
  *       the project settings and used by exported games, with no busy-waiting</li>
- *   <li>a network client waits for the server's join answer without spinning</li>
  *   <li>the particle thread only runs while there are particles to simulate on screen</li>
  *   <li>the editor's scene view repaints only when something changes</li>
  * </ul>
@@ -68,25 +61,19 @@ public class TestEventDriven {
         testGameLoopKeepsSixtyTicks();
         testNothingBusyWaits();
 
-        // 2. Network connect
-        testJoinAckCarriesSpawnPoint();
-        testConnectWaitsForJoinAckWithoutSpinning();
-        testConnectTimesOutCleanly();
-        testConnectAcceptsOldJoinAck();
-
-        // 3. Particles
+        // 2. Particles
         testParticleThreadIdleWithoutParticles();
         testParticleThreadStopsWhenParticlesDie();
         testParticleThreadStopsWhenParticlesOffScreen();
         testOffScreenEmitterDoesNotEmit();
 
-        // 4. Editor repaint
+        // 3. Editor repaint
         testSceneAnnouncesChanges();
         testEditorRepaintsOnlyOnEvents();
         testCommandsAnnounceWhenApplied();
         testEditorRepaintsAfterEditUndoAndRedo();
 
-        // 5. Player spawner: see TestPlayerSpawner
+        // 4. Player spawner: see TestPlayerSpawner
 
         results.add("Passed: " + passed + "/" + (passed + failed));
     }
@@ -278,90 +265,7 @@ public class TestEventDriven {
     }
 
     // ==========================================
-    // 2. NETWORK CONNECT
-    // ==========================================
-
-    private void testJoinAckCarriesSpawnPoint() {
-        byte[] data = PacketBuffer.encodeJoinAck(7, 120.5f, 340f).toByteArray();
-        PacketBuffer.JoinAckData ack = PacketBuffer.decodeJoinAck(PacketBuffer.wrap(data));
-        check(ack != null && ack.netId == 7 && ack.hasSpawn && ack.spawnX == 120.5f && ack.spawnY == 340f,
-            "JOIN_ACK carries the player's spawn point");
-        PacketBuffer.JoinAckData old = PacketBuffer.decodeJoinAck(PacketBuffer.wrap(PacketBuffer.encodeJoinAck(3).toByteArray()));
-        check(old != null && old.netId == 3 && !old.hasSpawn, "A JOIN_ACK without a spawn point still decodes");
-    }
-
-    /** A one-shot UDP server that answers the first JOIN_REQ after a delay. */
-    private DatagramSocket fakeServer(long delayMs, byte[] reply) throws java.io.IOException {
-        DatagramSocket server = new DatagramSocket(0, InetAddress.getLoopbackAddress());
-        Thread t = new Thread(() -> {
-            try {
-                byte[] buf = new byte[64];
-                DatagramPacket p = new DatagramPacket(buf, buf.length);
-                server.receive(p);
-                if (reply == null) return;
-                sleep(delayMs);
-                server.send(new DatagramPacket(reply, reply.length, p.getSocketAddress()));
-            } catch (java.io.IOException ignored) {
-                // closed by the test
-            }
-        }, "FakeServer");
-        t.setDaemon(true);
-        t.start();
-        return server;
-    }
-
-    private void testConnectWaitsForJoinAckWithoutSpinning() {
-        try (DatagramSocket server = fakeServer(400, PacketBuffer.encodeJoinAck(7, 120f, 340f).toByteArray())) {
-            ClientNetworkManager client = new ClientNetworkManager();
-            AtomicReference<Boolean> ok = new AtomicReference<>();
-            Thread connector = new Thread(() -> ok.set(client.connect("127.0.0.1", server.getLocalPort())), "Connector");
-            long start = System.nanoTime();
-            connector.start();
-            sleep(200);
-            Thread.State state = connector.getState();
-            check(state == Thread.State.WAITING || state == Thread.State.TIMED_WAITING,
-                "While waiting for the server, connect() blocks instead of spinning (thread is " + state + ")");
-            connector.join(5000);
-            long tookMs = (System.nanoTime() - start) / MS;
-            check(Boolean.TRUE.equals(ok.get()) && client.getAssignedNetId() == 7,
-                "connect() returns as soon as the JOIN_ACK arrives (" + tookMs + " ms)");
-            check(tookMs < 1500, "connect() doesn't wait for its full timeout once answered");
-            check(client.hasSpawnPosition() && client.getSpawnX() == 120f && client.getSpawnY() == 340f,
-                "The client learns its spawn point from the JOIN_ACK");
-            client.disconnect();
-        } catch (Exception e) {
-            check(false, "connect() with a fake server: " + e);
-        }
-    }
-
-    private void testConnectTimesOutCleanly() {
-        try (DatagramSocket server = fakeServer(0, null)) {
-            ClientNetworkManager client = new ClientNetworkManager();
-            client.setJoinTimeoutMs(400);
-            long start = System.nanoTime();
-            boolean ok = client.connect("127.0.0.1", server.getLocalPort());
-            long tookMs = (System.nanoTime() - start) / MS;
-            check(!ok && !client.isConnected(), "connect() fails cleanly when the server never answers");
-            check(tookMs >= 350 && tookMs < 1500, "connect() gives up after its join timeout (" + tookMs + " ms)");
-        } catch (Exception e) {
-            check(false, "connect() timeout: " + e);
-        }
-    }
-
-    private void testConnectAcceptsOldJoinAck() {
-        try (DatagramSocket server = fakeServer(50, PacketBuffer.encodeJoinAck(4).toByteArray())) {
-            ClientNetworkManager client = new ClientNetworkManager();
-            boolean ok = client.connect("127.0.0.1", server.getLocalPort());
-            check(ok && client.getAssignedNetId() == 4 && !client.hasSpawnPosition(),
-                "connect() works with a server that sends no spawn point");
-            client.disconnect();
-        } catch (Exception e) {
-            check(false, "connect() with an old server: " + e);
-        }
-    }
-
-    // ==========================================
-    // 3. PARTICLES
+    // 2. PARTICLES
     // ==========================================
 
     private static void emit(float x, float y, float life) {
@@ -448,7 +352,7 @@ public class TestEventDriven {
     }
 
     // ==========================================
-    // 4. EDITOR REPAINT
+    // 3. EDITOR REPAINT
     // ==========================================
 
     private void testSceneAnnouncesChanges() {

@@ -2,7 +2,7 @@
 
 # Rimach Game Engine
 
-**A lightweight, modular 2D game engine framework written in Java — with a visual editor, hot-reloadable scripts, built-in networking, and a complete runtime loop.**
+**A lightweight, modular 2D game engine framework written in Java — with a visual editor, hot-reloadable scripts, and a complete runtime loop.**
 
 [![Java Version](https://img.shields.io/badge/Java-17%2B-blue?logo=java)](https://openjdk.org/projects/jdk/17/)
 [![License](https://img.shields.io/badge/License-Proprietary-red.svg)](LICENSE)
@@ -27,7 +27,6 @@ Rimach Engine is a **custom-built 2D game engine** written entirely in Java. It 
  - Hot-Reload Scripts — Edit code in your IDE, press Play, and see changes instantly — no restart needed
  - Reflection-Driven Inspector — Public fields in your scripts automatically become editable properties in the UI
  - Component-Based Architecture — Attach behaviors (scripts), sprites, shapes, labels, buttons, colliders, particles, lights, audio to any GameObject
- - Client-Server Networking — Authoritative UDP server with client-side interpolation, field-level state sync, and remote proxies
  - Full Scene Serialization — Save/load entire scenes (including hierarchy and script state) as readable JSON
  - Layered 2D Rendering — Camera transforms, tilemaps, particles, lighting, and Z-index layers
 
@@ -65,8 +64,6 @@ cd Rimach-Game-Engine
 | **Clean build** | `./build.sh --clean --run-tests` |
 | **Rebuild user scripts** (after `git pull`) | `./build.sh --user-scripts` |
 | **Run the editor** | `./run.sh` |
-| **Run a dedicated server** | `./run_server.sh scenes/your_scene.json` |
-| **Run a networked client** | `./run_client.sh scenes/your_scene.json [server_address]` |
 
 > **Windows users:** Run these commands in Git Bash, which comes with Git for Windows.
 
@@ -90,7 +87,7 @@ src/
 │   ├── Scene.java            # Scene graph + JSON serialization
 │   ├── ScriptObject.java     # Interface for all behaviors
 │   ├── ScriptObjectAdapter.java  # Custom classloader for hot-reloads
-│   ├── EngineContext.java    # Static service locator (collision, scene, network)
+│   ├── EngineContext.java    # Static service locator (collision, scene, delta time)
 │   ├── GameLoop.java         # Reusable fixed 60 Hz timestep loop + profiling
 │   ├── InputManager.java     # Keyboard/mouse polling
 │   ├── CollisionSystem.java  # AABB collision + spatial partitioning
@@ -110,7 +107,6 @@ src/
 │   ├── pathfinding/          # AStarSolver, FlowField
 │   ├── particles/            # ParticleSimulator, ParticleRenderer, snapshot system
 │   ├── scene/                # SceneSerializer, CrossReferenceResolver, NameResolver
-│   ├── net/                  # Client/Server managers, PacketBuffer, SyncSerializer
 │   └── commands/             # Undo/redo command pattern (10 commands)
 ├── components/           # Native built-in components
 │   ├── SpriteComponent.java       # Textured sprite rendering
@@ -129,7 +125,7 @@ src/
 │   └── FollowParentTransform.java # Child transform inheritance
 ├── main/                # Editor UI (Swing) + launchers
 │   ├── Main.java               # Editor entry point
-│   ├── StandalonePlayer.java   # Headless/standalone + networked runtime
+│   ├── StandalonePlayer.java   # Standalone runtime (exported games)
 │   ├── EditorPanel.java        # Camera, grid, gizmos
 │   ├── GamePanel.java          # Game loop thread
 │   ├── ObjectPanel.java        # Hierarchy tree
@@ -145,9 +141,9 @@ src/
 
 ### Design Philosophy
 
-> **Modular editor shell** — The engine's runtime (`engine/`, `components/`) does not depend on the Swing editor (`main/`). The editor plugs into it through small hooks: `EngineLog` for console output, `EngineSettings` for asset folders and volumes, and `EditorHooks` for the selected viewport tab. Both the editor (`main.Main`) and the standalone launcher (`main.StandalonePlayer`) resolve runtime singletons through `EngineContext`, so the same scripts run in the editor, standalone, or networked. Game scripts extend the engine through interfaces (`ScreenSpaceRenderer`, `PlayStopListener`, `ServerReplicated`) and inspector annotations, so the editor and server never refer to a particular game.
+> **Modular editor shell** — The engine's runtime (`engine/`, `components/`) does not depend on the Swing editor (`main/`). The editor plugs into it through small hooks: `EngineLog` for console output, `EngineSettings` for asset folders and volumes, and `EditorHooks` for the selected viewport tab. Both the editor (`main.Main`) and the standalone launcher (`main.StandalonePlayer`) resolve runtime singletons through `EngineContext`, so the same scripts run in the editor and standalone. Game scripts extend the engine through interfaces (`ScreenSpaceRenderer`, `PlayStopListener`, `ITimeProvider`) and inspector annotations, so the editor never refers to a particular game.
 
-For a map of every system, the key files, and the main flows (game loop, save/load, hot-reload, Play mode, network sync), read **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
+For a map of every system, the key files, and the main flows (game loop, save/load, hot-reload, Play mode), read **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)**.
 
 ---
 
@@ -198,52 +194,14 @@ UILabelComponent label = GameObject.FindComponent("Score Display", UILabelCompon
 
 ---
 
-## Networking
-
-<div align="center">
-<img width="620" alt="multiplayer" src="https://github.com/user-attachments/assets/784f6687-fda1-4a6c-907c-9766c80b3801" />
-</div>
-
-The engine ships with a **client-server networking layer** over raw UDP with a fixed 20 Hz tick:
-
- - Authoritative server — `ServerNetworkManager` runs physics/AI/scripts, collects networked entities, and broadcasts world snapshots
- - Validated client movement — clients send `CLIENT_INPUT` packets (position + input state); the server limits each move to the maximum player speed and keeps exact sub-pixel positions
- - Field-level state sync — `SyncSerializer` auto-syncs public non-transient fields of primitive/String/Color types
- - Custom sync overrides — scripts override `writeSyncData()` / `readSyncData()` for complex fields
- - Remote proxies — server-authoritative components are kept on clients (skipped for logic) so visuals still work
- - Snapshot interpolation — `NetworkTransform` lerps between buffered snapshots for smooth remote rendering
- - Batched component states — component state packets are batched into a single datagram per tick (O(N) → O(1))
- - Out-of-order rejection — snapshot tick sequences prevent stale overwrites over UDP
- - Event-driven connect — `connect()` blocks until the server's `JOIN_ACK` arrives (resending the request up to 3 times over a 3 s timeout), with no polling
- - Spawn points — the server places each joining player at the scene's `PlayerSpawner` objects in turn and sends the position in the `JOIN_ACK`
-
-**Attach a networked script:**
-```java
-// 1. Add a NetworkIdentity to the GameObject
-// 2. In the scene JSON, list the script for sync:
-//    "syncOverrides": { "userScripts.MyComponent": true }
-// 3. true (default) → server-authoritative: runs on the server; clients keep
-//                     it as a remote proxy that renders but skips its updates
-//    false          → client-local: runs only on clients, stripped on the server
-```
-
-**Run a networked game:**
-```bash
-./run_server.sh scenes/your_scene.json                     # host at 127.0.0.1:5455
-./run_client.sh scenes/your_scene.json 127.0.0.1:5455      # join as a client
-```
-
----
-
 ## Built-In Engine Systems
 
 | System | Description |
 |---|---|
-| **Networking** | UDP client/server, snapshot interpolation, field-level component sync, remote proxies |
 | **CollisionSystem** | AABB collisions with `SpatialGrid` spatial partitioning, `MovementResolver` sliding, `TilemapCollider` |
 | **LightSystem** | 2D lighting with point lights and shadow polygons (`LightComponent`) |
 | **Particles** | CPU-friendly `ParticleEmitter` / `ParticleSimulator` with configurable shapes, colors, and snapshots. The simulation thread runs only while particles exist and are in view; emitters outside the camera's reach don't emit |
-| **PlayerSpawner / Prefab** | A `PlayerSpawner` places the player on Play. If the scene has none, it creates one from its prefab, or else from its child object (right-click the player > **Make Player Spawner**). The server spawns joining players at spawners. Save any object with **Edit > Save as Prefab...** |
+| **PlayerSpawner / Prefab** | A `PlayerSpawner` places the player on Play. If the scene has none, it creates one from its prefab, or else from its child object (right-click the player > **Make Player Spawner**). A player placed in the scene by hand carries a `PlayerTag`. Save any object with **Edit > Save as Prefab...** |
 | **Pathfinding** | Grid-based A* (`Pathfinding`) plus high-performance `AStarSolver` and `FlowField` |
 | **SpriteBatcher** | Per-thread sprite batching; quads queued with `ScriptObject.drawQuad` are drawn in order right after each script renders |
 | **TimerManager** | `delay()` and `repeat()` callbacks with cancel support |
@@ -267,12 +225,11 @@ See **[Architecture](docs/ARCHITECTURE.md)** for how the systems fit together, a
 - All native components with field references
 - Writing & attaching custom scripts (with CoinCollector walkthrough)
 - Scene management & JSON serialization
-- Networking guide (identity, sync overrides, custom serialization)
 - Play mode workflow & hot-reloading
 - Best practices & common pitfalls
 - Built-in utilities (easing, screen shake, timers, object pooling, pathfinding, particles, lighting)
 
-Also see the **[Development Log](docs/Rimach%20Engine%20Development.md)** for the full technical history, and **[FIXES.md](FIXES.md)** / **[Network Analysis Report](NETWORK_ANALYSIS_REPORT.md)** for networking audit details.
+Also see the **[Development Log](docs/Rimach%20Engine%20Development.md)** for the full technical history. Networking was taken out of the 1.0 engine; the old client-server code is kept on the `networking` branch.
 
 ---
 

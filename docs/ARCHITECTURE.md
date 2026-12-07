@@ -15,7 +15,6 @@ A map of how the engine is put together: what each system does, how the systems 
 5. [Flow: scene save and load](#flow-scene-save-and-load)
 6. [Flow: script hot-reload](#flow-script-hot-reload)
 7. [Flow: editor to Play and back](#flow-editor-to-play-and-back)
-8. [Flow: network sync](#flow-network-sync)
 
 ---
 
@@ -24,20 +23,20 @@ A map of how the engine is put together: what each system does, how the systems 
 There are two entry points:
 
 - **`main.Main`** opens the Swing editor.
-- **`main.StandalonePlayer`** runs a scene without the editor. It can run as a single player, as a dedicated server (`--server`), or as a networked client (`--connect`).
+- **`main.StandalonePlayer`** runs a scene without the editor. This is what an exported game runs.
 
 The core runtime lives in `src/engine`, built-in components in `src/components`, and the editor in `src/main`. The engine and components never refer to editor classes. The editor plugs in through small hooks instead: it sends `EngineLog` lines to its console, keeps volumes and asset folders in `EngineSettings`, and reports the selected viewport tab through `EditorHooks`. Without the editor, `EngineLog` prints to standard output and `EditorHooks.isEditorActive()` is false.
 
-Both entry points use the same runtime. `GameLoopRunner` ticks `SceneUpdater` at 60 Hz, and `SceneRenderer` draws the scene. Scripts reach shared systems such as collision, the active scene and networking through the static `EngineContext`, so they behave the same in the editor and in an exported game.
+Both entry points use the same runtime. `GameLoopRunner` ticks `SceneUpdater` at 60 Hz, and `SceneRenderer` draws the scene. Scripts reach shared systems such as collision and the active scene through the static `EngineContext`, so they behave the same in the editor and in an exported game.
 
 ```mermaid
 flowchart TB
   subgraph Launch["Entry points (src/main)"]
     Editor["main.Main<br/>Swing editor"]
-    Player["StandalonePlayer<br/>solo / --server / --connect"]
+    Player["StandalonePlayer<br/>exported game"]
   end
   subgraph EditorUI["Editor UI (src/main)"]
-    GP["GamePanel<br/>Play, Pause, Stop, Net buttons"]
+    GP["GamePanel<br/>Play, Pause, Stop"]
     EP["EditorPanel + ObjectPanel<br/>+ PropertiesWindowPanel"]
     Tools["Tilemap, SpriteSheet,<br/>Asset, Export dialogs"]
     SC["inspector/ScriptCompiler"]
@@ -64,28 +63,20 @@ flowchart TB
     SOA["ScriptObjectAdapter<br/>Gson + hot-reload loader"]
     CRR["CrossReferenceResolver"]
   end
-  subgraph Net["Networking (engine/net)"]
-    Srv["ServerNetworkManager"]
-    Cli["ClientNetworkManager"]
-    PB["PacketBuffer + SyncSerializer"]
-  end
   Editor --> GP & EP & Tools
   EP --> CMD
   GP --> SC
   GP --> GLR
   Player --> GLR
-  Player --> Srv
-  Player --> Cli
   GLR --> SU --> Scene
   GLR --> SR --> Scene
   SR --> Light & Part
   SO --> CTX
-  CTX --> Col & Srv & Cli
+  CTX --> Col
   SU --> Col
   SS --> SOA --> SO
   SS --> CRR
   SC --> SOA
-  Srv & Cli --> PB --> SO
 ```
 
 ---
@@ -102,9 +93,9 @@ EarlyUpdate → FixedUpdate → Update → LateUpdate → Render(g2)
 
 - `getExecutionOrder()` sorts the scripts on one object for update, and `getRenderOrder()` sorts them for drawing. Lower values go first, and ties keep the order the scripts were added.
 - Across objects, the render layer decides draw order.
-- Public fields serve three systems at once. They become inspector controls (`DynamicFieldPanel`), they are written to scene JSON (Gson), and they are sent over the network (`SyncSerializer`). A field marked `transient` or `static` is skipped by all three.
+- Public fields serve two systems at once. They become inspector controls (`DynamicFieldPanel`) and they are written to scene JSON (Gson). A field marked `transient` or `static` is skipped by both.
 - Two annotations shape a field's inspector control. `@InspectorOptions({"A", "B"})` on a `String` field shows a dropdown, and `@InspectorRange(min, max, step)` on a number shows a slider.
-- A script can override `debugState()` to return a short text that the server prints for debug-enabled entities.
+- A script can override `debugState()` to return a short text describing its state for debug logs.
 
 Scripts find each other with `GetComponent(Class)`, `GameObject.Find(name)`, `GameObject.FindComponent(name, type)` and `SendMessage(method, args)`. `SendMessage` calls the named method by reflection.
 
@@ -122,7 +113,7 @@ All paths are under `src/`.
 | Collision | AABB colliders on a spatial hash grid. The grid is rebuilt every frame from colliders that register in `EarlyUpdate`. Handles tilemaps, triggers and move-and-slide. | `engine/CollisionSystem`, `engine/collision/*`, `components/UIColliderComponent` |
 | Lighting | Point lights with flicker and shadow casting over an ambient darkness level. A game script can drive that level, as the day/night cycle (`DayNightCycle`) does. | `engine/LightSystem`, `components/LightComponent` |
 | Particles | Simulated on a background thread into snapshots, then drawn as one pixel buffer per frame. The thread waits on a condition until there is work: particles to spawn, or live particles inside the view. Emitters whose particles can't reach the camera view don't emit. | `engine/ParticleEmitter`, `engine/particles/*`, `components/ParticleEffectComponent` |
-| Spawning | `PlayerSpawner` objects place the player when play starts. If the scene has none, the player is created from the spawner's prefab, or else from the spawner's child object. The server spawns joining players at the spawners in turn. | `components/PlayerSpawner`, `engine/SpawnPoint`, `engine/PlayerSpawning`, `engine/scene/Prefab`, `engine/commands/MakePlayerSpawnerCommand`, `main/PrefabFileChooser` |
+| Spawning | `PlayerSpawner` objects place the player when play starts. If the scene has none, the player is created from the spawner's prefab, or else from the spawner's child object. A player placed by hand carries a `PlayerTag`. | `components/PlayerSpawner`, `components/PlayerTag`, `engine/SpawnPoint`, `engine/PlayerSpawning`, `engine/scene/Prefab`, `engine/commands/MakePlayerSpawnerCommand`, `main/PrefabFileChooser` |
 | Audio | WAV music and SFX with volume settings. SFX requests are queued and played once per tick. | `engine/AudioManager`, `components/MusicPlayerComponent`, `components/SFXPlayerComponent` |
 | Tilemaps | Layered tilemaps with per-layer tile size and tileset slicing, edited in a dedicated dialog. | `components/TilemapComponent`, `engine/TilemapLayeredData`, `main/TilemapEditorDialog` |
 | Animation | Frame-based sprite clips sliced from sprite sheets. | `components/AnimationComponent`, `components/SpriteComponent`, `main/SpriteSheetEditorDialog` |
@@ -131,8 +122,7 @@ All paths are under `src/`.
 | Level changes | A script asks for another scene, or a restart of the current one, and the game loop swaps it in between two frames. | `engine/SceneLoader`, `engine/PlayStartListener` |
 | Persistence | Saves scenes as JSON through Gson. Each script is stored with its class name, and references between components are reconnected after loading. | `engine/scene/SceneSerializer`, `engine/ScriptObjectAdapter`, `engine/scene/CrossReferenceResolver`, `engine/assets/AssetDatabase` |
 | Editor | Hierarchy, inspector, scene view with gizmos, file browser, console, undo/redo and export. The scene view has no repaint timer: it repaints when the scene reports a change (`SceneListener.onSceneChanged`, through `main/EditorSceneListener`), on input, and on each game frame during play. | `main/Main`, `main/EditorPanel`, `main/ObjectPanel`, `main/PropertiesWindowPanel`, `main/inspector/*`, `engine/commands/*`, `main/ExportDialog` |
-| Networking | UDP client and server with 20 Hz snapshots, field-level component sync and interpolated remote players. | `engine/net/*` |
-| Testing | A hand-written test runner (about 1,650 checks in 26 test classes) and a performance benchmark. | `testScripts/TestRunner`, `testScripts/PerformanceBenchmark` |
+| Testing | A hand-written test runner (about 1,400 checks in 26 test classes) and a performance benchmark. | `testScripts/TestRunner`, `testScripts/PerformanceBenchmark` |
 
 Updates run on the game loop thread. Rendering runs on the Swing thread and uses `ParallelRenderer`:
 
@@ -151,9 +141,7 @@ Nothing in the engine busy-waits or re-checks on a timer. Threads either do work
 - **Frame pacing.** `GameLoop` waits through a `FramePacer`, chosen in **File → Preferences → Frame Pacing** and stored as `framePacing` in `settings.properties`, which export copies into the game:
   - `PARK_NANOS` (`ParkNanosPacer`): parks the thread with `LockSupport.parkNanos` until the next 60 Hz tick is due. If the OS wakes it early, it parks again for what is left. It never spins.
   - `VSYNC` (`VSyncPacer`): calls `Toolkit.sync()` and parks until the next display refresh, so frames are drawn at the display's rate (read from the screen, 60 Hz if unknown). Ticks stay at 60 Hz. Java2D has no call that blocks until the display's vertical blank, so this matches the refresh rate rather than locking to the blank itself.
-- **Server loop.** Parks with a `ParkNanosPacer` between 20 Hz ticks. Objects added at run time are stripped of client-only scripts once, after the tick in which the scene reports them.
 - **Particles.** Wait on a condition while there is nothing to simulate (see the table above).
-- **Network connect.** `ClientNetworkManager.connect` waits on a future that the listener thread completes when `JOIN_ACK` arrives.
 - **Editor.** Repaints on scene events only.
 
 ---
@@ -184,7 +172,7 @@ sequenceDiagram
   L->>L: FramePacer.awaitNextFrame (park until the next frame)
 ```
 
-Ticks and frames share one lock, `EngineContext.getSceneLock()`. `GameLoopRunner.tick` and `SceneRenderer.renderScene` each hold it, as does the server's tick, so a frame never sees a half-updated scene and scripts never change the scene while it is being drawn.
+Ticks and frames share one lock, `EngineContext.getSceneLock()`. `GameLoopRunner.tick` and `SceneRenderer.renderScene` each hold it, so a frame never sees a half-updated scene and scripts never change the scene while it is being drawn.
 
 ---
 
@@ -230,45 +218,5 @@ Only one instance of each loader exists at a time, which keeps Metaspace from le
 2. `GamePanel.startGame` calls `GameLoopRunner.start`. That places the player with `PlayerSpawning.prepareLocalPlay` (see below), starts the particle thread and the loop, switches to the Game Preview tab and turns the toolbar red.
    - Each spawner's child object (its player definition) is taken out of the scene. If the scene has a `PlayerSpawner` and no player, the player is a copy of the spawner's prefab, or else of that child, placed at the spawner. If a player is placed, it is moved to the first spawner (unless the spawner's `movePlacedPlayer` is off). Without a spawner, the scene plays as placed.
 3. **During play**, `GamePanel` draws the scene, then the lighting, then every active script that implements `ScreenSpaceRenderer` (through `ScriptHooks.renderScreenSpace`), such as a HUD.
-4. **Stop** calls `GamePanel.stopGame` and then brings back the scene as it was when Play was pressed, from the backup, including edits that weren't saved yet. Runtime changes are discarded, and the editor returns to the Scene Editor tab. `stopGame` also disconnects any in-editor network client and calls `onPlayStopped()` on every script in the scene that implements `PlayStopListener`, so scripts can clear static state.
+4. **Stop** calls `GamePanel.stopGame` and then brings back the scene as it was when Play was pressed, from the backup, including edits that weren't saved yet. Runtime changes are discarded, and the editor returns to the Scene Editor tab. `stopGame` also calls `onPlayStopped()` on every script in the scene that implements `PlayStopListener`, so scripts can clear static state.
 5. **Pause** freezes the game in place: no ticks run, particles stop and timers hold, while frames keep drawing. The button changes to **Resume** and the toolbar turns yellow. Resume continues from exactly where the game stopped, with all script state intact and no catch-up ticks. Stop works while paused too.
-
----
-
-## Flow: network sync
-
-The server is a headless `StandalonePlayer --server` that runs its own 20 Hz loop. Clients run the normal 60 Hz loop and send a packet every frame. On both sides, a listener thread only decodes packets into a `ConcurrentLinkedQueue`, and the game thread empties that queue. Only the game thread touches the scene.
-
-```mermaid
-sequenceDiagram
-  participant C as Client (60 Hz)
-  participant S as Server (20 Hz)
-  C->>S: JOIN_REQ (resent up to 3 times within the join timeout)
-  S-->>C: JOIN_ACK (netId, spawn x, y)
-  loop every client frame
-    C->>S: CLIENT_INPUT (netId, x, y, keys, mouse)
-  end
-  loop every server tick
-    S->>S: drop timed-out clients, spawn new players from the template
-    S->>S: applyInputs (moves each player, limited to its maximum speed)
-    S->>S: run scripts (SceneUpdater)
-    S-->>C: WORLD_SNAPSHOT (netId, x, y per entity, with tick seq)
-    S-->>C: COMPONENT_STATE_BATCH (public fields per synced script)
-    S-->>C: GLOBAL_STATE (day/night time)
-  end
-  C->>C: NetworkTransform lerps between snapshots
-  C->>C: remote proxies get fields via readSyncData
-  C->>C: clock scripts get the day/night time via ITimeProvider.setTime
-```
-
-- **Which side runs a script.** `NetworkIdentity.syncOverrides` marks each script class in one of two ways:
-  - **Server-authoritative** (the default): the script runs on the server. Clients keep it as a remote proxy, which still renders but skips its update phases.
-  - **Client-local**, such as UI and effects: the server removes the script when it loads the scene, and from objects added later, after the tick in which they are added.
-- **Field sync.** `SyncSerializer` writes each eligible public field as its type, name and value, so field order can change without breaking the stream. Scripts with complex fields override `writeSyncData` and `readSyncData`.
-- **Day/night time.** A clock script, such as a day/night or story clock, implements `ITimeProvider`. The server sends the time of the first one it finds in the scene, and clients set theirs to it, so every player sees the same time of day.
-- **New players.** When a snapshot contains an unknown netId, the client asks `RemotePlayerFactory` to build a proxy object for it.
-- **Connecting.** `connect()` sends `JOIN_REQ` and blocks on a `CompletableFuture` that the listener thread completes when `JOIN_ACK` arrives. The request is resent up to 3 times within the join timeout (3 s, `setJoinTimeoutMs`) in case a UDP packet is lost. If no answer comes, `connect()` closes the socket and returns false.
-- **Spawn points.** The server reads the scene's `PlayerSpawner` positions once and hands them out in turn (player 1 at the first, player 2 at the second, and so on, wrapping around). Without spawners, players start where the scene's player was placed, and otherwise at `GameConfig.DEFAULT_SPAWN_X`/`Y`. The `JOIN_ACK` carries the spawn point, and the client moves its player there (`ClientNetworkManager.placeLocalPlayer`). Older 5-byte acks without a spawn point still work.
-- **Spawning players.** When the server loads the scene, it keeps the object whose `NetworkIdentity` has `isLocalPlayer` set as the player template. Spawner child objects are taken out of the scene first, so they are not mistaken for a placed player. If the scene has no placed player, the template is the first spawner's player definition (its prefab, or else its child). Each new client gets a player built from it: the template's scripts that implement `ServerReplicated` (such as a collider or health) are copied onto the new player. If those copies include no collider, the player gets a 50 by 50 one so server-side logic can still detect it. A factory set with `EngineContext.setServerSideComponentFactory` runs last and can add more.
-- **Player movement.** Clients send the position they want. `MovementValidator` limits each move to the distance the player can cover at `GameConfig.MAX_PLAYER_SPEED`, with a margin from `PLAYER_SPEED_TOLERANCE`, so a client cannot teleport. The server keeps each player's exact position as floats and sends those in snapshots. The `GameObject` gets the rounded value, since its positions are integers.
-- **Debug logging.** For entities whose `NetworkIdentity.showDebug` is on, the server logs the position each tick, plus the `debugState()` text of each attached script.

@@ -242,6 +242,11 @@ The engine utilizes a **Component-Based Architecture** driven by a master game l
 *   **`ExportDialog` + `ExportValidator`** — game export wizard with validation for shipping builds.
 *   **Test suite growth** — from the original single test class to 14+ test classes (`TestEngine`, `TestCollision`, `TestSerialization`, `TestCommands`, `TestComponents`, `TestLightSystem`, `TestPathfinding`, `TestTimers`, `TestUserScripts`, `TestAudio`, `TestEasing`, `TestSceneUtils`, `TestMain`, `TestRunner`) plus `PerformanceBenchmark`.
 
+### 25. Networking Taken Out of 1.0
+*   **The Problem:** The 1.0 engine is for text-based, story-driven RPGs, which are single-player. The client-server layer still shaped every script: `ScriptObject` carried `writeSyncData()`/`readSyncData()`, `GameObject` checked each script against its `NetworkIdentity` every frame, and game managers had to ask `EngineContext` whether they were the server before changing story state.
+*   **The Solution:** Removed `engine/net`, `GameConfig`, the `--server`/`--connect` modes of `StandalonePlayer`, the editor's server and client buttons, `run_server.sh`/`run_client.sh`, and the networking reports. A script is now simply the authority over the state it changes. A player placed by hand is marked with the new `PlayerTag` component instead of `NetworkIdentity.isLocalPlayer`. `TestSinglePlayerCore` keeps the core free of networking.
+*   **Kept for later:** the full networking code is on the `networking` branch. If multiplayer returns, it should come back as an opt-in module built on events (choices and story events) rather than 20 Hz world snapshots.
+
 ---
 
 ## Resolved Limitations

@@ -11,12 +11,6 @@ import engine.Scene;
 import engine.ScreenSpaceRenderer;
 import engine.ScriptHooks;
 import engine.ScriptObject;
-import engine.GameConfig;
-import engine.net.MovementValidator;
-import engine.net.NetworkIdentity;
-import engine.net.PacketBuffer;
-import engine.net.ServerNetworkManager;
-import engine.net.ServerReplicated;
 import engine.particles.ParticleSimulator;
 import java.awt.Graphics2D;
 import java.awt.image.BufferedImage;
@@ -36,12 +30,10 @@ import java.util.regex.Pattern;
  * Checks that the engine follows its intended architecture:
  * <ul>
  *   <li>engine/ and components/ build without the editor (no main.* references)</li>
- *   <li>the editor, server and engine are not hardwired to any game's scripts</li>
+ *   <li>the editor and engine are not hardwired to any game's scripts</li>
  *   <li>Pause freezes the game instead of ending it</li>
  *   <li>hot-reload compiles both userScripts and playerScripts</li>
  *   <li>update and render never touch the scene at the same time</li>
- *   <li>the server validates client movement and keeps sub-pixel positions</li>
- *   <li>new server-side players copy their components from the scene's player template</li>
  * </ul>
  */
 public class TestEngineDesign {
@@ -65,10 +57,6 @@ public class TestEngineDesign {
         testDebugStateDefault();
         testSceneLockBlocksTick();
         testSceneLockBlocksRender();
-        testMovementValidator();
-        testServerKeepsSubPixelPositions();
-        testServerClampsTeleports();
-        testServerPlayerUsesTemplate();
         testRenderThreadDefaults();
         testAutoThreadsIsDefault();
         testCalibrationChoosesFaster();
@@ -87,7 +75,6 @@ public class TestEngineDesign {
         testInspectorAnnotations();
         testExecutionOrderWithinObject();
         testGlobalTimeIsShared();
-        testClientAppliesServerTime();
         testShellScriptsWorkOnWindows();
         testExportedGamePlaysItsOwnScene();
 
@@ -395,108 +382,6 @@ public class TestEngineDesign {
             lock.unlock();
         }
         check(await(done, 1000), "Rendering runs once the scene is unlocked");
-    }
-
-    // ==========================================
-    // SERVER MOVEMENT VALIDATION
-    // ==========================================
-
-    private void testMovementValidator() {
-        float[] ok = MovementValidator.clampStep(10f, 10f, 13.5f, 14f, 10f);
-        check(ok[0] == 13.5f && ok[1] == 14f, "A move within the limit is kept exactly, with fractions");
-
-        float[] far = MovementValidator.clampStep(0f, 0f, 300f, 400f, 50f);
-        check(Math.abs(far[0] - 30f) < 0.001f && Math.abs(far[1] - 40f) < 0.001f,
-            "A move past the limit is shortened along its direction");
-
-        float[] bad = MovementValidator.clampStep(5f, 6f, Float.NaN, Float.POSITIVE_INFINITY, 50f);
-        check(bad[0] == 5f && bad[1] == 6f, "Invalid coordinates are ignored");
-    }
-
-    private Scene sceneWithNetworkedPlayer(int netId, int x, int y) {
-        Scene scene = new Scene();
-        GameObject p = new GameObject(x, y, "ClientPlayer_" + netId);
-        NetworkIdentity id = new NetworkIdentity();
-        id.netId = netId;
-        p.Add_Script(id);
-        scene.Add_GameObjects(p);
-        return scene;
-    }
-
-    private void testServerKeepsSubPixelPositions() {
-        ServerNetworkManager server = new ServerNetworkManager();
-        Scene scene = sceneWithNetworkedPlayer(7, 100, 100);
-        List<PacketBuffer.ClientInputData> inputs = new ArrayList<>();
-        inputs.add(new PacketBuffer.ClientInputData(7, 100.4f, 101.6f, 0, 0, 0, 0));
-        server.applyInputs(scene, inputs, 1f / 20f);
-
-        float[] pos = server.getAuthoritativePosition(7);
-        check(pos != null && pos[0] == 100.4f && pos[1] == 101.6f,
-            "Server keeps the exact sub-pixel position a client sent");
-        GameObject go = scene.GetGameObjects().get(0);
-        check(go.getGameObject_XPos() == 100 && go.getGameObject_YPos() == 102,
-            "The player's pixel position follows the exact position");
-    }
-
-    private void testServerClampsTeleports() {
-        ServerNetworkManager server = new ServerNetworkManager();
-        Scene scene = sceneWithNetworkedPlayer(8, 0, 0);
-        float dt = 1f / 20f;
-        float maxStep = GameConfig.maxPlayerStep(dt);
-        List<PacketBuffer.ClientInputData> inputs = new ArrayList<>();
-        inputs.add(new PacketBuffer.ClientInputData(8, 5000f, 0f, 0, 0, 0, 0));
-        server.applyInputs(scene, inputs, dt);
-
-        float[] pos = server.getAuthoritativePosition(8);
-        check(pos != null && Math.abs(pos[0] - maxStep) < 0.01f && pos[1] == 0f,
-            "Server limits a teleport to the max speed for one tick (moved "
-                + (pos == null ? "null" : pos[0]) + ", limit " + maxStep + ")");
-    }
-
-    // ==========================================
-    // SERVER-SIDE PLAYERS FROM THE SCENE TEMPLATE
-    // ==========================================
-
-    /** A component the server should copy onto new players. */
-    public static class ReplicatedProbe implements ScriptObject, ServerReplicated {
-        public int value = 1;
-        @Override public void Update(GameObject parent) {}
-    }
-
-    /** A component that stays client-only. */
-    public static class ClientOnlyProbe implements ScriptObject {
-        @Override public void Update(GameObject parent) {}
-    }
-
-    private void testServerPlayerUsesTemplate() {
-        GameObject template = new GameObject(0, 0, "Player");
-        NetworkIdentity tid = new NetworkIdentity();
-        tid.isLocalPlayer = true;
-        template.Add_Script(tid);
-        ReplicatedProbe rp = new ReplicatedProbe();
-        rp.value = 42;
-        template.Add_Script(rp);
-        template.Add_Script(new ClientOnlyProbe());
-        components.UIColliderComponent col = new components.UIColliderComponent();
-        col.width = 37;
-        template.Add_Script(col);
-
-        ServerNetworkManager server = new ServerNetworkManager();
-        server.setPlayerTemplate(template);
-        Scene scene = new Scene();
-        GameObject spawned = server.spawnPlayer(scene, 99);
-
-        ReplicatedProbe copy = spawned.GetComponent(ReplicatedProbe.class);
-        check(copy != null && copy.value == 42 && copy != rp,
-            "New server player gets a copy of the template's replicated components");
-        check(spawned.GetComponent(ClientOnlyProbe.class) == null,
-            "New server player skips the template's client-only components");
-        components.UIColliderComponent spawnedCol = spawned.GetComponent(components.UIColliderComponent.class);
-        check(spawnedCol != null && spawnedCol.width == 37,
-            "New server player copies the template's collider");
-        NetworkIdentity sid = spawned.GetComponent(NetworkIdentity.class);
-        check(sid != null && sid.netId == 99 && !sid.isLocalPlayer,
-            "New server player has its own network identity");
     }
 
     // ==========================================
@@ -932,7 +817,7 @@ public class TestEngineDesign {
     }
 
     // ==========================================
-    // GLOBAL TIME SYNC
+    // GLOBAL TIME
     // ==========================================
 
     /** A game clock, as a game's day/night or story-time script would provide. */
@@ -954,55 +839,20 @@ public class TestEngineDesign {
     }
 
     private void testGlobalTimeIsShared() {
-        ClockScript server = new ClockScript();
-        ClockScript client = new ClockScript();
-        Scene serverScene = sceneWithNestedClock(server);
-        Scene clientScene = sceneWithNestedClock(client);
+        ClockScript source = new ClockScript();
+        ClockScript target = new ClockScript();
+        Scene sourceScene = sceneWithNestedClock(source);
+        Scene targetScene = sceneWithNestedClock(target);
         boolean same = true;
         for (float t : new float[] {0f, 1f, 123.5f, 2299f}) {
-            server.time = t;
-            Float time = ScriptHooks.getGlobalTime(serverScene);
+            source.time = t;
+            Float time = ScriptHooks.getGlobalTime(sourceScene);
             if (time == null) { same = false; continue; }
-            ScriptHooks.setGlobalTime(clientScene, time);
-            same &= Math.abs(client.time - t) < 0.05f;
+            ScriptHooks.setGlobalTime(targetScene, time);
+            same &= Math.abs(target.time - t) < 0.05f;
         }
-        check(same, "The server's game time, found on a nested object, sets the client's clock to the same time");
+        check(same, "A scene's game time, found on a nested object, sets another scene's clock to the same time");
         check(ScriptHooks.getGlobalTime(new Scene()) == null, "A scene without a clock has no global time");
-    }
-
-    private void testClientAppliesServerTime() {
-        ClockScript clock = new ClockScript();
-        Scene scene = sceneWithNestedClock(clock);
-        final float time = 1234.5f;
-
-        try (java.net.DatagramSocket socket = new java.net.DatagramSocket(0, java.net.InetAddress.getLoopbackAddress())) {
-            Thread t = new Thread(() -> {
-                try {
-                    java.net.DatagramPacket p = new java.net.DatagramPacket(new byte[64], 64);
-                    socket.receive(p);
-                    for (byte[] reply : new byte[][] {
-                            PacketBuffer.encodeJoinAck(7).toByteArray(), PacketBuffer.encodeGlobalState(time).toByteArray()}) {
-                        socket.send(new java.net.DatagramPacket(reply, reply.length, p.getSocketAddress()));
-                    }
-                } catch (IOException ignored) {
-                    // closed by the test
-                }
-            }, "FakeTimeServer");
-            t.setDaemon(true);
-            t.start();
-            engine.net.ClientNetworkManager client = new engine.net.ClientNetworkManager();
-            boolean joined = client.connect("127.0.0.1", socket.getLocalPort());
-            for (int i = 0; i < 100 && !client.hasServerDayNightTime(); i++) sleep(10);
-            client.applyServerTimeToScene(scene);
-            check(joined && Math.abs(clock.time - time) < 0.05f,
-                "A client follows the server's game time (" + clock.time + ")");
-            clock.time = 50f;
-            client.applyServerTimeToScene(scene);
-            check(clock.time == 50f, "Each time update is applied once");
-            client.disconnect();
-        } catch (IOException e) {
-            check(false, "Client game time: " + e);
-        }
     }
 
     // ==========================================
@@ -1012,7 +862,7 @@ public class TestEngineDesign {
     private void testShellScriptsWorkOnWindows() {
         List<String> hits = new ArrayList<>();
         Pattern fixedSeparator = Pattern.compile("(build/classes|CLASSES_DIR\\}?):");
-        for (String name : new String[] {"build.sh", "run.sh", "run_server.sh", "run_client.sh", "export_game.sh"}) {
+        for (String name : new String[] {"build.sh", "run.sh", "export_game.sh"}) {
             try {
                 if (fixedSeparator.matcher(Files.readString(new File(name).toPath())).find()) hits.add(name);
             } catch (IOException e) {

@@ -2,6 +2,7 @@ package testScripts;
 
 import components.FollowParentTransform;
 import components.PlayerSpawner;
+import components.PlayerTag;
 import components.UIColliderComponent;
 import components.UIShapeComponent;
 import engine.Camera;
@@ -14,15 +15,8 @@ import engine.PlayerSpawning;
 import engine.Scene;
 import engine.commands.CommandManager;
 import engine.commands.MakePlayerSpawnerCommand;
-import engine.net.ClientNetworkManager;
-import engine.net.NetworkIdentity;
-import engine.net.PacketBuffer;
-import engine.net.ServerNetworkManager;
 import engine.scene.Prefab;
 import java.io.File;
-import java.net.DatagramPacket;
-import java.net.DatagramSocket;
-import java.net.InetAddress;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,8 +31,8 @@ import main.PrefabFileChooser;
  * <p>
  * When play starts the child is taken out of the scene, and a copy of the
  * definition becomes the player when the scene has none. A player that is
- * already placed is moved to the spawner instead. The server copies the same
- * definition for joining players.
+ * already placed (an object with a {@link PlayerTag}) is moved to the spawner
+ * instead.
  * </p>
  * <p>
  * Prefabs are saved from the editor with Edit &gt; Save as Prefab... (also
@@ -65,12 +59,6 @@ public class TestPlayerSpawner {
         testPressingPlaySpawnsPlayer();
         testSavedSceneKeepsDefinition();
 
-        // Multiplayer
-        testServerSpawnsAtSpawnersInTurn();
-        testServerCopiesSpawnerDefinition();
-        testServerFallbacks();
-        testClientSpawnsItsPlayerAtServerPoint();
-
         // Editor
         testMakePlayerSpawnerCommand();
 
@@ -79,7 +67,6 @@ public class TestPlayerSpawner {
         testSpawnerUsesPrefabWithoutChild();
         testPrefabWinsOverChild();
         testMissingPrefabFallsBackToChild();
-        testServerUsesSpawnerPrefab();
 
         // Prefab dialogs and menus
         testPrefabSaveDialog();
@@ -106,15 +93,13 @@ public class TestPlayerSpawner {
     // HELPERS
     // ==========================================
 
-    /** A player definition: a shape, a 32x32 collider, a network identity and a child label. */
+    /** A player definition: a shape, a 32x32 collider, a player tag and a child label. */
     private static GameObject heroDefinition(int x, int y) {
         GameObject hero = new GameObject(x, y, "Hero");
         UIShapeComponent body = new UIShapeComponent();
         body.hexColor = "#3366FF";
         hero.Add_Script(body);
-        NetworkIdentity id = new NetworkIdentity();
-        id.isLocalPlayer = true;
-        hero.Add_Script(id);
+        hero.Add_Script(new PlayerTag());
         UIColliderComponent col = new UIColliderComponent();
         col.width = 32;
         col.height = 32;
@@ -146,9 +131,6 @@ public class TestPlayerSpawner {
         return n;
     }
 
-    private static void sleep(long ms) {
-        try { Thread.sleep(ms); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
-    }
 
     // ==========================================
     // LOCAL PLAY
@@ -230,6 +212,11 @@ public class TestPlayerSpawner {
         PlayerSpawning.prepareLocalPlay(scene);
         check(scene.GetGameObjects().size() == 1 && p.getGameObject_XPos() == 77,
             "Without a spawner, play starts with the scene as it was placed");
+        check(PlayerSpawning.findLocalPlayer(scene) == null,
+            "An object without a PlayerTag isn't taken for the player");
+        p.Add_Script(new PlayerTag());
+        check(PlayerSpawning.findLocalPlayer(scene) == p,
+            "The object with a PlayerTag is the scene's player");
     }
 
     private void testSpawnerWithoutDefinitionSpawnsNothing() {
@@ -271,93 +258,6 @@ public class TestPlayerSpawner {
         } catch (Exception e) {
             check(false, "Saved scene keeps the definition: " + e);
         }
-    }
-
-    // ==========================================
-    // MULTIPLAYER
-    // ==========================================
-
-    private void testServerSpawnsAtSpawnersInTurn() {
-        Scene scene = sceneWithSpawner(500, 100);
-        GameObject second = new GameObject(900, 400, "Spawn2");
-        second.Add_Script(new PlayerSpawner());
-        scene.Add_GameObjects(second);
-
-        ServerNetworkManager server = new ServerNetworkManager();
-        server.stripUnsyncedComponentsFromScene(scene);
-        float[] p1 = server.getSpawnPoint(1);
-        float[] p2 = server.getSpawnPoint(2);
-        float[] p3 = server.getSpawnPoint(3);
-        check(p1[0] == 500 && p1[1] == 100 && p2[0] == 900 && p2[1] == 400 && p3[0] == 500,
-            "The server hands out spawn points from the scene's spawners in turn");
-        GameObject spawned = server.spawnPlayer(scene, 2);
-        check(spawned.getGameObject_XPos() == 900 && spawned.getGameObject_YPos() == 400,
-            "A joining player appears at its spawn point on the server");
-        float[] exact = server.getAuthoritativePosition(2);
-        check(exact != null && exact[0] == 900f && exact[1] == 400f,
-            "The server's exact position starts at the spawn point");
-    }
-
-    private void testServerCopiesSpawnerDefinition() {
-        Scene scene = sceneWithSpawner(120, 130);
-        ServerNetworkManager server = new ServerNetworkManager();
-        server.stripUnsyncedComponentsFromScene(scene);
-        check(countNamed(scene, "Hero") == 0,
-            "The server doesn't keep the definition in its scene");
-        GameObject spawned = server.spawnPlayer(scene, 1);
-        UIColliderComponent col = spawned.GetComponent(UIColliderComponent.class);
-        check(col != null && col.width == 32,
-            "With no player placed, the server builds joining players from the spawner's definition");
-    }
-
-    private void testServerFallbacks() {
-        Scene scene = new Scene();
-        GameObject template = new GameObject(250, 260, "Player");
-        NetworkIdentity id = new NetworkIdentity();
-        id.isLocalPlayer = true;
-        template.Add_Script(id);
-        scene.Add_GameObjects(template);
-        ServerNetworkManager server = new ServerNetworkManager();
-        server.stripUnsyncedComponentsFromScene(scene);
-        float[] p = server.getSpawnPoint(1);
-        check(p[0] == 250 && p[1] == 260, "Without spawners, players spawn where the scene's player was placed");
-
-        ServerNetworkManager empty = new ServerNetworkManager();
-        empty.stripUnsyncedComponentsFromScene(new Scene());
-        float[] d = empty.getSpawnPoint(1);
-        check(d[0] == engine.GameConfig.DEFAULT_SPAWN_X && d[1] == engine.GameConfig.DEFAULT_SPAWN_Y,
-            "Without spawners or a placed player, players spawn at GameConfig's default point");
-    }
-
-    private void testClientSpawnsItsPlayerAtServerPoint() {
-        byte[] ack = PacketBuffer.encodeJoinAck(5, 700f, 320f).toByteArray();
-        try (DatagramSocket server = new DatagramSocket(0, InetAddress.getLoopbackAddress())) {
-            Thread answer = new Thread(() -> {
-                try {
-                    DatagramPacket p = new DatagramPacket(new byte[64], 64);
-                    server.receive(p);
-                    server.send(new DatagramPacket(ack, ack.length, p.getSocketAddress()));
-                } catch (java.io.IOException ignored) {
-                    // closed by the test
-                }
-            }, "FakeServer");
-            answer.setDaemon(true);
-            answer.start();
-
-            ClientNetworkManager client = new ClientNetworkManager();
-            boolean ok = client.connect("127.0.0.1", server.getLocalPort());
-            Scene scene = sceneWithSpawner(60, 60);
-            GameObject player = ok ? client.placeLocalPlayer(scene) : null;
-            NetworkIdentity ni = player != null ? player.GetComponent(NetworkIdentity.class) : null;
-            check(player != null && player.getGameObject_XPos() == 700 && player.getGameObject_YPos() == 320,
-                "A client with no placed player spawns one from the definition, at the point the server sent");
-            check(ni != null && ni.netId == 5 && ni.isLocalPlayer && countNamed(scene, "Hero") == 1,
-                "The client's spawned player carries its netId and is the only Hero");
-            client.disconnect();
-        } catch (Exception e) {
-            check(false, "Client spawns from the definition: " + e);
-        }
-        sleep(10);
     }
 
     // ==========================================
@@ -472,21 +372,6 @@ public class TestPlayerSpawner {
         GameObject player = PlayerSpawning.prepareLocalPlay(scene);
         check(player != null && "Hero".equals(player.Get_GameObjectName()) && player.getGameObject_XPos() == 70,
             "A prefab that can't be loaded falls back to the spawner's child");
-    }
-
-    private void testServerUsesSpawnerPrefab() {
-        try {
-            File prefab = writePlayerPrefab("Knight", 40);
-            Scene scene = sceneWithPrefabSpawner(prefab.getPath(), false, 120, 130);
-            ServerNetworkManager server = new ServerNetworkManager();
-            server.stripUnsyncedComponentsFromScene(scene);
-            GameObject spawned = server.spawnPlayer(scene, 1);
-            UIColliderComponent col = spawned.GetComponent(UIColliderComponent.class);
-            check(col != null && col.width == 40,
-                "With no player placed, the server builds joining players from the spawner's prefab");
-        } catch (Exception e) {
-            check(false, "Server spawner prefab: " + e);
-        }
     }
 
     // ==========================================

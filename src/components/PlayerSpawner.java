@@ -17,9 +17,8 @@ import java.awt.Graphics2D;
  * When play starts, the child is taken out of the scene. If the scene
  * has no player, a copy of the definition becomes the player at this
  * spawner; if a player is already placed, it is moved here (unless
- * {@link #movePlacedPlayer} is off). On a server, each joining player is a
- * copy of the definition at the next spawner in turn. See
- * {@link engine.PlayerSpawning} for the full rules and fallbacks.
+ * {@link #movePlacedPlayer} is off). A placed player is the object with a
+ * {@link PlayerTag}. See {@link engine.PlayerSpawning} for the full rules.
  * </p>
  */
 public class PlayerSpawner implements SpawnPoint {

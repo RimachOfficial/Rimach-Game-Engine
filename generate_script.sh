@@ -80,23 +80,6 @@ import main.ConsolePanel;
  *
  * <p><b>Phase order:</b> EarlyUpdate → FixedUpdate (physics/collision) → Update (gameplay) → LateUpdate (camera/UI)</p>
  *
- * <h3>Networking</h3>
- * <p>
- * This script can be networked. To sync its state across the network:
- * </p>
- * <ol>
- *   <li>Add a {@code NetworkIdentity} component to the same GameObject.</li>
- *   <li>In the scene JSON, set {@code syncOverrides} on the NetworkIdentity:
- *       {@code "userScripts.${SCRIPT_NAME}": true} to make it server-authoritative,
- *       or {@code false} for client-local.
- *   </li>
- *   <li>Public non-transient fields of primitive, String, or Color types are
- *       <b>automatically synced</b> via {@link engine.net.SyncSerializer}.</li>
- *   <li>For complex fields (e.g. {@code HashMap}), override
- *       {@link ScriptObject#writeSyncData(engine.net.PacketBuffer)} and
- *       {@link ScriptObject#readSyncData(engine.net.PacketBuffer)}.</li>
- * </ol>
- *
  * <pre>{@code
  * // Find another object in the scene
  * GameObject player = GameObject.Find("Player");
@@ -106,18 +89,6 @@ import main.ConsolePanel;
  * 
  * // ALWAYS use FixedUpdate for collision and physics
  * // (see example inside the FixedUpdate method below)
- * 
- * // Override these for custom network sync (if you have complex field types):
- * // @Override
- * // public void writeSyncData(engine.net.PacketBuffer buf) {
- * //     ScriptObject.super.writeSyncData(buf); // auto-sync primitives
- * //     // then write your custom fields
- * // }
- * // @Override
- * // public void readSyncData(engine.net.PacketBuffer buf) {
- * //     ScriptObject.super.readSyncData(buf); // auto-read primitives
- * //     // then read your custom fields
- * // }
  * }</pre>
  */
 public class ${SCRIPT_NAME} implements ScriptObject {

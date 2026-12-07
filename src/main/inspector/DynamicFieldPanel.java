@@ -169,10 +169,9 @@ public final class DynamicFieldPanel {
                 targetPanel.add(fieldLabel);
                 targetPanel.add(combo);
             } else {
-                // Skip complex/collection fields (e.g. NetworkIdentity.syncOverrides Map).
-                // Their toString() is a giant dump like "{a=true, b=false}" that would
-                // blow out the GridLayout column width. They have dedicated editors
-                // (e.g. per-component sync checkboxes) or are runtime-only state.
+                // Skip complex/collection fields (maps, lists). Their toString() is a
+                // giant dump like "{a=true, b=false}" that would blow out the
+                // GridLayout column width; they need a dedicated editor.
                 if (!isEditableFieldType(field)) {
                     continue;
                 }
