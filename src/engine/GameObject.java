@@ -21,6 +21,13 @@ public class GameObject {
      * under it, is not updated, drawn, collided or lit.
      */
     private boolean active = true;
+
+    /**
+     * Whether this object survives a scene load, like Unity's
+     * {@code DontDestroyOnLoad}. Only top-level objects are kept; their
+     * children come with them. See {@link SceneLoader#keepOnLoad(GameObject)}.
+     */
+    private boolean keepOnLoad = false;
     
     /**
      * Tracks whether setGameObject_XPos/YPos was called externally since the last time
@@ -485,6 +492,21 @@ public class GameObject {
      * Returns whether this GameObject is active.
      * Inactive GameObjects are skipped during the update and render loops.
      */
+    /** @return {@code true} if this object is carried into the next scene that loads */
+    public boolean isKeepOnLoad() {
+        return keepOnLoad;
+    }
+
+    /**
+     * Marks this object to survive scene loads, or not. Only has an effect
+     * on a top-level object.
+     *
+     * @param keep {@code true} to carry it into each scene that loads
+     */
+    public void setKeepOnLoad(boolean keep) {
+        this.keepOnLoad = keep;
+    }
+
     public boolean isActive() {
         return active;
     }

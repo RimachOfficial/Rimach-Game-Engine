@@ -71,6 +71,28 @@ public final class ScriptHooks {
     }
 
     /**
+     * Tells every script in a scene that was just loaded during play, kept
+     * objects included, which scene it is now in.
+     *
+     * @param scene the loaded scene (ignored if null)
+     */
+    public static void notifySceneLoaded(Scene scene) {
+        if (scene == null) return;
+        for (GameObject obj : snapshot(scene)) {
+            for (ScriptObject script : new ArrayList<>(obj.getGameObjectScripts())) {
+                if (script instanceof SceneLoadListener) {
+                    try {
+                        ((SceneLoadListener) script).onSceneLoaded(scene);
+                    } catch (RuntimeException e) {
+                        EngineLog.info("ScriptHooks: " + script.getClass().getSimpleName()
+                            + ".onSceneLoaded failed: " + e);
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * The scene's global time, from its first {@link ITimeProvider} script, or
      * {@code null} if it has none.
      */

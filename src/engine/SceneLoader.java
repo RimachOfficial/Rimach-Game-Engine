@@ -128,15 +128,67 @@ public final class SceneLoader {
         loaded.setFilePath(reload && played != null && played.getFilePath() != null
             ? played.getFilePath() : source);
 
+        java.util.List<GameObject> kept = takeKeptObjects(played);
+        dropLoadedCopiesOf(kept, loaded);
+
         ScriptHooks.notifyPlayStopped(played);
         EngineContext.setGamePaused(false);
         LightSystem.setAmbientLevel(1f);   // each scene starts in daylight; its scripts set their own light
         PlayerSpawning.prepareLocalPlay(loaded);
+        ScriptHooks.notifyPlayStarted(loaded);   // kept objects are not in it yet: they already play
+        for (GameObject obj : kept) loaded.GetGameObjects().add(obj);
+        if (!kept.isEmpty()) loaded.invalidateFlatListCache();
         EngineContext.initialize(cs, loaded);
-        ScriptHooks.notifyPlayStarted(loaded);
+        ScriptHooks.notifySceneLoaded(loaded);
         Host h = host;
         if (h != null) h.sceneLoaded(loaded);
         return loaded;
+    }
+
+    /**
+     * Marks a top-level object to survive every scene load from now on, like
+     * Unity's {@code DontDestroyOnLoad}. Its children come with it.
+     *
+     * @param obj the object to keep
+     * @return {@code false} (and nothing is marked) if {@code obj} is null or
+     *         is a child of another object
+     */
+    public static boolean keepOnLoad(GameObject obj) {
+        if (obj == null) return false;
+        if (obj.getParent() != null) {
+            EngineLog.info("[SceneLoader] Only top-level objects can be kept on load; "
+                + obj.Get_GameObjectName() + " is a child of " + obj.getParent().Get_GameObjectName());
+            return false;
+        }
+        obj.setKeepOnLoad(true);
+        return true;
+    }
+
+    /** Takes the kept top-level objects out of the scene being left, in scene order. */
+    private static java.util.List<GameObject> takeKeptObjects(Scene played) {
+        java.util.List<GameObject> kept = new java.util.ArrayList<>();
+        if (played == null) return kept;
+        for (GameObject obj : played.GetGameObjects()) {
+            if (obj.isKeepOnLoad()) kept.add(obj);
+        }
+        if (!kept.isEmpty()) {
+            played.GetGameObjects().removeAll(kept);
+            played.invalidateFlatListCache();
+        }
+        return kept;
+    }
+
+    /**
+     * Drops the loaded scene's own copies of kept objects: top-level objects
+     * marked keep-on-load with the name of one that is carried over.
+     */
+    private static void dropLoadedCopiesOf(java.util.List<GameObject> kept, Scene loaded) {
+        if (kept.isEmpty()) return;
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (GameObject obj : kept) names.add(obj.Get_GameObjectName());
+        if (loaded.GetGameObjects().removeIf(o -> o.isKeepOnLoad() && names.contains(o.Get_GameObjectName()))) {
+            loaded.invalidateFlatListCache();
+        }
     }
 
     private static String reloadSource(Scene played) {

@@ -693,6 +693,7 @@ A script can implement these `engine` interfaces to hook into the engine without
 | `ScreenSpaceRenderer` | `renderScreenSpace(scene, g2, viewX, viewY, viewW, viewH)` draws in screen space after the scene and lighting, for a HUD. It runs for scripts on active objects, in the editor and standalone. |
 | `PlayStartListener` | `onPlayStarted(scene)` runs when the script's scene starts playing: on Play, or when a scene is loaded during play. |
 | `PlayStopListener` | `onPlayStopped()` runs when Stop is pressed in the editor, so a script can clear static state. |
+| `SceneLoadListener` | `onSceneLoaded(scene)` runs for every script in a scene loaded during play, kept objects included, before its first frame. |
 | `ITimeProvider` | `getTime()` / `setTime(t)` make the script the scene's game clock, such as a day/night or story clock. The inspector shows a time slider for it, and `ScriptHooks.getGlobalTime`/`setGlobalTime` read and set it. |
 
 A script can also override `debugState()` to return a short text, such as `"Health[current=80/100]"`, for debug logs.
@@ -817,6 +818,20 @@ To change levels from a game script, use `SceneLoader`. It swaps the scene in af
 SceneLoader.requestLoad("scenes/level2_scene.json");  // Next level
 SceneLoader.requestReload();                          // Restart this level
 ```
+
+#### Keeping objects across scene loads
+
+An object marked **Keep on Load** survives every scene load during play, like Unity's `DontDestroyOnLoad`. Tick the box in the inspector, or call it from a script:
+
+```java
+SceneLoader.keepOnLoad(gameObject);   // top-level objects only; children come along
+```
+
+This is how a story's World, story log and input box stay alive while the player walks from room scene to room scene. It also suits a music player or a HUD. When a scene loads:
+
+- Kept objects are moved into the new scene as the same objects, with their children and script state.
+- If the new scene has its own top-level keep-on-load object with the same name, that copy is dropped and the kept one stays. Put the same hub prefab in every room scene, and each room can be played on its own in the editor while a real playthrough keeps a single hub.
+- Kept scripts are not told play stopped or started again. To react to the new scene, implement `SceneLoadListener.onSceneLoaded(scene)`.
 
 ### JSON Serialization with ScriptObjectAdapter
 

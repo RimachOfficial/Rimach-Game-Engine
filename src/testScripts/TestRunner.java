@@ -174,6 +174,13 @@ public class TestRunner {
         }
 
         try {
+            runTest("TestKeepOnLoad", TestKeepOnLoad.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestKeepOnLoad failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
+        try {
             runTest("TestInput", TestInput.class, filter);
         } catch (Exception e) {
             System.err.println("ERROR: TestInput failed to run: " + e.getMessage());

@@ -39,6 +39,7 @@ public class PropertiesWindowPanel extends JPanel {
     private final int PANEL_HEIGHT = SettingsManager.getScaledSize(300);
 
     private JTextField layerField;
+    private javax.swing.JCheckBox keepOnLoadBox;
     private transient GameObject targetObject = null;
     private boolean isApplying = false; 
 
@@ -69,7 +70,7 @@ public class PropertiesWindowPanel extends JPanel {
         this.setLayout(new BorderLayout(10, 10));
 
         // --- NORTH SECTION (GameObject Base Properties) ---
-        JPanel fieldsPanel = new JPanel(new GridLayout(4, 2, 5, 5));
+        JPanel fieldsPanel = new JPanel(new GridLayout(5, 2, 5, 5));
         fieldsPanel.setBackground(Color.DARK_GRAY);
 
         JLabel nameLabel = new JLabel(" Name:", JLabel.LEFT);
@@ -96,6 +97,19 @@ public class PropertiesWindowPanel extends JPanel {
         fieldsPanel.add(yField);
         fieldsPanel.add(layerLabel);
         fieldsPanel.add(layerField);
+
+        JLabel keepLabel = new JLabel(" Keep on Load:", JLabel.LEFT);
+        keepLabel.setForeground(Color.WHITE);
+        keepLabel.setToolTipText("Top-level objects only: carried into every scene loaded during play");
+        keepOnLoadBox = new javax.swing.JCheckBox();
+        keepOnLoadBox.setBackground(Color.DARK_GRAY);
+        keepOnLoadBox.addActionListener(e -> {
+            if (targetObject == null || keepOnLoadBox.isSelected() == targetObject.isKeepOnLoad()) return;
+            CommandManager.getInstance().executeCommand(
+                new engine.commands.SetKeepOnLoadCommand(targetObject, keepOnLoadBox.isSelected()));
+        });
+        fieldsPanel.add(keepLabel);
+        fieldsPanel.add(keepOnLoadBox);
         
         this.add(fieldsPanel, BorderLayout.NORTH);
 
@@ -363,6 +377,8 @@ public class PropertiesWindowPanel extends JPanel {
             yField.setEnabled(false);
             layerField.setText("");
             layerField.setEnabled(false);
+            keepOnLoadBox.setSelected(false);
+            keepOnLoadBox.setEnabled(false);
             
             listModel.clear();
             scriptsList.setEnabled(false);
@@ -378,6 +394,8 @@ public class PropertiesWindowPanel extends JPanel {
             yField.setText(String.valueOf(obj.getGameObject_YPos()));
             layerField.setEnabled(true);
             layerField.setText(String.valueOf(obj.getRenderLayer()));
+            keepOnLoadBox.setSelected(obj.isKeepOnLoad());
+            keepOnLoadBox.setEnabled(obj.getParent() == null);
             
             scriptsList.setEnabled(true);
             addComponentButton.setEnabled(true);
