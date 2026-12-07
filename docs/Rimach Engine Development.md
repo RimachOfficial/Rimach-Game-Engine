@@ -204,7 +204,7 @@ The engine utilizes a **Component-Based Architecture** driven by a master game l
 *   **Launchers:** `StandalonePlayer` supports `--server` (dedicated headless host) and `--connect addr` (client) modes; `run_server.sh` / `run_client.sh` scripts launch both.
 
 ### 21. Networking Audit & Bug-Fix Phase (Phase 1)
-*   **The Problem:** An AI architecture audit (see `NETWORK_ANALYSIS_REPORT.md`) identified 4 critical-to-medium bugs in the networking layer.
+*   **The Problem:** An architecture audit of the networking code (the report and fixes now live on the `networking` branch) identified 4 critical-to-medium bugs in the networking layer.
 *   **The Fixes (documented in `FIXES.md`):**
     *   **Fix #1 (CRITICAL)** — `SyncSerializer.skipValue()` int/float fallthrough desynchronized the deserialization stream on missing fields; split into separate case blocks.
     *   **Fix #2 (HIGH)** — Server used roots-only `GetGameObjects()` in 4 locations, hiding nested entities from broadcasts/cleanup; replaced with `getAllGameObjectsFlat()`.
