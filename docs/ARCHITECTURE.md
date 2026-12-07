@@ -127,7 +127,7 @@ All paths are under `src/`.
 | Text adventures | Rooms are scenes with a `RoomComponent` (exits, descriptions). A kept `WorldComponent` loads the next room's scene through `SceneLoader`, keeps item places, visits and variables, describes rooms (with `RoomDescriber` scripts), tells `WorldListener`s, and installs go/look/take/drop/inventory on the `CommandProcessor`. | `components/WorldComponent`, `components/WorldCommands`, `components/RoomComponent`, `components/RoomDescriber`, `engine/story/WorldListener` |
 | Save games | Scripts save and load fields of game objects by object name (`GameSave.save("name", player)`, `load(player)`, `hasSave(player)`). One JSON file per slot, written by one writer thread that sleeps on a queue. | `engine/save/GameSave`, `engine/save/SaveSlot`, `engine/save/SaveWriter`, `engine/save/LoadListener` |
 | Editor | Hierarchy, inspector, scene view with gizmos, file browser, console, undo/redo and export. The scene view has no repaint timer: it repaints when the scene reports a change (`SceneListener.onSceneChanged`, through `main/EditorSceneListener`), on input, and on each game frame during play. | `main/Main`, `main/EditorPanel`, `main/ObjectPanel`, `main/PropertiesWindowPanel`, `main/inspector/*`, `engine/commands/*`, `main/ExportDialog` |
-| Testing | A hand-written test runner (about 1,400 checks in 26 test classes) and a performance benchmark. | `testScripts/TestRunner`, `testScripts/PerformanceBenchmark` |
+| Testing | A hand-written test runner (about 1,600 checks in 33 test classes) and a performance benchmark. | `testScripts/TestRunner`, `testScripts/PerformanceBenchmark` |
 
 Updates run on the game loop thread. Rendering runs on the Swing thread and uses `ParallelRenderer`:
 

@@ -1,0 +1,609 @@
+{
+  "name": "room10_scene",
+  "gameObjects": [
+    {
+      "x": 0,
+      "y": 0,
+      "Name": "Hub",
+      "renderLayer": 0,
+      "active": true,
+      "keepOnLoad": true,
+      "children": [
+        {
+          "x": 312,
+          "y": 328,
+          "Name": "Input",
+          "renderLayer": 0,
+          "active": true,
+          "keepOnLoad": false,
+          "children": [],
+          "scripts": [
+            {
+              "className": "components.UITextInputComponent",
+              "data": {
+                "placeholder": "Type a command, like: go north",
+                "width": 440,
+                "height": 26,
+                "offsetX": 0,
+                "offsetY": 0,
+                "padding": 8,
+                "fontSize": 13,
+                "bgHexColor": "#101018",
+                "borderHexColor": "#C8C8C8",
+                "textHexColor": "#FFFFFF",
+                "verbHexColor": "#8CF29A",
+                "objectHexColor": "#7FD3FF",
+                "unknownHexColor": "#FF6B6B",
+                "hintHexColor": "#7A7A86",
+                "focused": true,
+                "screenSpace": true,
+                "maxSuggestions": 3
+              }
+            },
+            {
+              "className": "components.FollowParentTransform",
+              "data": {
+                "offsetX": 312,
+                "offsetY": 328
+              }
+            }
+          ]
+        },
+        {
+          "x": 0,
+          "y": 0,
+          "Name": "Player",
+          "renderLayer": 0,
+          "active": true,
+          "keepOnLoad": false,
+          "children": [],
+          "scripts": [
+            {
+              "className": "userScripts.macbeth.PlayerProfile",
+              "data": {
+                "name": ""
+              }
+            },
+            {
+              "className": "components.FollowParentTransform",
+              "data": {
+                "offsetX": 0,
+                "offsetY": 0
+              }
+            }
+          ]
+        },
+        {
+          "x": 126,
+          "y": 274,
+          "Name": "NorthButton",
+          "renderLayer": 0,
+          "active": true,
+          "keepOnLoad": false,
+          "children": [],
+          "scripts": [
+            {
+              "className": "components.UIButtonComponent",
+              "data": {
+                "text": "North",
+                "width": 60,
+                "height": 22,
+                "offsetX": 0,
+                "offsetY": 0,
+                "bgHexColor": "#2E2A3A",
+                "textHexColor": "#E8E8E8",
+                "fontSize": 12,
+                "screenSpace": true,
+                "visible": true
+              }
+            },
+            {
+              "className": "components.CommandButton",
+              "data": {
+                "command": "go north",
+                "hideWhenUnavailable": true
+              }
+            },
+            {
+              "className": "components.FollowParentTransform",
+              "data": {
+                "offsetX": 126,
+                "offsetY": 274
+              }
+            }
+          ]
+        },
+        {
+          "x": 60,
+          "y": 298,
+          "Name": "WestButton",
+          "renderLayer": 0,
+          "active": true,
+          "keepOnLoad": false,
+          "children": [],
+          "scripts": [
+            {
+              "className": "components.UIButtonComponent",
+              "data": {
+                "text": "West",
+                "width": 60,
+                "height": 22,
+                "offsetX": 0,
+                "offsetY": 0,
+                "bgHexColor": "#2E2A3A",
+                "textHexColor": "#E8E8E8",
+                "fontSize": 12,
+                "screenSpace": true,
+                "visible": true
+              }
+            },
+            {
+              "className": "components.CommandButton",
+              "data": {
+                "command": "go west",
+                "hideWhenUnavailable": true
+              }
+            },
+            {
+              "className": "components.FollowParentTransform",
+              "data": {
+                "offsetX": 60,
+                "offsetY": 298
+              }
+            }
+          ]
+        },
+        {
+          "x": 192,
+          "y": 298,
+          "Name": "EastButton",
+          "renderLayer": 0,
+          "active": true,
+          "keepOnLoad": false,
+          "children": [],
+          "scripts": [
+            {
+              "className": "components.UIButtonComponent",
+              "data": {
+                "text": "East",
+                "width": 60,
+                "height": 22,
+                "offsetX": 0,
+                "offsetY": 0,
+                "bgHexColor": "#2E2A3A",
+                "textHexColor": "#E8E8E8",
+                "fontSize": 12,
+                "screenSpace": true,
+                "visible": true
+              }
+            },
+            {
+              "className": "components.CommandButton",
+              "data": {
+                "command": "go east",
+                "hideWhenUnavailable": true
+              }
+            },
+            {
+              "className": "components.FollowParentTransform",
+              "data": {
+                "offsetX": 192,
+                "offsetY": 298
+              }
+            }
+          ]
+        },
+        {
+          "x": 126,
+          "y": 322,
+          "Name": "SouthButton",
+          "renderLayer": 0,
+          "active": true,
+          "keepOnLoad": false,
+          "children": [],
+          "scripts": [
+            {
+              "className": "components.UIButtonComponent",
+              "data": {
+                "text": "South",
+                "width": 60,
+                "height": 22,
+                "offsetX": 0,
+                "offsetY": 0,
+                "bgHexColor": "#2E2A3A",
+                "textHexColor": "#E8E8E8",
+                "fontSize": 12,
+                "screenSpace": true,
+                "visible": true
+              }
+            },
+            {
+              "className": "components.CommandButton",
+              "data": {
+                "command": "go south",
+                "hideWhenUnavailable": true
+              }
+            },
+            {
+              "className": "components.FollowParentTransform",
+              "data": {
+                "offsetX": 126,
+                "offsetY": 322
+              }
+            }
+          ]
+        },
+        {
+          "x": 16,
+          "y": 354,
+          "Name": "LookButton",
+          "renderLayer": 0,
+          "active": true,
+          "keepOnLoad": false,
+          "children": [],
+          "scripts": [
+            {
+              "className": "components.UIButtonComponent",
+              "data": {
+                "text": "Look",
+                "width": 64,
+                "height": 22,
+                "offsetX": 0,
+                "offsetY": 0,
+                "bgHexColor": "#2E2A3A",
+                "textHexColor": "#E8E8E8",
+                "fontSize": 12,
+                "screenSpace": true,
+                "visible": true
+              }
+            },
+            {
+              "className": "components.CommandButton",
+              "data": {
+                "command": "look",
+                "hideWhenUnavailable": false
+              }
+            },
+            {
+              "className": "components.FollowParentTransform",
+              "data": {
+                "offsetX": 16,
+                "offsetY": 354
+              }
+            }
+          ]
+        },
+        {
+          "x": 88,
+          "y": 354,
+          "Name": "InventoryButton",
+          "renderLayer": 0,
+          "active": true,
+          "keepOnLoad": false,
+          "children": [],
+          "scripts": [
+            {
+              "className": "components.UIButtonComponent",
+              "data": {
+                "text": "Inventory",
+                "width": 72,
+                "height": 22,
+                "offsetX": 0,
+                "offsetY": 0,
+                "bgHexColor": "#2E2A3A",
+                "textHexColor": "#E8E8E8",
+                "fontSize": 12,
+                "screenSpace": true,
+                "visible": true
+              }
+            },
+            {
+              "className": "components.CommandButton",
+              "data": {
+                "command": "inventory",
+                "hideWhenUnavailable": false
+              }
+            },
+            {
+              "className": "components.FollowParentTransform",
+              "data": {
+                "offsetX": 88,
+                "offsetY": 354
+              }
+            }
+          ]
+        },
+        {
+          "x": 168,
+          "y": 354,
+          "Name": "ScoreButton",
+          "renderLayer": 0,
+          "active": true,
+          "keepOnLoad": false,
+          "children": [],
+          "scripts": [
+            {
+              "className": "components.UIButtonComponent",
+              "data": {
+                "text": "Score",
+                "width": 56,
+                "height": 22,
+                "offsetX": 0,
+                "offsetY": 0,
+                "bgHexColor": "#2E2A3A",
+                "textHexColor": "#E8E8E8",
+                "fontSize": 12,
+                "screenSpace": true,
+                "visible": true
+              }
+            },
+            {
+              "className": "components.CommandButton",
+              "data": {
+                "command": "score",
+                "hideWhenUnavailable": false
+              }
+            },
+            {
+              "className": "components.FollowParentTransform",
+              "data": {
+                "offsetX": 168,
+                "offsetY": 354
+              }
+            }
+          ]
+        },
+        {
+          "x": 232,
+          "y": 354,
+          "Name": "SaveButton",
+          "renderLayer": 0,
+          "active": true,
+          "keepOnLoad": false,
+          "children": [],
+          "scripts": [
+            {
+              "className": "components.UIButtonComponent",
+              "data": {
+                "text": "Save",
+                "width": 64,
+                "height": 22,
+                "offsetX": 0,
+                "offsetY": 0,
+                "bgHexColor": "#2E2A3A",
+                "textHexColor": "#E8E8E8",
+                "fontSize": 12,
+                "screenSpace": true,
+                "visible": true
+              }
+            },
+            {
+              "className": "components.CommandButton",
+              "data": {
+                "command": "save",
+                "hideWhenUnavailable": false
+              }
+            },
+            {
+              "className": "components.FollowParentTransform",
+              "data": {
+                "offsetX": 232,
+                "offsetY": 354
+              }
+            }
+          ]
+        }
+      ],
+      "scripts": [
+        {
+          "className": "components.WorldComponent",
+          "data": {
+            "rooms": [
+              {
+                "name": "1",
+                "scene": "samples/macbeth/scenes/room1_scene.json"
+              },
+              {
+                "name": "2",
+                "scene": "samples/macbeth/scenes/room2_scene.json"
+              },
+              {
+                "name": "3",
+                "scene": "samples/macbeth/scenes/room3_scene.json"
+              },
+              {
+                "name": "4",
+                "scene": "samples/macbeth/scenes/room4_scene.json"
+              },
+              {
+                "name": "5",
+                "scene": "samples/macbeth/scenes/room5_scene.json"
+              },
+              {
+                "name": "6",
+                "scene": "samples/macbeth/scenes/room6_scene.json"
+              },
+              {
+                "name": "7",
+                "scene": "samples/macbeth/scenes/room7_scene.json"
+              },
+              {
+                "name": "8",
+                "scene": "samples/macbeth/scenes/room8_scene.json"
+              },
+              {
+                "name": "9",
+                "scene": "samples/macbeth/scenes/room9_scene.json"
+              },
+              {
+                "name": "10",
+                "scene": "samples/macbeth/scenes/room10_scene.json"
+              }
+            ],
+            "startRoom": "1",
+            "items": [
+              {
+                "name": "eye",
+                "title": "an eye of newt",
+                "roomText": "An eye of newt, cut from a campaign poster, lies here.",
+                "initialText": "There is a campaign poster of Newt Gingrich, the Speaker of the House of Representatives, on the wall, with his large eyes looking right at you.",
+                "startRoom": "2",
+                "words": [
+                  "eye of newt",
+                  "newt"
+                ]
+              },
+              {
+                "name": "toe",
+                "title": "a toe of frog",
+                "roomText": "A chocolate-dipped toe of frog lies here.",
+                "initialText": "One of the chocolate frogs has lost a toe. It lies on the counter, still crunchy.",
+                "startRoom": "7",
+                "words": [
+                  "frog",
+                  "toe of frog"
+                ]
+              },
+              {
+                "name": "leg",
+                "title": "a lizard\u0027s leg",
+                "roomText": "A lizard\u0027s leg lies here.",
+                "initialText": "Among the scraps on the banquet table you spot a roasted lizard\u0027s leg.",
+                "startRoom": "4",
+                "words": [
+                  "lizard\u0027s leg",
+                  "lizard"
+                ]
+              },
+              {
+                "name": "wing",
+                "title": "an owlet\u0027s wing",
+                "roomText": "An owlet\u0027s wing lies here.",
+                "initialText": "An owlet\u0027s wing, soft and grey, lies among the feathers on the floor.",
+                "startRoom": "8",
+                "words": [
+                  "owlet\u0027s wing",
+                  "owlet"
+                ]
+              },
+              {
+                "name": "hair",
+                "title": "a clump of cat hair",
+                "roomText": "A clump of cat hair lies here.",
+                "initialText": "There are clumps of cat hair on the butcher\u0027s block.",
+                "startRoom": "10",
+                "words": [
+                  "cat hair",
+                  "cat"
+                ]
+              }
+            ],
+            "currentRoom": "",
+            "itemPlaces": {},
+            "visited": [],
+            "variables": {},
+            "movedItems": []
+          }
+        },
+        {
+          "className": "components.CommandProcessor",
+          "data": {}
+        },
+        {
+          "className": "components.UIStoryLogComponent",
+          "data": {
+            "width": 440,
+            "height": 304,
+            "offsetX": 312,
+            "offsetY": 16,
+            "padding": 12,
+            "fontSize": 12,
+            "bgHexColor": "#0B0B12",
+            "borderHexColor": "#5A5A6A",
+            "textHexColor": "#E8E8E8",
+            "playerHexColor": "#E8C46A",
+            "typeOut": true,
+            "typeCharsPerSecond": 90,
+            "limit": 500,
+            "screenSpace": true,
+            "history": []
+          }
+        },
+        {
+          "className": "userScripts.macbeth.MacbethGame",
+          "data": {}
+        }
+      ]
+    },
+    {
+      "x": 0,
+      "y": 0,
+      "Name": "Room",
+      "renderLayer": 0,
+      "active": true,
+      "keepOnLoad": false,
+      "children": [],
+      "scripts": [
+        {
+          "className": "components.RoomComponent",
+          "data": {
+            "roomName": "10",
+            "north": "",
+            "south": "",
+            "east": "9",
+            "west": "",
+            "description": "You are in the kitchen. Looking out into the cafeteria, you see students reaching for Pepto-Bismol while trying to stomach the latest version of the Chef\u0027s Surprise. You see the Chef as he finishes dumping fresh meat into his 50-quart stewing pot. You hear the Chef muttering to himself, \"Prepared properly, cat tastes much like chicken...\"",
+            "firstVisitText": "",
+            "laterVisitText": ""
+          }
+        }
+      ]
+    },
+    {
+      "x": 16,
+      "y": 16,
+      "Name": "Backdrop",
+      "renderLayer": 0,
+      "active": true,
+      "keepOnLoad": false,
+      "children": [],
+      "scripts": [
+        {
+          "className": "components.UIShapeComponent",
+          "data": {
+            "screenSpace": false,
+            "width": 280,
+            "height": 250,
+            "offsetX": 0,
+            "offsetY": 0,
+            "hexColor": "#3A3A3A",
+            "isOval": false
+          }
+        }
+      ]
+    },
+    {
+      "x": 26,
+      "y": 38,
+      "Name": "RoomTitle",
+      "renderLayer": 0,
+      "active": true,
+      "keepOnLoad": false,
+      "children": [],
+      "scripts": [
+        {
+          "className": "components.UILabelComponent",
+          "data": {
+            "screenSpace": true,
+            "targetText": "The Dormitory Kitchen",
+            "fontSize": 16,
+            "offsetX": 0,
+            "offsetY": 0,
+            "fontName": "Monospaced",
+            "hexColor": "#E8C46A"
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -209,7 +209,12 @@ public class TestRunner {
             System.err.println("ERROR: TestWorld failed to run: " + e.getMessage());
             totalFailed++;
         }
-        // story-rpg tests end
+        try {
+            runTest("TestMacbethSample", TestMacbethSample.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestMacbethSample failed to run: " + e.getMessage());
+            totalFailed++;
+        }
 
         try {
             runTest("TestInput", TestInput.class, filter);

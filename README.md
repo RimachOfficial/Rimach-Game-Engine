@@ -25,6 +25,10 @@ The 1.0 engine is single-player and built to be event-driven: threads sleep unti
 </div>
 
 **What you get today:**
+ - Story games: a story log that keeps what the game said and what the player typed (`UIStoryLogComponent`), a typed input box with suggestions, Tab completion and colour-coded words (`UITextInputComponent`), and one command system behind typing and clicking (`CommandProcessor`, `CommandButton`), including asking the player questions
+ - Text adventures: rooms are scenes (`RoomComponent`) linked by a `WorldComponent` hub that keeps items, inventory, visited rooms and game variables, and gives you go, look, take, drop and inventory
+ - Save games: `GameSave.save("name", player)`, `GameSave.load(player)` and `GameSave.hasSave(player)`, separate from scene files
+ - Objects that survive scene loads, like Unity's `DontDestroyOnLoad` (Keep on Load), for the story's hub, music or a HUD
  - Text and story UI: `UIChatBoxComponent` story boxes with word wrap and a typewriter effect (`say(text)`), `UILabelComponent` text, `UIButtonComponent` choices, and screen-space UI that keeps working while the game is paused
  - Scenes as chapters: switch scenes during play with `SceneLoader`, and drive a story or day clock with `ITimeProvider`
  - Visual editor: scene hierarchy, drag-and-drop positioning, zoom/pan camera, gizmos, undo/redo
@@ -34,7 +38,7 @@ The 1.0 engine is single-player and built to be event-driven: threads sleep unti
  - Readable saves: whole scenes, including hierarchy and script state, are stored as JSON
  - 2D scene rendering: camera, tilemaps, particles, lighting and layers for the world around the text
 
-**Planned, not built yet:** a dialogue and branching-choice system and a player save-game system. Today you build these in your own scripts on top of the components above.
+**Planned, not built yet:** a dialogue-tree system with branching conversations, and editing the World's room and item lists in the inspector.
 ---
 
 <div align="center">
@@ -71,6 +75,16 @@ cd Rimach-Game-Engine
 | **Run the editor** | `./run.sh` |
 
 > **Windows users:** Run these commands in Git Bash, which comes with Git for Windows.
+
+### Sample: a Macbeth text adventure
+
+**In the Middle, a Cauldron Boiling** is a ten-room text adventure on main that uses the story pieces: rooms as scenes, a kept World hub, typed and clicked commands, a story log, save games, a name prompt and particles for the big moments. Bring the witches their five ingredients:
+
+```bash
+./samples/macbeth/play.sh
+```
+
+See [samples/macbeth/README.md](samples/macbeth/README.md) for the map and how it is built.
 
 ### Showcase: Last Light
 
@@ -112,7 +126,9 @@ src/
 │   ├── pathfinding/          # AStarSolver, FlowField
 │   ├── particles/            # ParticleSimulator, ParticleRenderer, snapshot system
 │   ├── scene/                # SceneSerializer, CrossReferenceResolver, NameResolver
-│   └── commands/             # Undo/redo command pattern (10 commands)
+│   ├── story/                # StoryLog, LogLayout, input assist, commands (story/command/)
+│   ├── save/                 # GameSave: save and load script fields of game objects
+│   └── commands/             # Undo/redo command pattern
 ├── components/           # Native built-in components
 │   ├── SpriteComponent.java       # Textured sprite rendering
 │   ├── AnimationComponent.java    # Frame-based sprite animation
@@ -127,6 +143,12 @@ src/
 │   ├── UIButtonComponent.java     # Interactive button
 │   ├── UIChatBoxComponent.java    # Scrollable chat box
 │   ├── UIColliderComponent.java   # AABB collider with debug viz
+│   ├── UIStoryLogComponent.java   # Story so far, typed out, scrollable, savable
+│   ├── UITextInputComponent.java  # Typed input with suggestions and colours
+│   ├── CommandProcessor.java      # Runs typed and clicked commands
+│   ├── CommandButton.java         # A button that runs a command
+│   ├── WorldComponent.java        # Text adventure hub: rooms, items, variables
+│   ├── RoomComponent.java         # A scene's room: exits and descriptions
 │   └── FollowParentTransform.java # Child transform inheritance
 ├── main/                # Editor UI (Swing) + launchers
 │   ├── Main.java               # Editor entry point
@@ -140,7 +162,7 @@ src/
 │   ├── SettingsManager.java    # Persisted settings
 │   ├── TilemapEditorDialog.java / SpriteSheetEditorDialog.java  # Asset tools
 │   └── inspector/              # Dynamic field UI + ScriptCompiler
-├── userScripts/         # User-authored scripts (hot-reloadable)
+├── userScripts/         # User-authored scripts (hot-reloadable); macbeth/ is the sample's
 └── testScripts/         # Unit tests + performance benchmarks
 ```
 
@@ -218,6 +240,9 @@ UILabelComponent label = GameObject.FindComponent("Score Display", UILabelCompon
 | **ParallelDispatcher** | Multi-threaded update phases for scripts written to run in parallel (opt-in; play mode updates on one thread) |
 | **GameLoop** | Fixed 60 Hz loop with FPS tracking and rolling tick profiling (min/max/avg, slow-tick warnings). Between frames the thread sleeps through a `FramePacer`: **parkNanos** (tick rate) or **VSync** (display rate), chosen in **File → Preferences → Frame Pacing** and exported with the game |
 | **DebugOverlay / FpsTracker** | Runtime diagnostics |
+| **Story** | `StoryLog` + `UIStoryLogComponent`, `UITextInputComponent`, `CommandProcessor` (verbs, synonyms, shortcuts, suggestions, `ask`), `WorldComponent` + `RoomComponent` for text adventures |
+| **GameSave** | Script-level save games by object name, one JSON file per slot, written by a writer thread that sleeps until there is work |
+| **Keep on Load** | Top-level objects carried into every scene loaded during play |
 
 ---
 
@@ -233,6 +258,7 @@ See **[Architecture](docs/ARCHITECTURE.md)** for how the systems fit together, a
 - Play mode workflow & hot-reloading
 - Best practices & common pitfalls
 - Built-in utilities (easing, screen shake, timers, object pooling, pathfinding, particles, lighting)
+- Story games: save games, typed input, the story log, commands, rooms and the World
 
 Also see the **[Development Log](docs/Rimach%20Engine%20Development.md)** for the full technical history. Networking was taken out of the 1.0 engine; the old client-server code is kept on the `networking` branch.
 

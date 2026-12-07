@@ -247,6 +247,11 @@ The engine utilizes a **Component-Based Architecture** driven by a master game l
 *   **The Solution:** Removed `engine/net`, `GameConfig`, the `--server`/`--connect` modes of `StandalonePlayer`, the editor's server and client buttons, `run_server.sh`/`run_client.sh`, and the networking reports. A script is now simply the authority over the state it changes. A player placed by hand is marked with the new `PlayerTag` component instead of `NetworkIdentity.isLocalPlayer`. `TestSinglePlayerCore` keeps the core free of networking.
 *   **Kept for later:** the full networking code is on the `networking` branch. If multiplayer returns, it should come back as an opt-in module built on events (choices and story events) rather than 20 Hz world snapshots.
 
+### 26. Story Games: Typed Commands, Story Log, World and Save Games
+*   **The Problem:** Main still couldn't make a story game like a classic text adventure. The player couldn't type, the story box forgot everything it said, there was no model of rooms, items or variables, a scene load threw away the story's UI and state, and a game couldn't save the player's progress.
+*   **The Solution:** Decoupled pieces, each with its own tests: **Keep on Load** (Unity's `DontDestroyOnLoad`), **`GameSave`** (`save("name", player)`, `load(player)`, `hasSave(player)`, one JSON file per slot, written by a sleeping writer thread), **`UITextInputComponent`** (typed line with history, Tab completion, colour-coded words), **`UIStoryLogComponent`** (narrator and player lines, typed out, scrollback, saved through `GameSave`), **`CommandProcessor`** and **`CommandButton`** (one command path for typing and clicking, synonyms, shortcuts, suggestions, `ask` for questions), and **`WorldComponent`** + **`RoomComponent`** (rooms are scenes; the kept World keeps items, visits and variables and gives go, look, take, drop and inventory).
+*   **The Proof:** the Macbeth adventure sample (`samples/macbeth`), ten rooms from a classic programming assignment, played through by `TestMacbethSample`.
+
 ---
 
 ## Resolved Limitations

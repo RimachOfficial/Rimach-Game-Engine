@@ -89,3 +89,6 @@ REFACTORING_AUDIT_REPORT.md
 
 # Player save games (GameSave)
 saves/
+
+# Sample games keep their scenes in git
+!samples/**/*_scene.json

@@ -1243,7 +1243,7 @@ obj.isActive();         // Check if active
 
 ## 10. Story Games
 
-The pieces for text-based, story-driven RPGs. Each one works on its own, so a game uses only what it needs.
+The pieces for text-based, story-driven RPGs. Each one works on its own, so a game uses only what it needs. The Macbeth adventure in [samples/macbeth](../samples/macbeth/README.md) uses all of them; run it with `./samples/macbeth/play.sh`.
 
 ### Save Games (GameSave)
 
