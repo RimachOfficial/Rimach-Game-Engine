@@ -179,6 +179,13 @@ public class TestRunner {
             System.err.println("ERROR: TestKeepOnLoad failed to run: " + e.getMessage());
             totalFailed++;
         }
+        try {
+            runTest("TestGameSave", TestGameSave.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestGameSave failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+        // story-rpg tests end
 
         try {
             runTest("TestInput", TestInput.class, filter);

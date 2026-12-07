@@ -17,6 +17,7 @@ For how the systems connect internally and the main flows, see **[ARCHITECTURE.m
 7. [Play Mode Workflow](#7-play-mode-workflow)
 8. [Best Practices & Common Patterns](#8-best-practices--common-patterns)
 9. [Built-in Engine Utilities](#9-built-in-engine-utilities)
+10. [Story Games](#10-story-games)
 
 ---
 
@@ -1237,3 +1238,38 @@ The `active` field on `GameObject` (`boolean`, default `true`) is used by `Objec
 obj.setActive(false);   // Mark as inactive (pooled)
 obj.isActive();         // Check if active
 ```
+
+---
+
+## 10. Story Games
+
+The pieces for text-based, story-driven RPGs. Each one works on its own, so a game uses only what it needs.
+
+### Save Games (GameSave)
+
+`engine.save.GameSave` saves the state of game objects from your scripts. It is the player's save game, separate from the scene files the editor writes.
+
+```java
+// The player typed a name and confirmed it
+GameSave.save("name", player);        // saves the field "name" of the player's script
+
+// A game manager, when the game opens
+if (GameSave.hasSave(player)) {
+    GameSave.load(player);            // writes every saved field back into the player's scripts
+}
+```
+
+| Call | What it does |
+|---|---|
+| `save("field", obj)` | Saves one field from the first script on `obj` that has it. Returns `false` if none has. |
+| `save(obj)` | Saves every field of every script on `obj`. |
+| `load(obj)` | Writes the saved values back. Returns `false` if nothing is saved for `obj`. |
+| `hasSave(obj)` | Whether anything is saved for `obj`. |
+| `delete(obj)` | Forgets `obj`'s save. |
+| `useSlot("slot2")` | Switches save slot (default `save`). |
+| `flush()` | Waits until every save is on disk, for example before quitting. |
+
+- Objects are matched by name, and fields by script class and field name, so a freshly loaded scene can load its objects back.
+- Any non-static, non-transient field can be saved, as long as Gson can write and read its type: strings, numbers, booleans, lists, maps and simple classes of those. Mark runtime-only fields `transient`.
+- A script that needs to rebuild something after a load implements `engine.save.LoadListener` (`onLoaded()`).
+- Each slot is one JSON file, `saves/<slot>.json` in the game's folder. It is read once, on first use. Every save hands the write to one background thread that sleeps until there is something to write; the file is written to a temp file and renamed, so a crash never leaves half a save. A file that can't be read is treated as an empty slot.
