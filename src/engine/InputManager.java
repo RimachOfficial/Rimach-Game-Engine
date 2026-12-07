@@ -24,7 +24,17 @@ import java.util.Set;
  * }</pre>
  * </p>
  */
-public class InputManager implements KeyListener, MouseListener, MouseMotionListener {
+public class InputManager implements KeyListener, MouseListener, MouseMotionListener, MouseWheelListener {
+
+    /**
+     * One step of typing, in the order it happened: a printable character
+     * ({@code ch != 0}), or a key press ({@code ch == 0}, {@code keyCode} set),
+     * auto-repeats included, for editing keys like Backspace and the arrows.
+     */
+    public record TextEvent(char ch, int keyCode) {
+        /** @return {@code true} for a typed character, {@code false} for a key press */
+        public boolean isChar() { return ch != 0; }
+    }
     
     // Keys and buttons held right now. Swing's thread writes them, the game loop reads them.
     private final Set<Integer> pressedKeys = ConcurrentHashMap.newKeySet();
@@ -37,6 +47,15 @@ public class InputManager implements KeyListener, MouseListener, MouseMotionList
     private Set<Integer> buttonsPressedSinceFrame = new HashSet<>();
     private volatile Set<Integer> keysPressedThisFrame = Collections.emptySet();
     private volatile Set<Integer> buttonsPressedThisFrame = Collections.emptySet();
+
+    /** Typing kept between frames at most; nothing is lost at human speed, and nothing piles up while no game runs. */
+    private static final int MAX_TEXT_EVENTS = 256;
+
+    // Typing and wheel since the last frame, and what the current frame reports
+    private java.util.List<TextEvent> textSinceFrame = new java.util.ArrayList<>();
+    private volatile java.util.List<TextEvent> textThisFrame = Collections.emptyList();
+    private int wheelSinceFrame = 0;
+    private volatile int wheelThisFrame = 0;
     
     // Track mouse position
     private int mouseX = 0;
@@ -99,7 +118,39 @@ public class InputManager implements KeyListener, MouseListener, MouseMotionList
                 ? Collections.emptySet() : buttonsPressedSinceFrame;
             if (!keysPressedSinceFrame.isEmpty()) keysPressedSinceFrame = new HashSet<>();
             if (!buttonsPressedSinceFrame.isEmpty()) buttonsPressedSinceFrame = new HashSet<>();
+            textThisFrame = textSinceFrame.isEmpty()
+                ? Collections.emptyList() : Collections.unmodifiableList(textSinceFrame);
+            if (!textSinceFrame.isEmpty()) textSinceFrame = new java.util.ArrayList<>();
+            wheelThisFrame = wheelSinceFrame;
+            wheelSinceFrame = 0;
         }
+    }
+
+    /**
+     * @return what was typed since the last frame began, characters and key
+     *         presses (with auto-repeat) in the order they happened
+     */
+    public java.util.List<TextEvent> textEvents() {
+        return textThisFrame;
+    }
+
+    /** @return the printable characters typed since the last frame began, in order */
+    public String typedText() {
+        StringBuilder sb = new StringBuilder();
+        for (TextEvent e : textThisFrame) if (e.isChar()) sb.append(e.ch());
+        return sb.toString();
+    }
+
+    /** @return every key press since the last frame began, auto-repeats included, in order */
+    public java.util.List<Integer> editKeys() {
+        java.util.List<Integer> keys = new java.util.ArrayList<>();
+        for (TextEvent e : textThisFrame) if (!e.isChar()) keys.add(e.keyCode());
+        return keys;
+    }
+
+    /** @return mouse wheel notches since the last frame began (positive = towards the user) */
+    public int wheelRotation() {
+        return wheelThisFrame;
     }
 
     public int getMouseX() { return mouseX; }
@@ -138,9 +189,11 @@ public class InputManager implements KeyListener, MouseListener, MouseMotionList
 
     @Override
     public void keyPressed(KeyEvent e) {
-        // Auto-repeat sends more presses while held; only the first one is a press
-        if (pressedKeys.add(e.getKeyCode())) {
-            synchronized (frameLock) {
+        synchronized (frameLock) {
+            // Text editing sees every press, auto-repeats too (a held Backspace keeps deleting)
+            if (textSinceFrame.size() < MAX_TEXT_EVENTS) textSinceFrame.add(new TextEvent((char) 0, e.getKeyCode()));
+            // Auto-repeat sends more presses while held; for games only the first one is a press
+            if (pressedKeys.add(e.getKeyCode())) {
                 keysPressedSinceFrame.add(e.getKeyCode());
             }
         }
@@ -150,7 +203,20 @@ public class InputManager implements KeyListener, MouseListener, MouseMotionList
     public void keyReleased(KeyEvent e) { pressedKeys.remove(e.getKeyCode()); }
 
     @Override
-    public void keyTyped(KeyEvent e) { /* Not needed for raw input */ }
+    public void keyTyped(KeyEvent e) {
+        char c = e.getKeyChar();
+        if (c == KeyEvent.CHAR_UNDEFINED || c < 0x20 || c == 0x7F) return;   // Enter, Tab, Backspace... are keys
+        synchronized (frameLock) {
+            if (textSinceFrame.size() < MAX_TEXT_EVENTS) textSinceFrame.add(new TextEvent(c, KeyEvent.VK_UNDEFINED));
+        }
+    }
+
+    @Override
+    public void mouseWheelMoved(MouseWheelEvent e) {
+        synchronized (frameLock) {
+            wheelSinceFrame += e.getWheelRotation();
+        }
+    }
 
     @Override
     public void mousePressed(MouseEvent e) {

@@ -274,6 +274,8 @@ public class StandalonePlayer {
             setPreferredSize(new Dimension(DEFAULT_WIDTH, DEFAULT_HEIGHT));
 
             addKeyListener(inputManager);
+            addMouseWheelListener(inputManager);
+            setFocusTraversalKeysEnabled(false);   // Tab reaches the game (text input completion)
 
             // Wrap mouse listeners to convert screen coords → game coords
             addMouseListener(wrapMouseListener(inputManager));

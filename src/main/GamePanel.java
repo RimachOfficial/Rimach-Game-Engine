@@ -248,6 +248,8 @@ public class GamePanel extends JPanel {
         editorToolbar.add(fpsLabel);
 
         this.addKeyListener(inputManager);
+        this.addMouseWheelListener(inputManager);
+        this.setFocusTraversalKeysEnabled(false);   // Tab reaches the game (text input completion)
 
         // Wrap mouse listeners to convert screen coords → game coords before forwarding
         this.addMouseListener(wrapMouseListener(inputManager));

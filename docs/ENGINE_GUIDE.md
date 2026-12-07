@@ -1273,3 +1273,16 @@ if (GameSave.hasSave(player)) {
 - Any non-static, non-transient field can be saved, as long as Gson can write and read its type: strings, numbers, booleans, lists, maps and simple classes of those. Mark runtime-only fields `transient`.
 - A script that needs to rebuild something after a load implements `engine.save.LoadListener` (`onLoaded()`).
 - Each slot is one JSON file, `saves/<slot>.json` in the game's folder. It is read once, on first use. Every save hands the write to one background thread that sleeps until there is something to write; the file is written to a temp file and renamed, so a crash never leaves half a save. A file that can't be read is treated as an empty slot.
+
+### Typed Input (UITextInputComponent)
+
+A one-line text box the player types into. Printable keys insert at the caret; Backspace, Delete, Left, Right, Home and End edit (held keys repeat); Up and Down bring back earlier lines; Enter submits; Tab takes the top suggestion.
+
+```java
+UITextInputComponent box = obj.GetComponent(UITextInputComponent.class);
+box.addSubmitListener(line -> story.narrate("You said: " + line));
+```
+
+On its own it is a plain text field, for questions like "What is your name?". Give it an `engine.story.InputAssist` (a `CommandProcessor` does this itself) and it lists suggestions under the box, shows the rest of the top suggestion in grey after the caret, and colours each word by its `WordKind`: green for a verb, blue for an object the verb understands, red for a word the game doesn't know. Turn `focused` off while something else needs the keyboard.
+
+The input manager collects what the box needs once per frame, like key presses: `textEvents()` (characters and key presses with auto-repeat, in order), `typedText()`, `editKeys()` and `wheelRotation()` for the mouse wheel. Tab is delivered to the game instead of moving focus between Swing components.
