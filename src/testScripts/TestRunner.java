@@ -262,6 +262,13 @@ public class TestRunner {
             totalFailed++;
         }
 
+        try {
+            runTest("TestEngineVersion", TestEngineVersion.class, filter);
+        } catch (Exception e) {
+            System.err.println("ERROR: TestEngineVersion failed to run: " + e.getMessage());
+            totalFailed++;
+        }
+
         // Print all collected results
         for (String line : allResults) {
             System.out.println(line);

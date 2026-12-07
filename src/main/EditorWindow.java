@@ -32,7 +32,7 @@ public final class EditorWindow {
     private JSplitPane rightSplit;
 
     public EditorWindow() {
-        this.window = new JFrame("Rimach Engine");
+        this.window = new JFrame(engine.EngineVersion.title());
         this.gp = new GamePanel();
         this.fspl = new FileSystemPanel();
         this.objpl = Main.objpl;

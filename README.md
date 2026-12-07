@@ -4,6 +4,7 @@
 
 **A Java engine and visual editor for text-based, story-driven RPGs: games that read like a terminal adventure but give the player far more control than a command prompt.**
 
+[![Release](https://img.shields.io/badge/Release-1.0.0-green.svg)](https://github.com/RimachOfficial/Rimach-Game-Engine/releases)
 [![Java Version](https://img.shields.io/badge/Java-17%2B-blue?logo=java)](https://openjdk.org/projects/jdk/17/)
 [![License](https://img.shields.io/badge/License-Proprietary-red.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/RimachOfficial/Rimach-Game-Engine?style=social)](https://github.com/RimachOfficial/Rimach-Game-Engine)

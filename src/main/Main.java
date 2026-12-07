@@ -162,7 +162,7 @@ public class Main {
     // ==========================================
 
     private static void initializeWindow() {
-        window = new JFrame("Rimach Engine");
+        window = new JFrame(engine.EngineVersion.title());
         window.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
         window.setResizable(true); 
         window.addWindowListener(new java.awt.event.WindowAdapter() {
@@ -627,7 +627,7 @@ public class Main {
         pwp.showObject(null);
 
         // Update the window title to reflect the loaded scene name
-        window.setTitle("Rimach Engine - " + activeScene.getName());
+        window.setTitle(engine.EngineVersion.title(activeScene.getName()));
     }
 
     public static JTabbedPane getViewportTabs() {
