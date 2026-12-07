@@ -54,6 +54,7 @@ public class CommandProcessor implements ScriptObject, InputAssist, CommandConte
     private transient Map<UITextInputComponent, Boolean> wiredInputs;
     private transient GameObject owner;
     private transient boolean wiredOnce;
+    private transient java.util.function.Consumer<String> pendingAnswer;
 
     private void init() {
         if (commands != null) return;
@@ -142,6 +143,33 @@ public class CommandProcessor implements ScriptObject, InputAssist, CommandConte
     }
 
     // ==========================================
+    // ASKING
+    // ==========================================
+
+    /**
+     * Asks the player something: says {@code question}, and the next line
+     * entered goes to {@code answer} as typed instead of running as a
+     * command. While the question waits, the input box gets no command
+     * suggestions or colours. The answer may ask the next question.
+     *
+     * <pre>{@code
+     * commands.ask("What is thy name?", name ->
+     *     commands.ask("Thou art " + name + "? (yes/no)", yes -> { ... }));
+     * }</pre>
+     */
+    public void ask(String question, java.util.function.Consumer<String> answer) {
+        init();
+        if (question != null && !question.isBlank()) say(question);
+        pendingAnswer = answer;
+        notifyChanged();
+    }
+
+    /** @return {@code true} while a question waits for its answer */
+    public boolean isAsking() {
+        return pendingAnswer != null;
+    }
+
+    // ==========================================
     // RUNNING
     // ==========================================
 
@@ -156,6 +184,17 @@ public class CommandProcessor implements ScriptObject, InputAssist, CommandConte
         if (input == null || input.isBlank()) return;
         UIStoryLogComponent log = find(UIStoryLogComponent.class);
         if (log != null) log.log().player(input.trim());
+        if (pendingAnswer != null) {
+            java.util.function.Consumer<String> answer = pendingAnswer;
+            pendingAnswer = null;
+            try {
+                answer.accept(input.trim());
+            } catch (RuntimeException e) {
+                EngineLog.info("[CommandProcessor] The answer failed: " + e);
+            }
+            notifyChanged();
+            return;
+        }
         CommandParser.Result result = parser.parse(input, this);
         if (!result.ok()) {
             say(result.error());
@@ -174,6 +213,7 @@ public class CommandProcessor implements ScriptObject, InputAssist, CommandConte
     /** @return {@code true} if the line parses and its command can run now */
     public boolean canRun(String input) {
         init();
+        if (pendingAnswer != null) return false;
         CommandParser.Result result = parser.parse(input, this);
         return result.ok() && result.command().command().canRun(result.command(), this);
     }
@@ -248,6 +288,7 @@ public class CommandProcessor implements ScriptObject, InputAssist, CommandConte
         String typed = text == null ? "" : text.replaceAll("^\\s+", "").toLowerCase().replaceAll("\\s+", " ");
         int space = typed.indexOf(' ');
         List<Suggestion> out = new ArrayList<>();
+        if (pendingAnswer != null) return out;   // a question waits: the answer is free text
         if (space < 0) {
             if (typed.isEmpty()) return out;
             Set<String> words = new TreeSet<>();
@@ -276,7 +317,7 @@ public class CommandProcessor implements ScriptObject, InputAssist, CommandConte
     public List<WordSpan> classify(String text) {
         init();
         List<WordSpan> spans = new ArrayList<>();
-        if (text == null) return spans;
+        if (text == null || pendingAnswer != null) return spans;
         List<int[]> words = new ArrayList<>();
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\S+").matcher(text);
         while (m.find()) words.add(new int[] { m.start(), m.end() });

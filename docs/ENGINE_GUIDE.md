@@ -1330,6 +1330,18 @@ commands.addCommandListener(cmd -> score.onCommand(cmd));            // game rul
 - Case and extra spaces don't matter. Object words go through the vocabulary, so "frog", "toe" and "toe of frog" can be one object.
 - Replies when a line doesn't run: `I don't understand that.` (unknown verb), `Take what?` (missing object; override `missingObjectReply`, e.g. `Go where?`), `I don't know what "xyzzy" is.` (unknown word) and `You can't take that.` (known but doesn't fit now; override `unfitObjectReply`).
 - When play starts or a scene loads, the processor helps every input box in the scene: verbs complete from their first letters, objects after the verb, and words are coloured (verb, object that fits, unknown). A word still being typed that could become a known word stays plain.
+- `ask(question, answer)` asks the player something. The question goes into the story, and the next line entered goes to `answer` as typed instead of running as a command (no suggestions or colours meanwhile). An answer can ask the next question, which is how a name prompt with a confirmation is built:
+
+```java
+commands.ask("What is thy name, mortal?", name ->
+    commands.ask("Thou art " + name + "? (yes/no)", yes -> {
+        if (yes.toLowerCase().startsWith("y")) {
+            profile.name = name;
+            GameSave.save("name", player);
+        }
+    }));
+```
+
 - `CommandButton` sits next to a `UIButtonComponent` and runs its `command` text on a click, as if typed. With `hideWhenUnavailable` the button hides while `canRun(command)` is false, so an exit button only shows in rooms that have that exit. It re-checks when the processor reports a change (after each command and each scene load, or `notifyChanged()`), never per frame.
 
 ### Rooms and the World (WorldComponent, RoomComponent)
@@ -1356,6 +1368,8 @@ world.addRoom("cave", "scenes/macbeth/room1_scene.json");
 world.startRoom = "cave";
 world.addItem("eye", "an eye of newt", "There is a poster of Newt on the wall.", "georgia", "eye of newt", "newt");
 ```
+
+An item shows its `roomText` while it lies in a room, or its `initialText` (if set) until it is first picked up, like Inform's "initial appearance": the eye is part of a poster until you take it, and just an eye lying on the floor after you drop it. `isMoved(item)` tells whether it has been picked up.
 
 When play starts in a room scene, the player is in that room; in a scene without a room, the World loads `startRoom`. Walking through an exit asks `SceneLoader` for the next room's scene; when it arrives, the World describes it (description, then first-visit or later text, then what lies here) and tells `WorldListener`s.
 

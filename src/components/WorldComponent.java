@@ -50,6 +50,8 @@ public class WorldComponent implements ScriptObject, PlayStartListener, SceneLoa
         public String title = "";
         /** Shown in a room's description while it lies there. */
         public String roomText = "";
+        /** Shown instead of {@link #roomText} until the item is first picked up (empty: use roomText). */
+        public String initialText = "";
         /** Where it lies when the game starts. */
         public String startRoom = "";
         /** Other words the player can use for it, like "eye of newt". */
@@ -74,6 +76,8 @@ public class WorldComponent implements ScriptObject, PlayStartListener, SceneLoa
     public HashMap<String, String> itemPlaces = new HashMap<>();
     public ArrayList<String> visited = new ArrayList<>();
     public HashMap<String, String> variables = new HashMap<>();
+    /** Items that have been picked up at least once. */
+    public ArrayList<String> movedItems = new ArrayList<>();
 
     private transient List<WorldListener> listeners;
     private transient boolean placed;
@@ -190,6 +194,7 @@ public class WorldComponent implements ScriptObject, PlayStartListener, SceneLoa
     public boolean take(String item) {
         if (!itemsIn(currentRoom).contains(item)) return false;
         itemPlaces.put(item, CARRIED);
+        if (!movedItems.contains(item)) movedItems.add(item);
         for (WorldListener l : listeners()) l.itemTaken(item);
         return true;
     }
@@ -200,6 +205,11 @@ public class WorldComponent implements ScriptObject, PlayStartListener, SceneLoa
         itemPlaces.put(item, currentRoom);
         for (WorldListener l : listeners()) l.itemDropped(item, currentRoom);
         return true;
+    }
+
+    /** @return {@code true} once the item has been picked up */
+    public boolean isMoved(String item) {
+        return movedItems.contains(item);
     }
 
     /** @return the item called {@code name}, or {@code null} */
@@ -261,7 +271,11 @@ public class WorldComponent implements ScriptObject, PlayStartListener, SceneLoa
             }
         }
         StringBuilder full = new StringBuilder(described);
-        for (String name : itemsIn(currentRoom)) appendParagraph(full, item(name).roomText);
+        for (String name : itemsIn(currentRoom)) {
+            Item it = item(name);
+            boolean initial = !isMoved(name) && it.initialText != null && !it.initialText.isBlank();
+            appendParagraph(full, initial ? it.initialText : it.roomText);
+        }
         return full.toString();
     }
 
@@ -329,6 +343,7 @@ public class WorldComponent implements ScriptObject, PlayStartListener, SceneLoa
         if (itemPlaces == null) itemPlaces = new HashMap<>();
         if (visited == null) visited = new ArrayList<>();
         if (variables == null) variables = new HashMap<>();
+        if (movedItems == null) movedItems = new ArrayList<>();
         for (Item it : items) itemPlaces.putIfAbsent(it.name, it.startRoom);
         placed = true;
     }

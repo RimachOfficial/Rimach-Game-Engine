@@ -65,6 +65,7 @@ public class TestWorld {
             testTheWorldSavesAndLoadsItsState();
             testBuiltInCommandsAndTheirReplies();
             testSuggestionsFollowTheRoom();
+            testItemsShowTheirInitialTextUntilMoved();
         } finally {
             SceneLoader.reset();
             GameSave.flush();
@@ -358,5 +359,19 @@ public class TestWorld {
         g.type("north");
         for (engine.story.Suggestion x : g.commands.suggest("take ")) s.add(x.label());
         check(s.equals(List.of("eye")), "Take suggests only what lies here: " + s);
+    }
+
+    private void testItemsShowTheirInitialTextUntilMoved() {
+        Game g = new Game("cave");
+        g.world.item("eye").initialText = "A poster of Newt hangs here, its large eyes watching you.";
+        g.type("north");
+        check(g.lastSaid().endsWith("A poster of Newt hangs here, its large eyes watching you.")
+            && !g.lastSaid().contains("stares at you"), "Until it is moved, an item shows its initial text: " + g.lastSaid());
+        check(!g.world.isMoved("eye"), "It hasn't moved");
+        g.type("take eye");
+        g.type("drop eye");
+        g.type("look");
+        check(g.world.isMoved("eye") && g.lastSaid().endsWith("A poster of Newt stares at you."),
+            "Once moved, it shows its room text: " + g.lastSaid());
     }
 }

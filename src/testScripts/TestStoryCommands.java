@@ -50,6 +50,9 @@ public class TestStoryCommands {
             testTheInputBoxIsWiredOnPlay();
             testAButtonSubmitsItsCommand();
             testAButtonHidesWhileItsCommandCannotRun();
+            testAskSendsTheNextLineToTheAnswer();
+            testAnAnswerCanAskAgain();
+            testWhileAskingTheBoxIsPlainText();
         } finally {
             EngineContext.initialize(new CollisionSystem(), previousScene);
             InputManager.setCurrent(previousInput);
@@ -320,5 +323,41 @@ public class TestStoryCommands {
         g.place.exits.remove("south");
         g.commands.notifyChanged();
         check(g.commands.changeListenerCount() == 0, "Its listener is removed from the processor");
+    }
+
+    private void testAskSendsTheNextLineToTheAnswer() {
+        Game g = new Game();
+        List<String> answers = new ArrayList<>();
+        g.commands.ask("What is thy name, mortal?", answers::add);
+        check(g.commands.isAsking(), "The processor is asking");
+        check("What is thy name, mortal?".equals(g.lastSaid()), "The question goes into the story");
+        g.commands.submit("Macbeth");
+        check(answers.equals(List.of("Macbeth")), "The next line is the answer, as typed");
+        check("Macbeth".equals(g.log.log().entries().get(1).text())
+            && g.log.log().entries().get(1).speaker() == StoryLog.Speaker.PLAYER, "The answer is the player's line");
+        check("What is thy name, mortal?".equals(g.lastSaid()), "It is not run as a command (no \"I don't understand\")");
+        check(!g.commands.isAsking(), "The question is answered");
+        g.commands.submit("look");
+        check(g.place.done.equals(List.of("look")), "The line after the answer is a command again");
+    }
+
+    private void testAnAnswerCanAskAgain() {
+        Game g = new Game();
+        List<String> saved = new ArrayList<>();
+        g.commands.ask("Name?", name -> g.commands.ask("Thou art " + name + "?", yes -> {
+            if (yes.equalsIgnoreCase("yes")) saved.add(name);
+        }));
+        g.commands.submit("Banquo");
+        check("Thou art Banquo?".equals(g.lastSaid()) && g.commands.isAsking(), "An answer can ask the next question");
+        g.commands.submit("yes");
+        check(saved.equals(List.of("Banquo")), "And the chain finishes with both answers");
+    }
+
+    private void testWhileAskingTheBoxIsPlainText() {
+        Game g = new Game();
+        g.commands.ask("Name?", a -> {});
+        check(g.commands.suggest("lo").isEmpty() && g.commands.classify("look").isEmpty(),
+            "While a question waits, typing isn't suggested or coloured as commands");
+        check(!g.commands.canRun("look"), "And command buttons can't run");
     }
 }
