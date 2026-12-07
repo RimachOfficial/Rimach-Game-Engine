@@ -92,6 +92,4 @@ dist/
 # junk
 # =========================================
 REFACTORING_AUDIT_REPORT.md
-# codebase-memory snapshot (regenerated locally by post-commit hook every commit)
-# Live index lives in ~/.cache/codebase-memory-mcp/ — no need to commit the artifact
 .codebase-memory/
