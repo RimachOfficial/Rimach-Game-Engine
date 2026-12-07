@@ -1,20 +1,18 @@
 # Story RPG support Implementation Plan
 
-> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
-
 **Goal:** Make main able to build a typed-and-clicked text adventure (the Macbeth adventure) out of decoupled engine components.
 
 **Architecture:** Models and services without drawing live in `engine.story`, `engine.story.command` and `engine.save`; components the editor attaches live in `components`. Objects marked keep-on-load (World, log, input box, buttons) ride along when `SceneLoader` swaps room scenes. Everything reacts to events or runs inside the frame that already runs; the only extra thread is the save writer, which sleeps on a queue.
 
 **Tech Stack:** Java 17, Swing/Java2D, Gson 2.14 (records supported), custom test runner `testScripts.TestRunner`.
 
-**Spec:** `docs/superpowers/specs/2026-12-07-story-rpg-design.md`
+**Spec:** `docs/design/story-rpg-design.md`
 
 ## Global Constraints
 
 - Java 17, Gson only, built by `./build.sh`, tested by `./build.sh --run-tests`; all 1378 existing checks keep passing.
 - TDD: each task's test class is written first and seen to fail (compile failure counts) before code.
-- Each task is one commit on main, author `Rimach <141048757+RimachOfficial@users.noreply.github.com>`, no AI attribution lines. Docs (README, docs/ENGINE_GUIDE.md, docs/ARCHITECTURE.md) updated in the task that lands the feature.
+- Each task is one commit on main, authored by Rimach. Docs (README, docs/ENGINE_GUIDE.md, docs/ARCHITECTURE.md) updated in the task that lands the feature.
 - No polling or busy-waiting; no new thread except the save writer.
 - New test classes are registered in `TestRunner.main` like the existing ones.
 

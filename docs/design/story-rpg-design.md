@@ -61,7 +61,7 @@ scripts, the engine is usable for this kind of story.
   current checks keep passing.
 - Strict TDD: each part's tests are written from this design first, seen to
   fail, then the code is written.
-- Work lands on main as Rimach, one commit per part, no AI attribution lines.
+- Work lands on main as one commit per part.
 - Public fields on components are what the inspector edits and what scene JSON
   stores; `transient` fields are runtime-only.
 
