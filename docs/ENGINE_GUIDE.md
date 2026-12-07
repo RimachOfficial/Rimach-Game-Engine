@@ -1331,3 +1331,46 @@ commands.addCommandListener(cmd -> score.onCommand(cmd));            // game rul
 - Replies when a line doesn't run: `I don't understand that.` (unknown verb), `Take what?` (missing object; override `missingObjectReply`, e.g. `Go where?`), `I don't know what "xyzzy" is.` (unknown word) and `You can't take that.` (known but doesn't fit now; override `unfitObjectReply`).
 - When play starts or a scene loads, the processor helps every input box in the scene: verbs complete from their first letters, objects after the verb, and words are coloured (verb, object that fits, unknown). A word still being typed that could become a known word stays plain.
 - `CommandButton` sits next to a `UIButtonComponent` and runs its `command` text on a click, as if typed. With `hideWhenUnavailable` the button hides while `canRun(command)` is false, so an exit button only shows in rooms that have that exit. It re-checks when the processor reports a change (after each command and each scene load, or `notifyChanged()`), never per frame.
+
+### Rooms and the World (WorldComponent, RoomComponent)
+
+For a text adventure, **rooms are scenes** and a `WorldComponent` is the hub that links them.
+
+**Set up a hub object** marked Keep on Load, with a `WorldComponent`, a `CommandProcessor`, a `UIStoryLogComponent` and, as its children, a `UITextInputComponent` and any `CommandButton`s. Put the same hub (as a prefab) in every room scene: during a playthrough the kept hub wins and the copy is dropped, and you can still press Play on any single room in the editor.
+
+**Each room scene** has an object with a `RoomComponent`:
+
+| Field | Meaning |
+|---|---|
+| `roomName` | The room's name, as the World and other rooms' exits call it |
+| `north`, `south`, `east`, `west` | The room each exit leads to; empty means no corridor. A one-way corridor is an exit on one side only. |
+| `description` | Shown every time the room is described |
+| `firstVisitText` | Added on the first visit |
+| `laterVisitText` | Added on later visits and on LOOK |
+
+**The World's rooms and items** are lists, set from a setup script (the inspector doesn't edit lists yet) or in the scene JSON:
+
+```java
+WorldComponent world = hub.GetComponent(WorldComponent.class);
+world.addRoom("cave", "scenes/macbeth/room1_scene.json");
+world.startRoom = "cave";
+world.addItem("eye", "an eye of newt", "There is a poster of Newt on the wall.", "georgia", "eye of newt", "newt");
+```
+
+When play starts in a room scene, the player is in that room; in a scene without a room, the World loads `startRoom`. Walking through an exit asks `SceneLoader` for the next room's scene; when it arrives, the World describes it (description, then first-visit or later text, then what lies here) and tells `WorldListener`s.
+
+The World gives the command processor: `go`/`move`/`walk` + `north`/`south`/`east`/`west` (and `n`, `s`, `e`, `w`, `north`... on their own), `look`/`l`, `take`/`get`, `drop` and `inventory`/`inv`/`i`. Their replies include `You can't go that way.`, `You don't see that here.`, `You aren't carrying that.` and `You are carrying nothing.` Suggestions follow the room: "go " offers only this room's exits, "take " only what lies here.
+
+| Runtime API | |
+|---|---|
+| `currentRoom()`, `goTo(room)`, `move(direction)`, `isVisited(room)` | Where the player is and walking |
+| `itemsIn(room)`, `inventory()`, `take(item)`, `drop(item)` | Items |
+| `set(key, value)`, `getString`, `getInt`, `getBool` | Game variables (flags, counters, names) |
+| `describeCurrentRoom()`, `say(text)` | Telling the story |
+| `addWorldListener(...)` | `roomEntered(room, firstVisit)`, `itemTaken(item)`, `itemDropped(item, room)` |
+
+**Text that depends on the game state** comes from scripts that implement `components.RoomDescriber`: each one in the playing scene gets the description and returns the text to use, for example adding "The poster is defaced." once `world.getBool("poster_defaced")`.
+
+**Game rules** (score, winning, a boss appearing) are scripts that listen to the World and the command processor. Because they react to events, the same pattern can fire a `ParticleEffectComponent` burst or a sound at the moment something happens.
+
+**Saving the game:** the World keeps its state in plain fields (`currentRoom`, `itemPlaces`, `visited`, `variables`), so `GameSave.save(hub)` saves the whole hub, story log included, and `GameSave.load(hub)` restores it and walks back into the saved room.

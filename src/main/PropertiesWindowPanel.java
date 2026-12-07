@@ -496,6 +496,8 @@ public class PropertiesWindowPanel extends JPanel {
             "UIStoryLogComponent",
             "CommandProcessor",
             "CommandButton",
+            "WorldComponent",
+            "RoomComponent",
             "UIShapeComponent",
             "UIColliderComponent",
             "CameraFollowComponent",
