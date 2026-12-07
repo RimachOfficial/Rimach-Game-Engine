@@ -86,9 +86,10 @@ public class TestEngineDesign {
         testBatcherKeepsDrawOrder();
         testInspectorAnnotations();
         testExecutionOrderWithinObject();
-        testNightManagerSharesTime();
+        testGlobalTimeIsShared();
         testClientAppliesServerTime();
         testShellScriptsWorkOnWindows();
+        testExportedGamePlaysItsOwnScene();
 
         results.add("Passed: " + passed + "/" + (passed + failed));
     }
@@ -341,19 +342,11 @@ public class TestEngineDesign {
 
         ScriptHooks.notifyPlayStopped(scene);
         check(probe.stopCalls == 1, "ScriptHooks tells scripts when play stops (even on inactive objects)");
-
-        check(new userScripts.SurvivalHUDScript() instanceof ScreenSpaceRenderer,
-            "SurvivalHUDScript draws through the ScreenSpaceRenderer hook");
-        check(new userScripts.EnemyAI() instanceof PlayStopListener,
-            "EnemyAI resets through the PlayStopListener hook");
     }
 
     private void testDebugStateDefault() {
         ScriptObject plain = new HudProbe();
         check(plain.debugState() == null, "ScriptObject.debugState() is null by default");
-        String enemyState = new userScripts.EnemyAI().debugState();
-        check(enemyState != null && enemyState.contains("aiState"),
-            "EnemyAI reports its aiState for server debug logs (got: " + enemyState + ")");
     }
 
     // ==========================================
@@ -863,24 +856,33 @@ public class TestEngineDesign {
     // INSPECTOR WIDGETS FROM ANNOTATIONS (not script names)
     // ==========================================
 
+    /** A script with inspector annotations, as a game would write it. */
+    public static class AnnotatedScript implements ScriptObject {
+        @engine.InspectorOptions({"TOP_LEFT", "TOP_RIGHT"})
+        public String anchor = "TOP_RIGHT";
+        @engine.InspectorRange(min = 0f, max = 3f, step = 0.01f)
+        public float hudScale = 1f;
+        @Override public void Update(GameObject parent) { }
+    }
+
     private void testInspectorAnnotations() {
         try {
-            java.lang.reflect.Field anchor = userScripts.SurvivalHUDScript.class.getField("anchor");
+            java.lang.reflect.Field anchor = AnnotatedScript.class.getField("anchor");
             engine.InspectorOptions opts = anchor.getAnnotation(engine.InspectorOptions.class);
             check(opts != null && java.util.Arrays.asList(opts.value()).contains("TOP_RIGHT"),
-                "A String field with @InspectorOptions gets a dropdown (SurvivalHUDScript.anchor)");
+                "A String field with @InspectorOptions gets a dropdown");
 
-            java.lang.reflect.Field scale = userScripts.SurvivalHUDScript.class.getField("hudScale");
+            java.lang.reflect.Field scale = AnnotatedScript.class.getField("hudScale");
             engine.InspectorRange range = scale.getAnnotation(engine.InspectorRange.class);
             check(range != null && range.min() == 0f && range.max() == 3f && range.step() == 0.01f,
-                "A float field with @InspectorRange gets a slider (SurvivalHUDScript.hudScale, 0 to 3)");
+                "A float field with @InspectorRange gets a slider (0 to 3)");
 
             check(anchor.getAnnotation(engine.InspectorOptions.class).annotationType()
                     .getAnnotation(java.lang.annotation.Retention.class).value()
                     == java.lang.annotation.RetentionPolicy.RUNTIME,
                 "Inspector annotations are visible at runtime");
         } catch (NoSuchFieldException e) {
-            check(false, "SurvivalHUDScript inspector fields exist: " + e.getMessage());
+            check(false, "Annotated inspector fields exist: " + e.getMessage());
         }
     }
 
@@ -930,49 +932,48 @@ public class TestEngineDesign {
     }
 
     // ==========================================
-    // DAY/NIGHT SYNC
+    // GLOBAL TIME SYNC
     // ==========================================
 
-    private static Scene sceneWithNestedNightManager(userScripts.NightManager nm) {
+    /** A game clock, as a game's day/night or story-time script would provide. */
+    public static class ClockScript implements ScriptObject, engine.ITimeProvider {
+        public float time;
+        @Override public float getTime() { return time; }
+        @Override public void setTime(float t) { time = t; }
+        @Override public void Update(GameObject parent) { }
+    }
+
+    private static Scene sceneWithNestedClock(ClockScript clock) {
         Scene scene = new Scene();
         GameObject root = new GameObject(0, 0, "Managers");
-        GameObject child = new GameObject(0, 0, "Night");
-        child.Add_Script(nm);
+        GameObject child = new GameObject(0, 0, "Clock");
+        child.Add_Script(clock);
         root.addChild(child);
         scene.Add_GameObjects(root);
         return scene;
     }
 
-    private void testNightManagerSharesTime() {
-        userScripts.NightManager server = new userScripts.NightManager();
-        userScripts.NightManager client = new userScripts.NightManager();
-        Scene serverScene = sceneWithNestedNightManager(server);
-        Scene clientScene = sceneWithNestedNightManager(client);
-        int[] lengths = {server.dayLength, server.warningLength, server.nightLength, server.recoveryLength};
+    private void testGlobalTimeIsShared() {
+        ClockScript server = new ClockScript();
+        ClockScript client = new ClockScript();
+        Scene serverScene = sceneWithNestedClock(server);
+        Scene clientScene = sceneWithNestedClock(client);
         boolean same = true;
-        for (int phase = 0; phase < 4; phase++) {
-            for (float left : new float[] {lengths[phase], lengths[phase] / 2f, 1f}) {
-                server.phase = phase;
-                server.timeLeft = left;
-                Float time = ScriptHooks.getGlobalTime(serverScene);
-                if (time == null) { same = false; continue; }
-                ScriptHooks.setGlobalTime(clientScene, time);
-                same &= client.phase == phase && Math.abs(client.timeLeft - left) < 0.05f
-                    && client.isNight == (phase == userScripts.NightManager.PHASE_NIGHT);
-            }
+        for (float t : new float[] {0f, 1f, 123.5f, 2299f}) {
+            server.time = t;
+            Float time = ScriptHooks.getGlobalTime(serverScene);
+            if (time == null) { same = false; continue; }
+            ScriptHooks.setGlobalTime(clientScene, time);
+            same &= Math.abs(client.time - t) < 0.05f;
         }
-        check(same, "The server's day/night time puts a client in the same phase with the same time left");
+        check(same, "The server's game time, found on a nested object, sets the client's clock to the same time");
         check(ScriptHooks.getGlobalTime(new Scene()) == null, "A scene without a clock has no global time");
     }
 
     private void testClientAppliesServerTime() {
-        userScripts.NightManager nm = new userScripts.NightManager();
-        Scene scene = sceneWithNestedNightManager(nm);
-        userScripts.NightManager source = new userScripts.NightManager();
-        source.phase = userScripts.NightManager.PHASE_NIGHT;
-        source.timeLeft = 100f;
-        Float time = ScriptHooks.getGlobalTime(sceneWithNestedNightManager(source));
-        if (time == null) { check(false, "NightManager provides the global time"); return; }
+        ClockScript clock = new ClockScript();
+        Scene scene = sceneWithNestedClock(clock);
+        final float time = 1234.5f;
 
         try (java.net.DatagramSocket socket = new java.net.DatagramSocket(0, java.net.InetAddress.getLoopbackAddress())) {
             Thread t = new Thread(() -> {
@@ -993,14 +994,14 @@ public class TestEngineDesign {
             boolean joined = client.connect("127.0.0.1", socket.getLocalPort());
             for (int i = 0; i < 100 && !client.hasServerDayNightTime(); i++) sleep(10);
             client.applyServerTimeToScene(scene);
-            check(joined && nm.isNight && Math.abs(nm.timeLeft - 100f) < 0.05f,
-                "A client follows the server's day/night time (phase " + nm.phase + ", " + nm.timeLeft + " s left)");
-            nm.timeLeft = 50f;
+            check(joined && Math.abs(clock.time - time) < 0.05f,
+                "A client follows the server's game time (" + clock.time + ")");
+            clock.time = 50f;
             client.applyServerTimeToScene(scene);
-            check(nm.timeLeft == 50f, "Each time update is applied once");
+            check(clock.time == 50f, "Each time update is applied once");
             client.disconnect();
         } catch (IOException e) {
-            check(false, "Client day/night time: " + e);
+            check(false, "Client game time: " + e);
         }
     }
 
@@ -1011,7 +1012,7 @@ public class TestEngineDesign {
     private void testShellScriptsWorkOnWindows() {
         List<String> hits = new ArrayList<>();
         Pattern fixedSeparator = Pattern.compile("(build/classes|CLASSES_DIR\\}?):");
-        for (String name : new String[] {"build.sh", "run.sh", "run_demo.sh", "run_server.sh", "run_client.sh", "export_game.sh"}) {
+        for (String name : new String[] {"build.sh", "run.sh", "run_server.sh", "run_client.sh", "export_game.sh"}) {
             try {
                 if (fixedSeparator.matcher(Files.readString(new File(name).toPath())).find()) hits.add(name);
             } catch (IOException e) {
@@ -1025,6 +1026,40 @@ public class TestEngineDesign {
                 "build.sh --test-only runs the tests");
         } catch (IOException e) {
             check(false, "build.sh: " + e);
+        }
+    }
+
+    // ==========================================
+    // EXPORTED GAMES
+    // ==========================================
+
+    /** An exported game started without --scene plays the scene that was bundled with it. */
+    private void testExportedGamePlaysItsOwnScene() {
+        try {
+            File app = Files.createTempDirectory("bundle_app").toFile();
+            File scenes = new File(app, "scenes");
+            scenes.mkdirs();
+            check(main.StandalonePlayer.defaultBundleScene(app).equals(new File(scenes, "scene.json").getPath()),
+                "A bundle without scenes falls back to scenes/scene.json");
+            new File(scenes, "village_scene.json").createNewFile();
+            new File(scenes, "intro_scene.json").createNewFile();
+            new File(scenes, "notes.txt").createNewFile();
+            check(main.StandalonePlayer.defaultBundleScene(app).equals(new File(scenes, "intro_scene.json").getPath()),
+                "A bundle plays its first *_scene.json (got " + main.StandalonePlayer.defaultBundleScene(app) + ")");
+            for (File f : scenes.listFiles()) f.delete();
+            scenes.delete();
+            app.delete();
+        } catch (IOException e) {
+            check(false, "Bundle scene: " + e);
+        }
+        try {
+            String export = Files.readString(new File("export_game.sh").toPath());
+            String dialog = Files.readString(new File("src/main/ExportDialog.java").toPath());
+            String player = Files.readString(new File("src/main/StandalonePlayer.java").toPath());
+            check(!export.contains("DEMO_scene") && !dialog.contains("DEMO_scene") && !player.contains("DEMO_scene"),
+                "Exporting doesn't expect a scene with a particular name");
+        } catch (IOException e) {
+            check(false, "Export sources: " + e);
         }
     }
 

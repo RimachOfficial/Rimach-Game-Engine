@@ -354,7 +354,7 @@ public class ServerNetworkManager {
      * <h3>Special handling for the Player template</h3>
      * The original "Player" GameObject (netId=0, isLocalPlayer=true) is a
      * client-side template that should NOT run on the server. All its synced
-     * components (PlayerController, CameraFollowComponent, etc.) are stripped
+     * components (player controllers, CameraFollowComponent, etc.) are stripped
      * since they require client infrastructure (InputManager, Camera) that
      * doesn't exist on the headless server. Only engine.net.* infrastructure
      * is preserved, then the GameObject is removed entirely from the scene.

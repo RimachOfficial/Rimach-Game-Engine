@@ -155,12 +155,10 @@ public class ExportDialog extends JDialog {
             return;
         }
 
+        java.util.Arrays.sort(files);
         for (File f : files) {
             sceneCombo.addItem(f.getName());
         }
-
-        // Select DEMO_scene.json if present
-        sceneCombo.setSelectedItem("DEMO_scene.json");
     }
 
     // ==========================================

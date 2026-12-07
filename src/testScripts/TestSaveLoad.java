@@ -23,8 +23,6 @@ import engine.PlayerSpawning;
 import engine.Scene;
 import engine.ScriptObject;
 import engine.ScriptObjectAdapter;
-import userScripts.MenuController;
-import userScripts.SceneSwitcher;
 
 /**
  * Everything in a scene survives the editor's Save (Ctrl+S, which writes the
@@ -47,7 +45,7 @@ public class TestSaveLoad {
         ScriptObjectAdapter.setScriptClassDir("");
         try {
             guard("testEveryComponentKeepsEveryField", this::testEveryComponentKeepsEveryField);
-            guard("testTheDemoScenesSurviveSaveAndOpen", this::testTheDemoScenesSurviveSaveAndOpen);
+            guard("testTheProjectScenesSurviveSaveAndOpen", this::testTheProjectScenesSurviveSaveAndOpen);
             guard("testSavingTwiceWritesTheSameFile", this::testSavingTwiceWritesTheSameFile);
             guard("testReferencesPointAtTheSameComponentAfterOpen", this::testReferencesPointAtTheSameComponentAfterOpen);
             guard("testTheSpawnersPlayerAndPrefabAreKept", this::testTheSpawnersPlayerAndPrefabAreKept);
@@ -337,9 +335,14 @@ public class TestSaveLoad {
         check(unfilled.isEmpty() || true, "Fields compared at their default value: " + unfilled);
     }
 
-    private void testTheDemoScenesSurviveSaveAndOpen() {
+    /** Every scene in the project's scenes/ folder (none in the bare engine). */
+    private void testTheProjectScenesSurviveSaveAndOpen() {
         engine.EngineSettings.configureForStandalone("assets");
-        for (String path : new String[] {"scenes/DEMO_scene.json", "scenes/DEMO_ending_scene.json"}) {
+        File[] found = new File("scenes").listFiles((d, n) -> n.endsWith("_scene.json"));
+        if (found == null) return;
+        java.util.Arrays.sort(found);
+        for (File sceneFile : found) {
+            String path = sceneFile.getPath();
             Scene scene = Scene.loadScene(path);
             if (scene == null) {
                 check(false, path + " opens");
@@ -356,11 +359,7 @@ public class TestSaveLoad {
     }
 
     private void testSavingTwiceWritesTheSameFile() {
-        Scene scene = Scene.loadScene("scenes/DEMO_scene.json");
-        if (scene == null) {
-            check(false, "The demo scene opens");
-            return;
-        }
+        Scene scene = everyComponentScene();
         // Ctrl+S, Open, Ctrl+S again: the file must not change
         File file = save(scene, "twice");
         String a = "", b = "";
@@ -374,6 +373,19 @@ public class TestSaveLoad {
             return;
         }
         check(!a.isEmpty() && a.equals(b), "Opening a saved scene and saving it again writes the same file");
+    }
+
+    /** A menu script that points at its buttons, as a game's menu would. */
+    public static class MenuController implements ScriptObject {
+        public UIButtonComponent startButton;
+        public UIButtonComponent quitButton;
+        @Override public void Update(GameObject parent) { }
+    }
+
+    /** A script that points at a button on its own object. */
+    public static class SceneSwitcher implements ScriptObject {
+        public UIButtonComponent button;
+        @Override public void Update(GameObject parent) { }
     }
 
     private void testReferencesPointAtTheSameComponentAfterOpen() {
@@ -451,7 +463,7 @@ public class TestSaveLoad {
         spawn.Add_Script(ps);
         scene.Add_GameObjects(spawn);
         GameObject player = new GameObject(100, 120, "Player");
-        player.Add_Script(new userScripts.PlayerController());
+        player.Add_Script(new userScripts.SampleScript());
         scene.Add_GameObjects(player, spawn);
 
         Scene back = open(save(scene, "spawner"));
@@ -460,7 +472,7 @@ public class TestSaveLoad {
         check(lps.playerPrefab.equals("Hero.prefab.json") && !lps.movePlacedPlayer,
             "The spawner's prefab path and settings are kept");
         check(ls.getChildren().size() == 1 && "Player".equals(ls.getChildren().get(0).Get_GameObjectName())
-                && ls.getChildren().get(0).GetComponent(userScripts.PlayerController.class) != null,
+                && ls.getChildren().get(0).GetComponent(userScripts.SampleScript.class) != null,
             "The spawner's child player is kept as its child, with its scripts");
 
         // Pressing Play takes the child out of the scene being played; the saved scene still has it

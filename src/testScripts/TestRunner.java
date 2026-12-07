@@ -187,12 +187,6 @@ public class TestRunner {
             totalFailed++;
         }
 
-        try {
-            runTest("TestShowcaseScripts", TestShowcaseScripts.class, filter);
-        } catch (Exception e) {
-            System.err.println("ERROR: TestShowcaseScripts failed to run: " + e.getMessage());
-            totalFailed++;
-        }
 
         try {
             runTest("TestSaveLoad", TestSaveLoad.class, filter);
@@ -203,12 +197,6 @@ public class TestRunner {
             totalFailed++;
         }
 
-        try {
-            runTest("TestDemoGame", TestDemoGame.class, filter);
-        } catch (Exception e) {
-            System.err.println("ERROR: TestDemoGame failed to run: " + e.getMessage());
-            totalFailed++;
-        }
 
         try {
             runTest("PerformanceBenchmark", PerformanceBenchmark.class, filter);

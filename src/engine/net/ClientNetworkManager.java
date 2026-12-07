@@ -517,7 +517,7 @@ public class ClientNetworkManager {
      * (netId >= THRESHOLD_PREASSIGNED) on the client.
      * <p>
      * Pre-assigned entities like enemies have server-running AI components
-     * (EnemyAI) that must NOT run their local Update/FixedUpdate on the client,
+     * (e.g. enemy AI) that must NOT run their local Update/FixedUpdate on the client,
      * because the server broadcasts their state via COMPONENT_STATE packets.
      * This call marks those synced components as remote proxies so they remain
      * on the client (to receive state from packets) but their lifecycle methods

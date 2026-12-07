@@ -198,7 +198,7 @@ A scene file is one `Scene` serialized by Gson. Each script is stored as `{"clas
 4. **Step 3.** `CrossReferenceResolver` repairs fields that point at another component, such as `UILabelComponent scoreLabel`. Gson creates detached copies of those, and the resolver replaces them with the real instances from the scene: the component at the saved location, or, for files saved before locations were written, the first component whose fields match.
 5. **Step 4.** The cached flat list of objects is cleared so that it is rebuilt on first use.
 
-Scenes are stored as `scenes/*_scene.json`. That pattern is in `.gitignore`, so your own scenes stay out of the repository. A fresh clone has the two demo scenes, `DEMO_scene.json` and `DEMO_ending_scene.json`.
+Scenes are stored as `scenes/*_scene.json`. That pattern is in `.gitignore`, so your own scenes stay out of the repository. A fresh clone has no scenes; the Last Light showcase and its scenes are on the `last-light-showcase` branch.
 
 ---
 
@@ -265,7 +265,7 @@ sequenceDiagram
   - **Server-authoritative** (the default): the script runs on the server. Clients keep it as a remote proxy, which still renders but skips its update phases.
   - **Client-local**, such as UI and effects: the server removes the script when it loads the scene, and from objects added later, after the tick in which they are added.
 - **Field sync.** `SyncSerializer` writes each eligible public field as its type, name and value, so field order can change without breaking the stream. Scripts with complex fields override `writeSyncData` and `readSyncData`.
-- **Day/night time.** A clock script implements `ITimeProvider`, as `NightManager` does. The server sends the time of the first one it finds in the scene, and clients set theirs to it, so every player sees the same time of day.
+- **Day/night time.** A clock script, such as a day/night or story clock, implements `ITimeProvider`. The server sends the time of the first one it finds in the scene, and clients set theirs to it, so every player sees the same time of day.
 - **New players.** When a snapshot contains an unknown netId, the client asks `RemotePlayerFactory` to build a proxy object for it.
 - **Connecting.** `connect()` sends `JOIN_REQ` and blocks on a `CompletableFuture` that the listener thread completes when `JOIN_ACK` arrives. The request is resent up to 3 times within the join timeout (3 s, `setJoinTimeoutMs`) in case a UDP packet is lost. If no answer comes, `connect()` closes the socket and returns false.
 - **Spawn points.** The server reads the scene's `PlayerSpawner` positions once and hands them out in turn (player 1 at the first, player 2 at the second, and so on, wrapping around). Without spawners, players start where the scene's player was placed, and otherwise at `GameConfig.DEFAULT_SPAWN_X`/`Y`. The `JOIN_ACK` carries the spawn point, and the client moves its player there (`ClientNetworkManager.placeLocalPlayer`). Older 5-byte acks without a spawn point still work.

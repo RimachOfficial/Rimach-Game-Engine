@@ -193,9 +193,9 @@ public class TestAudio {
     private void testSoundsAfterShutdownAreIgnored() {
         try {
             AudioManager.shutdown();
-            AudioManager.playSFX("assets/audio/demo/loot.wav", 1f);
-            AudioManager.preload("assets/audio/demo/shot.wav");
-            AudioManager.playSFX("assets/audio/demo/shot.wav", 1f);
+            AudioManager.playSFX("assets/audio/pickup.wav", 1f);
+            AudioManager.preload("assets/audio/click.wav");
+            AudioManager.playSFX("assets/audio/click.wav", 1f);
             results.add("  PASS: Sounds played after shutdown are ignored"); passed++;
         } catch (Exception e) {
             results.add("  FAIL: Sounds played after shutdown threw " + e.getClass().getSimpleName()); failed++;

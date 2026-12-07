@@ -39,7 +39,7 @@ public final class EngineContext {
      * hardcode references to user script classes.
      * <p>
      * The consumer receives the newly created GameObject and must add
-     * all required server-side components (e.g. HealthSystem, collider).
+     * all required server-side components (e.g. a health script, collider).
      * </p>
      */
     private static Consumer<GameObject> serverSideComponentFactory;
@@ -158,7 +158,7 @@ public final class EngineContext {
      * references to user script classes.
      *
      * @param factory a consumer that receives a {@link GameObject} and adds
-     *                all required server-side components (HealthSystem, collider, etc.)
+     *                all required server-side components (health script, collider, etc.)
      */
     public static void setServerSideComponentFactory(Consumer<GameObject> factory) {
         serverSideComponentFactory = factory;

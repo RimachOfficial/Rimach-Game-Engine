@@ -56,7 +56,7 @@ public class NetworkIdentity implements ScriptObject {
 
     /**
      * Per-component sync overrides. Key = fully-qualified class name
-     * (e.g. "userScripts.EnemyAI"), value = true if server-authoritative.
+     * (e.g. "userScripts.EnemyAI" in a game), value = true if server-authoritative.
      * <p>
      * Missing entries use the default: synced=true for all components
      * except those in {@code engine.net.*}.

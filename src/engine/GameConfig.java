@@ -27,7 +27,7 @@ public final class GameConfig {
 
     /**
      * Fastest a player may move, in pixels per second, as checked by the server.
-     * The bundled PlayerController sprints at 8 px per 60 Hz tick (480 px/s).
+     * 480 px/s is a sprint of 8 px per 60 Hz tick.
      */
     public static float MAX_PLAYER_SPEED = 480f;
 

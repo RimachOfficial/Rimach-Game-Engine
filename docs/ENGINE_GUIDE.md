@@ -113,25 +113,7 @@ src/
 │   └── inspector/              # DynamicFieldPanel, ScriptCompiler, ColorInspectorUI
 └── userScripts/         # User-authored runtime scripts
     ├── SampleScript.java          // Basic template & collision-aware movement
-    ├── CoinCollector.java         // Coin collection demo (movement, collision, score)
-    ├── PlayerController.java      // Full player controller (sprint, shooting, health)
-    ├── EnemyAI.java               // Zombies that wander, then chase through a shared flow field
-    ├── HealthSystem.java          // Reusable health & damage via SendMessage (networked)
-    ├── BulletController.java      // ObjectPool projectile with lifetime + collision
-    ├── InventorySystem.java       // Items a player carries (networked)
-    ├── LootDrop.java              // A container that gives its items once
-    ├── TriggerZone.java           // Tells other scripts when a player walks in
-    ├── UpgradePoint.java          // Spend materials on barricades, lights, gates
-    ├── NightManager.java          // Day/night clock and zombie waves (networked)
-    ├── DayNightCycle.java         // Darkens the scene to match NightManager
-    ├── StoryManager.java          // Objectives and story dialogue
-    ├── RespawnManager.java        // Brings dead players back
-    ├── ExtractionManager.java     // Boarding the rescue helicopter
-    ├── NukeManager.java           // Launch codes and the final wave
-    ├── SurvivalExitPad.java       // Exit that opens once the story allows it
-    ├── SurvivalHUDScript.java     // Screen-space HUD
-    ├── MenuController.java        // Pause/main menu with UIButtonComponent
-    └── SceneSwitcher.java         // Level transitions (collision-triggered scene loading)
+    └── CoinCollector.java         // Coin collection demo (movement, collision, score)
 ```
 
 ### Entry Point
@@ -1061,25 +1043,7 @@ The object needs a `UIColliderComponent`.
 ```
 src/userScripts/
 ├── SampleScript.java          // Basic template & collision-aware movement
-├── CoinCollector.java         // Coin collection demo (movement, collision, score)
-├── PlayerController.java      // Full player controller (sprint, shooting, health)
-├── EnemyAI.java               // Zombies that wander, then chase through a shared flow field
-├── HealthSystem.java          // Reusable health & damage via SendMessage (networked)
-├── BulletController.java      // ObjectPool projectile with lifetime + collision
-├── InventorySystem.java       // Items a player carries (networked)
-├── LootDrop.java              // A container that gives its items once
-├── TriggerZone.java           // Tells other scripts when a player walks in
-├── UpgradePoint.java          // Spend materials on barricades, lights, gates
-├── NightManager.java          // Day/night clock and zombie waves (networked)
-├── DayNightCycle.java         // Darkens the scene to match NightManager
-├── StoryManager.java          // Objectives and story dialogue
-├── RespawnManager.java        // Brings dead players back
-├── ExtractionManager.java     // Boarding the rescue helicopter
-├── NukeManager.java           // Launch codes and the final wave
-├── SurvivalExitPad.java       // Exit that opens once the story allows it
-├── SurvivalHUDScript.java     // Screen-space HUD
-├── MenuController.java        // Pause/main menu with UIButtonComponent
-└── SceneSwitcher.java         // Level transitions (collision-triggered scene loading)
+└── CoinCollector.java         // Coin collection demo (movement, collision, score)
 ```
 
 ### Common Gotchas
@@ -1096,32 +1060,18 @@ src/userScripts/
 
 ---
 
-> **Ready to build?** Start by creating a new GameObject, attach a `UIShapeComponent` to give it a visual, then write a custom script to add behavior. Use the `CoinCollector.java` demo as a reference for movement, collision, and cross-object communication. For complete game patterns (health, AI, menus, scene switching), see the example scripts listed in §8's Script Organization table.
+> **Ready to build?** Start by creating a new GameObject, attach a `UIShapeComponent` to give it a visual, then write a custom script to add behavior. Use the `CoinCollector.java` demo as a reference for movement, collision, and cross-object communication.
 
 ### Example Scripts Quick Reference
 
-Each script in `src/userScripts/` demonstrates specific game patterns. Here is what each one teaches:
+The engine ships two starter scripts in `src/userScripts/`:
 
 | Script | Patterns Demonstrated |
 |--------|----------------------|
 | `SampleScript.java` | Basic script template, collision-aware movement |
 | `CoinCollector.java` | Component lookup, `GameObject.Find()`, collision detection, score tracking, `ScreenShake`, `ConsolePanel` |
-| `PlayerController.java` | WASD/arrow movement with separate X/Y collision, sprint modifier, enemy contact damage via `SendMessage`, `TimerManager.delay()` |
-| `EnemyAI.java` | Wandering, chasing within a detection range, a shared `FlowField` for large groups, contact and ranged damage, reacting to gunfire |
-| `HealthSystem.java` | Reusable health component via `SendMessage` (`TakeDamage`, `Heal`), invincibility frames, health bar rendering, death callback |
-| `BulletController.java` | Projectile movement, `ObjectPool` workflow, lifetime-based auto-return, collision damage to tagged targets, out-of-bounds cleanup |
-| `MenuController.java` | `UIButtonComponent` click callbacks, `UILabelComponent` animation, pause state management, Escape key toggle, overlay rendering |
-| `SceneSwitcher.java` | `SceneLoader.requestLoad()`, collision-triggered level transitions, auto-save before switching, portal visual effect |
-| `NightManager.java` | Day, dusk, night and dawn phases, zombie waves from a pool, a clock shared with every player (`ITimeProvider`) |
-| `DayNightCycle.java` | Reading another script's state, `LightSystem.setAmbientLevel()` for dusk and dawn |
 
-**Getting Started Flow:**
-
-1. **Player movement** → `PlayerController.java` + `CoinCollector.java`
-2. **Enemy AI** → `EnemyAI.java` + `HealthSystem.java` (attached to enemies)
-3. **Combat** → `BulletController.java` with an `ObjectPool<GameObject>`
-4. **UI and menus** → `MenuController.java` with `UIButtonComponent`
-5. **Level progression** → `SceneSwitcher.java` at exit points
+For complete game patterns (player controller, enemy AI, health, inventory, menus, day and night, scene switching), see the scripts of the Last Light showcase on the `last-light-showcase` branch.
 
 ---
 

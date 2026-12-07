@@ -36,7 +36,7 @@ import engine.net.ServerNetworkManager;
  * <h3>CLI Usage</h3>
  * <pre>{@code
  *   java -cp ... main.StandalonePlayer \
- *       --scene scenes/DEMO_scene.json \
+ *       --scene scenes/level1_scene.json \
  *       --assets ./assets
  *       [--debug]
  * }</pre>
@@ -44,10 +44,10 @@ import engine.net.ServerNetworkManager;
  * <h3>Network Modes</h3>
  * <pre>{@code
  *   # Dedicated server (no window, 20 Hz snapshot broadcast)
- *   java -cp ... main.StandalonePlayer --server --scene scenes/DEMO_scene.json
+ *   java -cp ... main.StandalonePlayer --server --scene scenes/level1_scene.json
  *
  *   # Networked client (connects to server)
- *   java -cp ... main.StandalonePlayer --connect 127.0.0.1:5455 --scene scenes/DEMO_scene.json
+ *   java -cp ... main.StandalonePlayer --connect 127.0.0.1:5455 --scene scenes/level1_scene.json
  * }</pre>
  *
  * <h3>Defaults</h3>
@@ -153,7 +153,7 @@ public class StandalonePlayer {
         GAME_HEIGHT = SettingsManager.gameResHeight;
 
         // === Parse CLI arguments ===
-        String scenePath  = (bundleAppDir != null) ? bundleAppDir + "/scenes/DEMO_scene.json" : "scene.json";
+        String scenePath  = (bundleAppDir != null) ? defaultBundleScene(new java.io.File(bundleAppDir)) : "scene.json";
         String assetsRoot = (bundleAppDir != null) ? bundleAppDir + "/assets" : "./assets";
         boolean debugMode = false;
         boolean serverMode = false;
@@ -214,6 +214,19 @@ public class StandalonePlayer {
                 player.start();
             });
         }
+    }
+
+    /**
+     * The scene an exported game plays when it is started without {@code --scene}:
+     * the first {@code *_scene.json} in the bundle's {@code scenes/} folder, by name,
+     * or {@code scenes/scene.json} when there is none.
+     */
+    public static String defaultBundleScene(java.io.File appDir) {
+        java.io.File scenes = new java.io.File(appDir, "scenes");
+        java.io.File[] found = scenes.listFiles((d, n) -> n.endsWith("_scene.json"));
+        if (found == null || found.length == 0) return new java.io.File(scenes, "scene.json").getPath();
+        java.util.Arrays.sort(found);
+        return found[0].getPath();
     }
 
     /**
@@ -298,7 +311,7 @@ public class StandalonePlayer {
      * no compile-time dependency on any user script.
      */
     private static void serverTick(ServerNetworkManager server, Scene scene, CollisionSystem collSys) {
-        // Set delta time so scripts like EnemyAI can use EngineContext.getDeltaSec()
+        // Set delta time so scripts (e.g. enemy AI) can use EngineContext.getDeltaSec()
         // to advance timers. The server ticks at 20 Hz, so delta = 1/20 = 0.05s.
         EngineContext.setDeltaSec(1.0f / GameConfig.DEFAULT_TICK_RATE);
 
@@ -439,7 +452,7 @@ public class StandalonePlayer {
         ClientNetworkManager.stripRemotePlayerObjects(activeScene);
 
         // 2. Mark server-authoritative (synced) components as remote proxies on pre-assigned
-        //    entities (netId >= THRESHOLD_PREASSIGNED) so server-driven AI (e.g. EnemyAI) does
+        //    entities (netId >= THRESHOLD_PREASSIGNED) so server-driven AI does
         //    not run locally on the client. Components remain on the client to receive
         //    COMPONENT_STATE packets, but their Update/FixedUpdate/EarlyUpdate/LateUpdate
         //    are skipped by the engine loops.

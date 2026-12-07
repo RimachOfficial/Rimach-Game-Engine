@@ -27,7 +27,7 @@ import java.util.List;
  *
  * <p>Usage:
  * <pre>{@code
- *   java -cp ... testScripts.ExportValidator --scene scenes/DEMO_scene.json --assets ./assets
+ *   java -cp ... testScripts.ExportValidator --scene scenes/level1_scene.json --assets ./assets
  * }</pre>
  * </p>
  */
@@ -161,12 +161,8 @@ public class ExportValidator {
      * Returns a diagnostic string if the script has an issue, or null if OK.
      */
     private static String getScriptDiagnostic(ScriptObject script, GameObject obj) {
-        // Check if the script is an EnemyAI
-        if (script instanceof userScripts.EnemyAI) {
-            userScripts.EnemyAI enemy = (userScripts.EnemyAI) script;
-            return enemy.getDiagnosticSummary();
-        }
-        return null;
+        // Any script can report its state through ScriptObject.debugState()
+        return script.debugState();
     }
 
     private static void pass(String msg) {

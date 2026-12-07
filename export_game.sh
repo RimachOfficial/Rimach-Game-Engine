@@ -7,10 +7,10 @@
 #
 # Prerequisites:
 #   - JDK 17+ with jpackage (bundled with the JDK)
-#   - A scene file in scenes/ (e.g. DEMO_scene.json)
+#   - A scene file in scenes/ (e.g. level1_scene.json)
 #
 # Usage:
-#   ./export_game.sh [--scene DEMO_scene.json] [--name MyGame]
+#   ./export_game.sh [--scene scenes/level1_scene.json] [--name MyGame]
 #
 # Output:
 #   dist/MyGame/          ← native app directory
@@ -26,7 +26,8 @@ cd "$SCRIPT_DIR"
 # CONFIGURATION
 # =============================================
 
-SCENE_FILE="${SCENE_FILE:-scenes/DEMO_scene.json}"
+# Default: the first scenes/*_scene.json, by name
+SCENE_FILE="${SCENE_FILE:-$(ls scenes/*_scene.json 2>/dev/null | sort | head -n 1)}"
 GAME_NAME="${GAME_NAME:-RimachGame}"
 MAIN_CLASS="main.StandalonePlayer"
 source lib/classpath.sh
@@ -66,7 +67,7 @@ while [[ $# -gt 0 ]]; do
         --help|-h)
             echo "Usage: $0 [--scene <path>] [--name <name>] [--platform linux|windows] [--debug]"
             echo ""
-            echo "  --scene <path>    Scene JSON file to bundle   (default: scenes/DEMO_scene.json)"
+            echo "  --scene <path>    Scene JSON file to bundle   (default: first scenes/*_scene.json)"
             echo "  --name <name>     Output executable name       (default: RimachGame)"
             echo "  --platform <type> Target platform: linux|windows  (default: linux)"
             echo "  --debug           Build with debug HUD overlay  (default: off)"
@@ -113,7 +114,7 @@ if ! command -v jpackage &>/dev/null; then
     exit 1
 fi
 
-if [ ! -f "$SCENE_FILE" ]; then
+if [ -z "$SCENE_FILE" ] || [ ! -f "$SCENE_FILE" ]; then
     echo -e "${COLOR_RED}[FAILED] Scene file not found: $SCENE_FILE${COLOR_RESET}"
     exit 1
 fi

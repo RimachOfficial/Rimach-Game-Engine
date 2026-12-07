@@ -39,7 +39,6 @@ public class TestResolution {
             testTheMouseIsInDesignPixelsAtEverySize();
             testTheCameraSeesTheSameWorldAtEveryRenderResolution();
             testScreenUiKeepsItsPlaceAndSizeInTheView();
-            testTheHudGrowsAndShrinksWithTheView();
             testResizingOnlyRecomputesWhenTheSizeChanges();
         } catch (Exception e) {
             check(false, "threw " + e);
@@ -187,41 +186,6 @@ public class TestResolution {
             }
         }
         check(ok, "Screen UI stays centred and keeps its size relative to the game view" + bad);
-    }
-
-    private void testTheHudGrowsAndShrinksWithTheView() {
-        EngineSettings.configureForStandalone("assets");
-        Scene scene = Scene.loadScene("scenes/DEMO_scene.json");
-        userScripts.SurvivalHUDScript hud =
-            scene.findGameObject("HUD").GetComponent(userScripts.SurvivalHUDScript.class);
-        int dw = EngineSettings.designWidth, dh = EngineSettings.designHeight;
-        int[] base = hudBox(hud, scene, dw, dh);
-        int[] twice = hudBox(hud, scene, dw * 2, dh * 2);
-        int[] half = hudBox(hud, scene, dw / 2, dh / 2);
-        float big = base == null || twice == null ? 0 : (twice[2] - twice[0]) / (float) (base[2] - base[0]);
-        float small = base == null || half == null ? 0 : (half[2] - half[0]) / (float) (base[2] - base[0]);
-        check(Math.abs(big - 2f) < 0.15f && Math.abs(small - 0.5f) < 0.1f,
-            "The HUD is the same size relative to the game view (x" + big + " at double size, x" + small + " at half)");
-        float right = twice == null ? 0 : (dw * 2 - 1 - twice[2]) / 2f;
-        float baseRight = base == null ? -99 : dw - 1 - base[2];
-        check(Math.abs(right - baseRight) <= 2, "The HUD keeps its margin from the edge relative to the view ("
-            + baseRight + " vs " + right + ")");
-    }
-
-    private static int[] hudBox(userScripts.SurvivalHUDScript hud, Scene scene, int w, int h) {
-        BufferedImage img = new BufferedImage(w, h, BufferedImage.TYPE_INT_RGB);
-        Graphics2D g = img.createGraphics();
-        g.setColor(new Color(0x2828A0));
-        g.fillRect(0, 0, w, h);
-        hud.renderScreenSpace(scene, g, 0, 0, w, h);
-        g.dispose();
-        int x0 = w, y0 = h, x1 = -1, y1 = -1;
-        // only the top half, so the centred death banner can't count
-        for (int y = 0; y < h / 2; y++) for (int x = 0; x < w; x++) {
-            if ((img.getRGB(x, y) & 0xFFFFFF) == 0x2828A0) continue;
-            x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
-        }
-        return x1 < 0 ? null : new int[] { x0, y0, x1, y1 };
     }
 
     private void testResizingOnlyRecomputesWhenTheSizeChanges() {

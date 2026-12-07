@@ -26,7 +26,7 @@ import java.io.IOException;
  * <p>JSON format:
  * <pre>{@code
  * {
- *   "className": "userScripts.PlayerController",
+ *   "className": "userScripts.SampleScript",
  *   "data": { ... field values ... }
  * }
  * }</pre>
