@@ -37,6 +37,9 @@ public class UIButtonComponent implements ScriptObject, ScreenSpaceRenderer {
     /** Sit on the screen (laid out in game pixels) instead of in the world. */
     public boolean screenSpace = false;
 
+    /** A hidden button is not drawn and can't be clicked. */
+    public boolean visible = true;
+
     private transient boolean clicked = false;
     private transient GameObject owner;
 
@@ -51,6 +54,11 @@ public class UIButtonComponent implements ScriptObject, ScreenSpaceRenderer {
         owner = parent;
         InputManager input = InputManager.getCurrent();
         clicked = false;
+        if (!visible) {
+            isHovered = false;
+            isPressed = false;
+            return;
+        }
         if (input == null) return;
 
         int mouseX = ScreenUI.mouseX(input, screenSpace);
@@ -88,6 +96,13 @@ public class UIButtonComponent implements ScriptObject, ScreenSpaceRenderer {
         if (clickListeners != null) clickListeners.remove(listener);
     }
 
+    /** Clicks the button from code, as if the player did; a hidden button ignores it. */
+    public void click() {
+        if (!visible) return;
+        clicked = true;
+        onClick();
+    }
+
     private void onClick() {
         if (clickListeners != null) {
             for (Runnable r : clickListeners) r.run();
@@ -118,6 +133,7 @@ public class UIButtonComponent implements ScriptObject, ScreenSpaceRenderer {
     }
 
     private void draw(Graphics2D g2, GameObject parent) {
+        if (!visible) return;
         int x = parent.getGameObject_XPos() + offsetX;
         int y = parent.getGameObject_YPos() + offsetY;
 

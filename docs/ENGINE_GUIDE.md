@@ -1303,3 +1303,31 @@ story.player("go north");   // a command processor does this for typed commands
 - `history` is a plain field, so `GameSave.save("history", logObject)` and `GameSave.load(logObject)` save and restore the whole story. `limit` (default 500) caps how many entries are kept.
 
 `engine.story.StoryLog` holds the entries and tells `StoryLogListener`s about new ones; `engine.story.LogLayout` wraps them into lines. Neither draws anything, so other UI can show the same story.
+
+### Commands (CommandProcessor, CommandButton)
+
+A `CommandProcessor` holds a game's commands and is the one way to run them. A line typed in a `UITextInputComponent` and a click on a `CommandButton` both end up in `submit(line)`, which writes the player's line to the story log and runs the command or replies why it can't.
+
+A command is a class:
+
+```java
+public class Pray implements Command {
+    public String name() { return "pray"; }
+    public List<String> verbs() { return List.of("pray", "kneel"); }
+    public void execute(ParsedCommand cmd, CommandContext ctx) {
+        ctx.say("The witches cackle at your prayer.");
+    }
+}
+
+CommandProcessor commands = hub.GetComponent(CommandProcessor.class);
+commands.register(new Pray());
+commands.vocabulary().addSynonyms("toe", "frog", "toe of frog");   // object synonyms
+commands.addShortcut("n", "go north");                              // a whole line standing for another
+commands.addCommandListener(cmd -> score.onCommand(cmd));            // game rules hear what ran
+```
+
+- A command that needs an object returns `takesObject() == true` and lists the objects that fit **right now** in `objects(context)` (only exits that exist, only items lying here). The parser uses that list to accept the object, and the input box uses it for suggestions and colours.
+- Case and extra spaces don't matter. Object words go through the vocabulary, so "frog", "toe" and "toe of frog" can be one object.
+- Replies when a line doesn't run: `I don't understand that.` (unknown verb), `Take what?` (missing object; override `missingObjectReply`, e.g. `Go where?`), `I don't know what "xyzzy" is.` (unknown word) and `You can't take that.` (known but doesn't fit now; override `unfitObjectReply`).
+- When play starts or a scene loads, the processor helps every input box in the scene: verbs complete from their first letters, objects after the verb, and words are coloured (verb, object that fits, unknown). A word still being typed that could become a known word stays plain.
+- `CommandButton` sits next to a `UIButtonComponent` and runs its `command` text on a click, as if typed. With `hideWhenUnavailable` the button hides while `canRun(command)` is false, so an exit button only shows in rooms that have that exit. It re-checks when the processor reports a change (after each command and each scene load, or `notifyChanged()`), never per frame.
