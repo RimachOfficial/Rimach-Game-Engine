@@ -7,7 +7,7 @@
 [![Release 1.0.0](docs/images/badge-release-1.0.0.svg)](https://github.com/RimachOfficial/Rimach-Game-Engine/releases)
 [![Java Version](https://img.shields.io/badge/Java-17%2B-blue?logo=java)](https://openjdk.org/projects/jdk/17/)
 [![License](https://img.shields.io/badge/License-Proprietary-red.svg)](LICENSE)
-[![GitHub stars](https://img.shields.io/github/stars/RimachOfficial/Rimach-Game-Engine?style=social)](https://github.com/RimachOfficial/Rimach-Game-Engine)
+[![GitHub stars](https://img.shields.io/github/stars/RimachOfficial/Rimach-Game-Engine?style=flat&label=Stars&color=yellow)](https://github.com/RimachOfficial/Rimach-Game-Engine/stargazers)
 
 </div>
 
@@ -281,6 +281,17 @@ Contributions are welcome! Before contributing, please read:
 ```
 The tests create any sample files they need and remove them afterwards, so the full suite passes on a fresh clone.
 Engine changes require test coverage in `src/testScripts/`; engine performance changes should add benchmarks to `PerformanceBenchmark.java`.
+
+---
+
+## Star History
+
+<a href="https://star-history.com/#RimachOfficial/Rimach-Game-Engine&Date">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/svg?repos=RimachOfficial/Rimach-Game-Engine&type=Date&theme=dark" />
+    <img alt="Star History Chart" src="https://api.star-history.com/svg?repos=RimachOfficial/Rimach-Game-Engine&type=Date" />
+  </picture>
+</a>
 
 ---
 
