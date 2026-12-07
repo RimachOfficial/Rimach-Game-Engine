@@ -20,7 +20,7 @@ The 1.0 engine is single-player and built to be event-driven: threads sleep unti
 
 <div align="center">
 
-<img width="840" alt="first_playtest_engine" src="https://github.com/user-attachments/assets/dc08736b-9aba-410d-851a-1c50f70c58ec" />
+<img width="768" alt="Typing commands in the Macbeth sample: suggestions, Tab completion and colour-coded words" src="docs/images/macbeth_typing.gif" />
 
 </div>
 
@@ -43,9 +43,11 @@ The 1.0 engine is single-player and built to be event-driven: threads sleep unti
 
 <div align="center">
 
-<img width="380" alt="exploding_particles" src="https://github.com/user-attachments/assets/7e151109-fd1d-48a2-904e-777d4006a079" />&nbsp;&nbsp;&nbsp;&nbsp;<img width="380" alt="moving_particles_test" src="https://github.com/user-attachments/assets/851daf35-6826-447e-ae93-71bf03e1a077" />
+<img width="768" alt="The fifth ingredient goes in and the cauldron boils over with particles" src="docs/images/macbeth_cauldron.gif" />
 <br><br>
-<img width="380" alt="exporting_game" src="https://github.com/user-attachments/assets/03e1a749-6bd1-4ed0-a5c0-4553b4f62fd0" />&nbsp;&nbsp;&nbsp;&nbsp;<img width="380" alt="real_time_shadows" src="https://github.com/user-attachments/assets/e3f81a19-948d-4d4c-a704-3fe9d0093f96" />
+<img width="380" alt="Colour-coded input: a known command in green, an unknown word in red" src="docs/images/macbeth_colours_and_errors.png" />&nbsp;&nbsp;&nbsp;&nbsp;<img width="380" alt="The witches' spell, the end of the adventure and a score of 15 of 15" src="docs/images/macbeth_win.png" />
+<br>
+<sub>The Macbeth text adventure sample (<code>./samples/macbeth/play.sh</code>)</sub>
 
 </div>
 
